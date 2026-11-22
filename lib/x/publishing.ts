@@ -36,7 +36,8 @@ export function comparableText(text: string): string {
 /** Where to send the user back after granting publishing: Scout pages only, never an outside URL */
 export function safeReturnPath(raw: string | null | undefined): string | null {
   if (!raw) return null;
-  return /^\/(?:dashboard|calendar|account\/settings|studio(?:\/[0-9a-f-]{36})?)$/i.test(raw) ? raw : null;
+  // Day 42: onboarding's "Connect X" returns to onboarding (read-only connect, never publish)
+  return /^\/(?:dashboard|calendar|onboarding|account\/settings|studio(?:\/[0-9a-f-]{36})?)$/i.test(raw) ? raw : null;
 }
 
 export type PublicationStatus = "approved" | "scheduled" | "publishing" | "published" | "failed" | "unknown" | "cancelled";

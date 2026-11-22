@@ -55,6 +55,15 @@ export async function syncXAccountAction(): Promise<SyncXState> {
     if (result.status === "no_handle") {
       return { status: "error", message: "Add your X handle first." };
     }
+    if (result.status === "not_verified") {
+      return { status: "error", message: "Connect your X account in Settings first, so Scout knows it is yours." };
+    }
+    if (result.status === "cooldown") {
+      return {
+        status: "error",
+        message: `Scout reads your posts from X at most once a day. Try again in ${Math.max(1, Math.ceil((result.nextAt.getTime() - Date.now()) / 3_600_000))} hours.`,
+      };
+    }
     if (result.status === "not_found") {
       return {
         status: "error",

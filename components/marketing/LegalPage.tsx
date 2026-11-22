@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Logo } from "@/components/Logo";
+import { signUpCta } from "@/lib/auth/registration";
 
 import { SiteFooter } from "./SiteFooter";
 
@@ -13,7 +14,7 @@ export function LegalPage({ title, updated, children }: { title: string; updated
         <Logo />
         <div>
           <Link href="/pricing" className="nav-text-link">Pricing</Link>
-          <Link href="/auth/sign-up" className="small-dark-button">Start for Free</Link>
+          <Link href={signUpCta().href} className="small-dark-button">{signUpCta().label}</Link>
         </div>
       </nav>
       <article className="legal-page shell">

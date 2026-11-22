@@ -549,14 +549,25 @@ test("manual protection: automatic preparation never uses the writing budget kep
   const me = await optedIn("starter", { monthlyReplyUsd: 0.21 });
   await trend(me.id);
   const result = await prepareInbox(me);
-  assert.equal(result.posts, 0);
-  assert.ok(result.skipped.includes("post refused"), result.skipped.join(", "));
-  assert.equal(generations(), 0);
-  assert.equal(await committed(me.id), 0);
-  assert.equal((await db.select().from(s.inboxPreparationsTable).where(eq(s.inboxPreparationsTable.profileId, me.id))).length, 0, "the slot is given back");
+  // Seen failing once in a full run and never reproduced (11 isolated runs, 3 file runs):
+  // every assertion carries the whole state so a repeat failure says exactly what differed
+  const state = async () =>
+    JSON.stringify({
+      skipped: result.skipped,
+      posts: result.posts,
+      aiCalls: ai.calls,
+      committed: await committed(me.id),
+      preparations: (await db.select().from(s.inboxPreparationsTable).where(eq(s.inboxPreparationsTable.profileId, me.id))).map((p) => [p.kind, p.status, p.note]),
+    });
+  assert.equal(result.posts, 0, await state());
+  assert.ok(result.skipped.includes("post refused"), await state());
+  assert.equal(generations(), 0, await state());
+  assert.equal(await committed(me.id), 0, await state());
+  assert.equal((await db.select().from(s.inboxPreparationsTable).where(eq(s.inboxPreparationsTable.profileId, me.id))).length, 0, `the slot is given back: ${await state()}`);
   // What the user asks for still works
-  assert.ok((await preparePost(me)).ok);
-  assert.equal(generations(), 1);
+  const manual = await preparePost(me);
+  assert.ok(manual.ok, `manual post: ${JSON.stringify(manual)} ${await state()}`);
+  assert.equal(generations(), 1, await state());
 });
 
 test("failures and retries: a failed call settles to what it cost and frees its slot; no SDK retries", async () => {

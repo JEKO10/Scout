@@ -1586,6 +1586,440 @@ textarea {
   font-size: 12px;
 }
 
+/* Onboarding 2.0 (Day 42): progress, welcome, About you, Brain summary, first value */
+.onboarding-progress {
+  margin-bottom: 40px;
+}
+
+.onboarding-progress-count {
+  display: none;
+  color: var(--muted-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.onboarding-progress ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  list-style: none;
+}
+
+.onboarding-progress li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-ink);
+  font-size: 12px;
+  font-weight: 560;
+}
+
+.onboarding-progress li > span {
+  display: inline-grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.onboarding-progress li[data-state="current"] {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.onboarding-progress li[data-state="current"] > span {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: #fff;
+}
+
+.onboarding-progress li[data-state="done"] > span {
+  border-color: var(--blue-light);
+  background: var(--blue-light);
+  color: var(--blue);
+}
+
+.onboarding-heading {
+  margin-bottom: 8px;
+}
+
+.onboarding-heading p {
+  margin-top: 10px;
+  color: var(--muted-ink);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.onboarding-welcome {
+  display: grid;
+  max-width: 640px;
+  justify-items: start;
+  gap: 18px;
+}
+
+.onboarding-welcome h1 {
+  color: var(--ink);
+  font-size: clamp(2rem, 4.4vw, 3rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+}
+
+.onboarding-welcome .lede {
+  color: var(--muted-ink);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.welcome-benefits {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 6px 10px;
+  list-style: none;
+}
+
+.welcome-benefits li {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.welcome-benefits strong {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.welcome-benefits span {
+  color: var(--muted-ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.onboarding-back {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  margin-top: 28px;
+}
+
+.about-form {
+  display: grid;
+  max-width: 720px;
+  gap: 24px;
+  margin-top: 32px;
+}
+
+.about-field {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.about-field > span,
+.about-field > legend {
+  margin-bottom: 0;
+  font-size: 13px;
+  font-weight: 620;
+}
+
+.about-field > legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.about-field em {
+  margin-left: 6px;
+  color: var(--muted-ink);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.about-form .reply-style {
+  min-height: 36px;
+  font-size: 13px;
+  padding: 6px 14px;
+}
+
+.chip-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.chip-add .field-control {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.about-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+
+.x-handle-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.x-handle-input > span {
+  color: var(--muted-ink);
+  font-weight: 600;
+}
+
+.x-handle-input > input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.connect-x-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border: 1px solid var(--blue-light);
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 18px 20px;
+}
+
+.connect-x-card strong {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.connect-x-card p {
+  max-width: 440px;
+  margin-top: 4px;
+  color: var(--muted-ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.connect-more summary {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--muted-ink);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 560;
+}
+
+.connect-more[open] summary {
+  margin-bottom: 8px;
+}
+
+.brain-sources {
+  display: grid;
+  gap: 6px;
+  color: var(--muted-ink);
+  font-size: 13px;
+  list-style: none;
+}
+
+.brain-sources li::before {
+  margin-right: 8px;
+  color: var(--blue);
+  content: "•";
+}
+
+.brain-summary {
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 20px 22px;
+}
+
+.brain-summary dl {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.brain-summary dl > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+}
+
+.brain-summary dt {
+  color: var(--muted-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.brain-summary dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+
+.brain-chip {
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  padding: 3px 11px;
+}
+
+.onboarding-accounts {
+  max-width: 760px;
+}
+
+.suggested-block {
+  display: grid;
+  gap: 10px;
+}
+
+.first-scan {
+  display: grid;
+  max-width: 760px;
+  gap: 16px;
+  margin-top: 32px;
+}
+
+.first-scan-empty {
+  display: grid;
+  gap: 10px;
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 20px 22px;
+}
+
+.first-scan-empty h2 {
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.first-scan-empty p {
+  color: var(--muted-ink);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.first-opportunity {
+  display: grid;
+  gap: 8px;
+}
+
+.first-value {
+  display: grid;
+  max-width: 760px;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.first-value > div {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.first-value a {
+  color: var(--blue);
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .onboarding-progress {
+    margin-bottom: 24px;
+  }
+
+  .onboarding-progress-count {
+    display: block;
+  }
+
+  /* Phones: "Step 2 of 5 · Your goals" plus a thin bar instead of five labels */
+  .onboarding-progress ol {
+    flex-wrap: nowrap;
+    gap: 4px;
+    margin-top: 8px;
+  }
+
+  .onboarding-progress li {
+    height: 4px;
+    flex: 1 1 0;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--line);
+    font-size: 0;
+  }
+
+  .onboarding-progress li > span {
+    display: none;
+  }
+
+  .onboarding-progress li[data-state="done"],
+  .onboarding-progress li[data-state="current"] {
+    background: var(--blue);
+  }
+
+  .welcome-benefits {
+    grid-template-columns: 1fr;
+  }
+
+  .onboarding-welcome .primary-button,
+  .about-footer .primary-button,
+  .connect-x-card .primary-button,
+  .onboarding-shell .calibration-actions .primary-button {
+    width: 100%;
+    min-height: 48px;
+  }
+
+  .about-footer > div {
+    width: 100%;
+  }
+
+  .onboarding-shell .calibration-skip {
+    margin-left: 0;
+  }
+
+  .connect-row button,
+  .connect-scratch .secondary-button {
+    flex: 1 1 100%;
+    min-height: 48px;
+  }
+
+  .brain-summary dl > div {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+}
+
 /* What Scout has learned (/memory) */
 .learned-panel {
   margin-top: 48px;
@@ -7801,4 +8235,35 @@ a.stat-card:hover {
 .inbox-tz {
   color: var(--muted-ink);
   font-size: 13px;
+}
+
+/* Day 41: registration paused (private beta) */
+.auth-paused {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+  padding: 24px;
+}
+
+.auth-paused h2 {
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.auth-paused p {
+  color: var(--muted-ink);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.auth-paused-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
 }

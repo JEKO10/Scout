@@ -25,7 +25,9 @@ import { requireProfile } from "@/lib/auth/session";
 import { formatRelative } from "@/lib/format";
 import { pickCalibrationPosts } from "@/lib/onboarding/calibrationPosts";
 import {
+  brainHighlights,
   explainScore,
+  firstNextAction,
   ONBOARDING_STAGES,
   ONBOARDING_STEPS,
   onboardingEntry,
@@ -40,21 +42,22 @@ import { ENOUGH_POSTS, getOnboardingFacts } from "@/services/onboarding/facts";
 import { autoScanInterval } from "@/services/scheduler/tick";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
 import { isUnverified, WATCHLIST_LIMIT } from "@/services/watchlist/addAccount";
+import { getXConnectionOverview } from "@/services/x/oauthConnection";
 
 const headings: Record<OnboardingStep, { title: string; lede: string }> = {
-  welcome: { title: "Find conversations worth joining.", lede: "" },
+  welcome: { title: "Scout does the work. You make the decisions.", lede: "" },
   connect: {
-    title: "Do you post on X?",
-    lede: "If you do, Scout learns your voice and topics from your posts. If not, you can start from scratch.",
+    title: "Connect X.",
+    lede: "Scout learns your voice and topics from your posts. No posts yet? Start from scratch.",
   },
-  answers: { title: "Tell Scout about you.", lede: "Your answers shape every match. Most of it is a few clicks." },
-  voice: { title: "Show Scout how you write.", lede: "Three short replies teach Scout your voice better than any description." },
-  brain: { title: "Build your Scout Brain.", lede: "Who you are, what you know and what you want, in one place." },
+  answers: { title: "What are you growing toward?", lede: "Your niche, audience and goals shape every match. Mostly a few clicks." },
+  voice: { title: "Show Scout how you write.", lede: "Three short replies teach Scout your voice. You can skip this." },
+  brain: { title: "Your Scout Brain.", lede: "What Scout knows about you. It uses this for every match and draft." },
   accounts: {
-    title: "Choose accounts to watch.",
-    lede: "Choose people whose conversations you want Scout to monitor. You can change this anytime.",
+    title: "Who should Scout watch?",
+    lede: "Pick people whose conversations you want to join. You can change this anytime.",
   },
-  scan: { title: "Find your first opportunities.", lede: "" },
+  scan: { title: "Your first results.", lede: "" },
 };
 
 export default function OnboardingPage(props: PageProps<"/onboarding">) {
@@ -74,7 +77,7 @@ export default function OnboardingPage(props: PageProps<"/onboarding">) {
 }
 
 async function Onboarding({ searchParams }: { searchParams: PageProps<"/onboarding">["searchParams"] }) {
-  const { profile } = await requireProfile();
+  const { user, profile } = await requireProfile();
   const params = await searchParams;
   const requestedMode = params.mode === "posts" || params.mode === "scratch" ? params.mode : undefined;
   const facts = await getOnboardingFacts(profile, { mode: requestedMode });
@@ -88,21 +91,31 @@ async function Onboarding({ searchParams }: { searchParams: PageProps<"/onboardi
   const steps = ONBOARDING_STEPS[mode];
   const href = (next: OnboardingStep) => `/onboarding?step=${next}&mode=${mode}`;
   const previous = steps[steps.indexOf(step) - 1];
+  // Set by the step before when saved answers or replies differ from what the Brain was built from
+  const changed = params.changed === "1";
   const heading = headings[step];
   const stage = stageOf(step);
 
   return (
     <>
       {stage !== null && (
-        <ol className="onboarding-progress" aria-label="Setup progress">
-          {ONBOARDING_STAGES.map((label, index) => (
-            <li key={label} data-state={index < stage ? "done" : index === stage ? "current" : undefined}>
-              <span aria-hidden="true">{index < stage ? "✓" : index + 1}</span>
-              {label}
-              {index === stage && <span className="sr-only"> (current step)</span>}
-            </li>
-          ))}
-        </ol>
+        <nav className="onboarding-progress" aria-label="Setup progress">
+          <p className="onboarding-progress-count" aria-hidden="true">
+            Step {stage + 1} of {ONBOARDING_STAGES.length} · {ONBOARDING_STAGES[stage]}
+          </p>
+          <ol>
+            {ONBOARDING_STAGES.map((label, index) => (
+              <li
+                key={label}
+                data-state={index < stage ? "done" : index === stage ? "current" : undefined}
+                aria-current={index === stage ? "step" : undefined}
+              >
+                <span aria-hidden="true">{index < stage ? "✓" : index + 1}</span>
+                {label}
+              </li>
+            ))}
+          </ol>
+        </nav>
       )}
 
       {step === "welcome" ? (
@@ -114,13 +127,29 @@ async function Onboarding({ searchParams }: { searchParams: PageProps<"/onboardi
             {heading.lede && <p>{heading.lede}</p>}
           </div>
           {step === "connect" && (
-            <ConnectXStep handle={profile.xHandle} postCount={facts.usablePosts} enoughPosts={ENOUGH_POSTS} />
+            <ConnectStep
+              profile={profile}
+              postCount={facts.usablePosts}
+              returned={typeof params.x === "string" ? params.x : null}
+            />
           )}
           {step === "answers" && (
-            <AboutForm profile={profile} action={saveOnboardingAnswersAction.bind(null, mode)} />
+            <AboutForm
+              profile={profile}
+              suggestedName={user.name?.trim() || null}
+              action={saveOnboardingAnswersAction.bind(null, mode)}
+            />
           )}
-          {step === "voice" && <VoiceStep profile={profile} nextHref={href("brain")} />}
-          {step === "brain" && <BrainStep profile={profile} mode={mode} nextHref={href("accounts")} />}
+          {step === "voice" && (
+            <VoiceStep
+              profile={profile}
+              nextHref={href("brain") + (changed ? "&changed=1" : "")}
+              changedHref={href("brain") + (facts.hasBrain ? "&changed=1" : "")}
+            />
+          )}
+          {step === "brain" && (
+            <BrainStep profile={profile} mode={mode} stale={changed} nextHref={href("accounts")} />
+          )}
           {step === "accounts" && <AccountsStep profile={profile} />}
           {step === "scan" && <ScanStep profile={profile} />}
           {previous && previous !== "welcome" && step !== "scan" && (
@@ -138,52 +167,127 @@ function Welcome({ nextHref }: { nextHref: string }) {
   return (
     <section className="onboarding-welcome">
       <p className="eyebrow">Welcome to Scout</p>
-      <h1>Find conversations worth joining.</h1>
+      <h1>Scout does the work. You make the decisions.</h1>
       <p className="lede">
-        Scout watches the people and topics that matter to you, finds relevant conversations, and helps you
-        write thoughtful replies that sound like you.
+        Scout watches the conversations that matter to you, picks the ones worth joining and drafts replies in
+        your voice. Nothing is posted without you.
       </p>
       <ol className="welcome-benefits">
         <li>
-          <strong>Discover relevant conversations</strong>
-          <span>From the accounts you choose, scored against what you know.</span>
+          <strong>Finds conversations</strong>
+          <span>From accounts you choose, scored for your goals.</span>
         </li>
         <li>
-          <strong>Understand why they&apos;re worth joining</strong>
-          <span>Every match comes with a score and a reason.</span>
+          <strong>Drafts in your voice</strong>
+          <span>Replies and posts that sound like you.</span>
         </li>
         <li>
-          <strong>Write personalized replies faster</strong>
-          <span>Drafts in your voice. You edit and post them yourself on X.</span>
+          <strong>You decide</strong>
+          <span>Edit, copy or skip. You post on X yourself.</span>
         </li>
       </ol>
       <Link href={nextHref} className="primary-button">
         Set up my Scout
       </Link>
-      <p className="memory-note">Takes about 5 minutes.</p>
+      <p className="memory-note">About 3 minutes. Stop anytime: Scout picks up where you left off.</p>
     </section>
   );
 }
 
-async function VoiceStep({ profile, nextHref }: { profile: Profile; nextHref: string }) {
+async function VoiceStep({
+  profile,
+  nextHref,
+  changedHref,
+}: {
+  profile: Profile;
+  nextHref: string;
+  changedHref: string;
+}) {
   const profileText = [profile.topics, profile.knownFor, profile.occupation, profile.targetAudience, profile.primaryGoal].join(" ");
   const posts = pickCalibrationPosts(profileText);
   const existing = await getVoiceSamples(profile.id);
   const initialReplies = posts.map(
     (post) => existing.find((sample) => sample.promptPost === post.text)?.userReply ?? "",
   );
-  return <VoiceCalibration posts={posts} initialReplies={initialReplies} nextHref={nextHref} />;
+  return (
+    <VoiceCalibration posts={posts} initialReplies={initialReplies} nextHref={nextHref} changedHref={changedHref} />
+  );
 }
 
-async function BrainStep({ profile, mode, nextHref }: { profile: Profile; mode: OnboardingMode; nextHref: string }) {
+async function BrainStep({
+  profile,
+  mode,
+  stale,
+  nextHref,
+}: {
+  profile: Profile;
+  mode: OnboardingMode;
+  stale: boolean;
+  nextHref: string;
+}) {
+  const calibration =
+    mode === "posts"
+      ? 0
+      : (await getVoiceSamples(profile.id)).filter((sample) => sample.source === "onboarding").length;
   const sources =
     mode === "posts"
-      ? ["Your X posts (voice, topics, opinions)", "Your answers (goals, audience)"]
+      ? ["Your X posts: voice, topics, opinions", "Your answers: goals and audience"]
       : [
-          "Your answers (topics, goals, audience, tone)",
-          `${(await getVoiceSamples(profile.id)).filter((sample) => sample.source === "onboarding").length} calibration replies you wrote`,
+          "Your answers: topics, goals, audience, tone",
+          calibration > 0
+            ? `${calibration} ${calibration === 1 ? "reply" : "replies"} you wrote`
+            : "No writing samples yet: your voice starts from how you described it",
         ];
-  return <BuildBrainStep mode={mode} sources={sources} nextHref={nextHref} />;
+  const brain = resolveScoutBrain(profile);
+  return (
+    <BuildBrainStep
+      mode={mode}
+      sources={sources}
+      highlights={brain ? brainHighlights(brain) : null}
+      stale={stale}
+      nextHref={nextHref}
+      scratchHref="/onboarding?step=answers&mode=scratch"
+    />
+  );
+}
+
+/** What X's sign-in returned to onboarding (?x=…), in onboarding's words */
+const CONNECT_NOTICE: Record<string, { ok: boolean; text: string }> = {
+  connected: { ok: true, text: "X connected." },
+  cancelled: { ok: false, text: "X sign-in was cancelled. Try again, enter your handle, or start from scratch." },
+  invalid_state: { ok: false, text: "That X sign-in expired. Try connecting again." },
+  missing_scope: { ok: false, text: "X didn't grant read access. Try again and allow it, or enter your handle." },
+  in_use: { ok: false, text: "That X account is already connected to another Scout account." },
+  handle_mismatch: {
+    ok: false,
+    text: "X signed you in as a different account than the handle you entered. Sign in to X as the right account, or start from scratch.",
+  },
+  budget: { ok: false, text: "X is busy right now. Enter your handle below, or try again later." },
+  failed: { ok: false, text: "X sign-in failed. Enter your handle below, or try again." },
+  not_configured: { ok: false, text: "Connecting with X isn't available yet. Enter your handle below." },
+};
+
+/** Connect X: X's own sign-in when configured (read-only), the handle and CSV paths otherwise */
+async function ConnectStep({
+  profile,
+  postCount,
+  returned,
+}: {
+  profile: Profile;
+  postCount: number;
+  returned: string | null;
+}) {
+  const x = await getXConnectionOverview(profile);
+  const connected = x.connection?.status === "active" ? x.connection.handle : null;
+  return (
+    <ConnectXStep
+      handle={profile.xHandle}
+      postCount={postCount}
+      enoughPosts={ENOUGH_POSTS}
+      oauth={{ available: x.enabled, connectedHandle: connected }}
+      notice={returned ? (CONNECT_NOTICE[returned] ?? null) : null}
+    />
+  );
 }
 
 async function AccountsStep({ profile }: { profile: Profile }) {
@@ -299,9 +403,40 @@ async function ScanStep({ profile }: { profile: Profile }) {
     }
   }
 
+  const brain = resolveScoutBrain(profile);
+  const learned = brain ? brainHighlights(brain) : null;
+  const next = firstNextAction(state.kind === "completed" ? { kind: "completed", opportunities: best ? 1 : 0 } : state);
+
   return (
-    <FirstScan state={state} activeAccounts={activeAccounts} automatic={automatic}>
-      {best}
-    </FirstScan>
+    <>
+      <FirstScan state={state} activeAccounts={activeAccounts} automatic={automatic}>
+        {best}
+      </FirstScan>
+      {/* First value: only what's saved and what the scan really did */}
+      <section className="first-value" aria-label="What happens next">
+        {learned && (learned.goal || learned.topics.length > 0) && (
+          <div>
+            <p className="eyebrow">Scout is working toward</p>
+            <p>
+              {learned.goal}
+              {learned.goal && learned.topics.length > 0 && " · "}
+              {learned.topics.slice(0, 3).join(", ")}
+            </p>
+          </div>
+        )}
+        <div>
+          <p className="eyebrow">Next</p>
+          <p>
+            <strong>{next.title}.</strong> {next.detail}
+          </p>
+        </div>
+        <div>
+          <p className="eyebrow">Prepared work</p>
+          <p>
+            Matches and drafts wait on <Link href="/dashboard">Home</Link> for your decision.
+          </p>
+        </div>
+      </section>
+    </>
   );
 }

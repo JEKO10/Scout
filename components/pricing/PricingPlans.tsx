@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { changePlanAction, joinWaitlistAction, prepareCheckoutAction } from "@/actions/billing";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { registrationOpen, signUpCta } from "@/lib/auth/registration";
 import { PLANS } from "@/lib/billing/plans";
 import type { PaidTierId, PricingAccount, PricingTier } from "@/lib/billing/pricing";
 import { closeCheckout, loadPaddle, onPaddleEvent } from "@/lib/paddle/client";
@@ -278,8 +279,8 @@ export function PricingPlans({
                   <p className="pricing-card-note">Plan &amp; billing → Manage billing.</p>
                 </>
               ) : (
-                <Link href={email ? "/dashboard" : "/auth/sign-up"} className="secondary-button pricing-cta">
-                  {email ? "Open dashboard" : "Start free"}
+                <Link href={email ? "/dashboard" : signUpCta().href} className="secondary-button pricing-cta">
+                  {email ? "Open dashboard" : registrationOpen() ? "Start free" : signUpCta().label}
                 </Link>
               )
             ) : !checkoutOpen ? (

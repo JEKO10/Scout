@@ -7,8 +7,10 @@ import { z } from "zod";
 
 import { getProfileById, updateProfileByUserId, updateProfileXHandle } from "@/db/queries/profiles";
 import { replaceOnboardingSamples } from "@/db/queries/voiceSamples";
+import { getXConnection } from "@/db/queries/xConnections";
 import { requireProfile } from "@/lib/auth/session";
-import { canComplete } from "@/lib/onboarding/progress";
+import { afterAnswersHref, answersChanged, canComplete } from "@/lib/onboarding/progress";
+import { isXOAuthEnabled } from "@/lib/x/oauth";
 import {
   onboardingFieldNames,
   onboardingSchema,
@@ -18,6 +20,7 @@ import { track } from "@/services/analytics/track";
 import { getOnboardingFacts } from "@/services/onboarding/facts";
 import { analyzeUser } from "@/services/scout-brain/analyzeUser";
 import { buildColdStartBrain } from "@/services/scout-brain/buildColdStartBrain";
+import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
 import { addWatchlistAccount } from "@/services/watchlist/addAccount";
 import { importOwnPosts } from "@/services/x/importOwnPosts";
 import { syncXAccount } from "@/services/x/syncAccount";
@@ -41,10 +44,33 @@ export async function connectXHandleAction(
     return { status: "error", message: handle.error.issues[0]?.message };
   }
 
+  // Day 42: with X sign-in available, Scout pays to read only an account the
+  // user proved is theirs. Checked before anything is saved or sent to X.
+  if (isXOAuthEnabled()) {
+    const connection = await getXConnection(profile.id);
+    const verified =
+      connection?.status === "active" && connection.handle.toLowerCase() === handle.data.toLowerCase();
+    if (!verified) {
+      return {
+        status: "error",
+        message: "Connect X first so Scout knows the account is yours. Or import a CSV, or start from scratch.",
+      };
+    }
+  }
+
   // Saved first: a CSV import can still use the handle if X can't be reached
   await updateProfileXHandle(profile.id, handle.data);
   try {
     const result = await syncXAccount(profile.id);
+    if (result.status === "not_verified") {
+      return { status: "error", message: "Connect X first so Scout knows the account is yours." };
+    }
+    if (result.status === "cooldown") {
+      return {
+        status: "error",
+        message: "Scout already read your posts from X today. Import a CSV, start from scratch, or try again tomorrow.",
+      };
+    }
     if (result.status !== "synced") {
       return { status: "error", message: `We couldn't find @${handle.data} on X.` };
     }
@@ -102,7 +128,7 @@ export async function saveOnboardingAnswersAction(
   _prev: ProfileFormState,
   formData: FormData,
 ): Promise<ProfileFormState> {
-  const { user } = await requireProfile();
+  const { user, profile } = await requireProfile();
   const result = onboardingSchema.safeParse(
     Object.fromEntries(
       onboardingFieldNames.map((field) => [field, String(formData.get(field) ?? "")]),
@@ -117,8 +143,13 @@ export async function saveOnboardingAnswersAction(
 
   // Answers only; onboardingCompleted is set at the very end
   await updateProfileByUserId(user.id, result.data);
-  const next = modeSchema.parse(mode) === "posts" ? "brain" : "voice";
-  redirect(`/onboarding?step=${next}&mode=${mode}`);
+  // Unchanged answers keep the Brain as it is (no second AI call); changed ones offer a rebuild
+  redirect(
+    afterAnswersHref(modeSchema.parse(mode), {
+      changed: answersChanged(profile, result.data),
+      hasBrain: resolveScoutBrain(profile) !== null,
+    }),
+  );
 }
 
 const samplesSchema = z
@@ -146,7 +177,7 @@ export async function saveVoiceSamplesAction(
 /** Step 4: the Scout Brain, from X history or from onboarding. Same schema either way. */
 export async function buildOnboardingBrainAction(
   mode: OnboardingMode,
-): Promise<{ ok: boolean; message?: string }> {
+): Promise<{ ok: boolean; message?: string; tryScratch?: boolean }> {
   const { profile } = await requireProfile();
 
   try {
@@ -155,7 +186,8 @@ export async function buildOnboardingBrainAction(
       if (result.status === "not_enough_posts") {
         return {
           ok: false,
-          message: `Only ${result.postCount} usable posts. Go back and start from scratch instead.`,
+          message: `Scout found only ${result.postCount} posts with enough text to learn from.`,
+          tryScratch: true,
         };
       }
     } else {

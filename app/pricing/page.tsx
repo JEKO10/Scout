@@ -35,7 +35,7 @@ export default function PricingPage({ searchParams }: PageProps<"/pricing">) {
       <section className="shell pricing-hero enter-content">
         <p className="eyebrow">Pricing</p>
         <h1>Pick how much Scout watches for you.</h1>
-        <p>Start free. Upgrade when you want more accounts and more frequent scans.</p>
+        <p>Free during the beta. Upgrade when you want more accounts and more frequent scans.</p>
       </section>
 
       <section className="shell">

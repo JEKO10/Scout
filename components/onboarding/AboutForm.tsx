@@ -19,9 +19,18 @@ type Action = (state: ProfileFormState, formData: FormData) => Promise<ProfileFo
  * Onboarding "About you": the existing Scout Brain answers, as quick choices
  * plus free text. Everything lands in the same profile fields Settings edits.
  */
-export function AboutForm({ profile, action }: { profile: Profile; action: Action }) {
+export function AboutForm({
+  profile,
+  action,
+  suggestedName = null,
+}: {
+  profile: Profile;
+  action: Action;
+  /** The name from sign-up or X, so nobody types it twice */
+  suggestedName?: string | null;
+}) {
   const [state, formAction, pending] = useActionState(action, { status: "idle" });
-  const [displayName, setDisplayName] = useState(profile.displayName ?? "");
+  const [displayName, setDisplayName] = useState(profile.displayName ?? suggestedName ?? "");
   const [occupation, setOccupation] = useState(profile.occupation ?? "");
   const [audience, setAudience] = useState(profile.targetAudience ?? "");
   const [goals, setGoals] = useState(splitList(profile.primaryGoal));

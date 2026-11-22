@@ -11,23 +11,89 @@ export const ONBOARDING_STEPS: Record<OnboardingMode, OnboardingStep[]> = {
   scratch: ["welcome", "connect", "answers", "voice", "brain", "accounts", "scan"],
 };
 
-/** The four stages the progress bar shows */
-export const ONBOARDING_STAGES = ["About you", "Your Scout Brain", "Accounts to watch", "First opportunities"] as const;
+/** The stages the progress bar shows (Day 42: one per screen the user sees, voice counted with the Brain) */
+export const ONBOARDING_STAGES = ["Connect X", "Your goals", "Scout Brain", "Accounts", "First results"] as const;
 
 export function stageOf(step: OnboardingStep): number | null {
   switch (step) {
     case "welcome":
       return null;
     case "connect":
-    case "answers":
       return 0;
+    case "answers":
+      return 1;
     case "voice":
     case "brain":
-      return 1;
-    case "accounts":
       return 2;
-    case "scan":
+    case "accounts":
       return 3;
+    case "scan":
+      return 4;
+  }
+}
+
+/** The answer fields that feed the Scout Brain */
+const BRAIN_ANSWER_FIELDS = ["occupation", "targetAudience", "primaryGoal", "knownFor", "topics", "avoidTopics", "voiceDescription", "bio"] as const;
+type BrainAnswers = Record<(typeof BRAIN_ANSWER_FIELDS)[number], string | null>;
+
+/** Whether saving these answers changes what a Brain built from them would see (whitespace aside) */
+export function answersChanged(before: BrainAnswers, after: BrainAnswers): boolean {
+  const norm = (value: string | null) => (value ?? "").trim().replace(/\s+/g, " ");
+  return BRAIN_ANSWER_FIELDS.some((field) => norm(before[field]) !== norm(after[field]));
+}
+
+/**
+ * Where "About you" goes next. With a Brain already built from the same
+ * answers there's nothing to rebuild: the Brain step then offers Continue,
+ * not another AI call. `changed` marks that a rebuild would see new answers.
+ */
+export function afterAnswersHref(mode: OnboardingMode, { changed, hasBrain }: { changed: boolean; hasBrain: boolean }): string {
+  const next = mode === "posts" ? "brain" : "voice";
+  return `/onboarding?step=${next}&mode=${mode}${changed && hasBrain ? "&changed=1" : ""}`;
+}
+
+type HighlightItem = { label: string };
+
+/** What the user sees of their Brain in onboarding: a few real items, never padded */
+export function brainHighlights(brain: {
+  basis: "posts" | "onboarding";
+  interests: { topics: HighlightItem[] };
+  goals: { primaryGoal: string; targetAudience: HighlightItem[] };
+  voice: { tone: HighlightItem[] };
+}): { basis: "posts" | "onboarding"; goal: string | null; topics: string[]; audience: string[]; tone: string[] } {
+  const labels = (items: HighlightItem[], max: number) => {
+    const seen = new Set<string>();
+    return items
+      .map((item) => item.label.trim())
+      .filter((label) => label && !seen.has(label.toLowerCase()) && seen.add(label.toLowerCase()))
+      .slice(0, max);
+  };
+  return {
+    basis: brain.basis,
+    goal: brain.goals.primaryGoal.trim() || null,
+    topics: labels(brain.interests.topics, 6),
+    audience: labels(brain.goals.targetAudience, 3),
+    tone: labels(brain.voice.tone, 3),
+  };
+}
+
+/** The one thing to do after the first scan, from what it actually found */
+export function firstNextAction(scan: {
+  kind: "ready" | "blocked" | "running" | "completed" | "failed";
+  opportunities?: number;
+}): { title: string; detail: string } {
+  switch (scan.kind) {
+    case "completed":
+      return (scan.opportunities ?? 0) > 0
+        ? { title: "Reply to your best match", detail: "Pick a draft below, edit it and post it on X yourself." }
+        : { title: "Let Scout keep watching", detail: "New matches and prepared work appear on Home. Adding a few more accounts helps." };
+    case "running":
+      return { title: "Wait for the scan", detail: "Matches appear here and on Home when it finishes." };
+    case "failed":
+    case "blocked":
+      return { title: "Go to Home", detail: "Scout can scan again later; Home shows what's ready." };
+    case "ready":
+      return { title: "Run your first scan", detail: "Scout reads your accounts' recent posts and scores them for you." };
   }
 }
 

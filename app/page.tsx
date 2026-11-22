@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { TrackedLink, TrackView } from "@/components/analytics/Track";
 import { Logo } from "@/components/Logo";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
+import { registrationOpen, signUpCta } from "@/lib/auth/registration";
 import { getOptionalUser } from "@/lib/auth/session";
 import { PLANS } from "@/lib/billing/plans";
 import { PRICING_TIERS } from "@/lib/billing/pricing";
@@ -204,7 +205,7 @@ export default function Home() {
                   href={tier.id === "free" ? "/auth/sign-up" : "/pricing"}
                   className={tier.recommended ? "primary-button" : "secondary-button"}
                 >
-                  {tier.id === "free" ? "Get started" : soon ? "See details" : `Start ${tier.name}`}
+                  {tier.id === "free" ? (registrationOpen() ? "Get started" : signUpCta().label) : soon ? "See details" : `Start ${tier.name}`}
                 </Link>
               </article>
             );
@@ -437,8 +438,8 @@ function NavActions({ signedIn }: { signedIn: boolean }) {
       <Link href="/auth/sign-in" className="secondary-button">
         Log in
       </Link>
-      <TrackedLink href="/auth/sign-up" event="start_free_click" className="primary-button">
-        Start for free
+      <TrackedLink href={signUpCta().href} event="start_free_click" className="primary-button">
+        {signUpCta().label}
       </TrackedLink>
     </div>
   );
@@ -453,8 +454,8 @@ function HeroActions({ signedIn }: { signedIn: boolean }) {
         </Link>
       ) : (
         <>
-          <TrackedLink href="/auth/sign-up" event="start_free_click" className="primary-button mk-big">
-            Start for free <span aria-hidden="true">→</span>
+          <TrackedLink href={signUpCta().href} event="start_free_click" className="primary-button mk-big">
+            {signUpCta().label} <span aria-hidden="true">→</span>
           </TrackedLink>
           <TrackedLink href="/#how-it-works" event="see_how_click" className="secondary-button mk-big">
             <span className="mk-play" aria-hidden="true">

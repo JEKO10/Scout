@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, count, eq, sql } from "drizzle-orm";
+import { and, count, eq, isNull, lt, or, sql } from "drizzle-orm";
 
 import db from "@/db";
 import { postsTable, type SocialAccount, socialAccountsTable } from "@/db/schema";
@@ -65,6 +65,46 @@ export async function markSocialAccountSynced(
     .update(socialAccountsTable)
     .set({ lastSyncedAt: new Date() })
     .where(eq(socialAccountsTable.id, socialAccountId));
+}
+
+/** When the profile last read its own posts from X (any handle): the paid-sync cooldown */
+export async function getLastXSyncAt(profileId: string): Promise<Date | null> {
+  const [row] = await db
+    .select({ last: sql<Date | null>`max(${socialAccountsTable.lastSyncedAt})` })
+    .from(socialAccountsTable)
+    .where(and(eq(socialAccountsTable.profileId, profileId), eq(socialAccountsTable.platform, "x")));
+  return row?.last ? new Date(row.last) : null;
+}
+
+/**
+ * Claims the paid read of this account's posts: one conditional UPDATE, so
+ * of two concurrent requests only one gets the row (the other re-checks the
+ * value the first one wrote). Returns false while the account was read
+ * within `windowMs`.
+ */
+export async function claimSocialAccountSync(socialAccountId: string, now: Date, windowMs: number): Promise<boolean> {
+  const rows = await db
+    .update(socialAccountsTable)
+    .set({ lastSyncedAt: now })
+    .where(
+      and(
+        eq(socialAccountsTable.id, socialAccountId),
+        or(
+          isNull(socialAccountsTable.lastSyncedAt),
+          lt(socialAccountsTable.lastSyncedAt, new Date(now.getTime() - windowMs)),
+        ),
+      ),
+    )
+    .returning({ id: socialAccountsTable.id });
+  return rows.length === 1;
+}
+
+/** Gives a claim back after a failed read (only if nothing newer replaced it) */
+export async function releaseSocialAccountSync(socialAccountId: string, claimedAt: Date, previous: Date | null): Promise<void> {
+  await db
+    .update(socialAccountsTable)
+    .set({ lastSyncedAt: previous })
+    .where(and(eq(socialAccountsTable.id, socialAccountId), eq(socialAccountsTable.lastSyncedAt, claimedAt)));
 }
 
 /** The profile's synced account for a handle (X handles are case-insensitive). */

@@ -1,10 +1,13 @@
 import { AuthView } from "@neondatabase/auth-ui";
 import { authViewPaths } from "@neondatabase/auth-ui/server";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { Logo } from "@/components/Logo";
+import { registrationOpen } from "@/lib/auth/registration";
 import { getOptionalUser } from "@/lib/auth/session";
+import { accessRequestHref, contactEmail } from "@/lib/site/contact";
 
 export function generateStaticParams() {
   return Object.values(authViewPaths).map((path) => ({ path }));
@@ -54,5 +57,31 @@ async function AuthContent({
     const [user, { redirectTo }] = await Promise.all([getOptionalUser(), searchParams]);
     if (user) redirect(safeRedirect(redirectTo));
   }
+  // New sign-ups are paused in Neon Auth: say so instead of a form it would refuse
+  if (path === authViewPaths.SIGN_UP && !registrationOpen()) return <RegistrationPaused />;
   return <AuthView path={path} />;
+}
+
+/** Honest: an access request only when there's a real address to send it to */
+function RegistrationPaused() {
+  const email = contactEmail();
+  return (
+    <div className="auth-paused" role="status">
+      <h2>Beta access is currently closed</h2>
+      <p>
+        Scout is in a private beta and isn&apos;t accepting new accounts right now.
+        {email && " You can ask about access by email."}
+      </p>
+      <div className="auth-paused-actions">
+        <Link href="/auth/sign-in" className={email ? "secondary-button" : "primary-button"}>
+          Sign in to your account
+        </Link>
+        {email && (
+          <a href={accessRequestHref()} className="primary-button">
+            Ask about access
+          </a>
+        )}
+      </div>
+    </div>
+  );
 }

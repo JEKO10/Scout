@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { authClient } from "@/lib/auth/client";
+import { registrationOpen } from "@/lib/auth/registration";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -17,6 +18,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
       onSessionChange={() => router.refresh()}
       redirectTo="/dashboard"
       avatar
+      // Registration paused in Neon Auth: no sign-up form or link (lib/auth/registration.ts)
+      signUp={registrationOpen() ? undefined : false}
       Link={Link}
     >
       {children}

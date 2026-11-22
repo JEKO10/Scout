@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { LegalPage, Placeholder } from "@/components/marketing/LegalPage";
+import { LegalPage } from "@/components/marketing/LegalPage";
+import { registrationOpen } from "@/lib/auth/registration";
+import { accessRequestHref, CONTACT_X_HANDLE, contactEmail } from "@/lib/site/contact";
 
 export const metadata: Metadata = {
   title: "Contact",
@@ -9,31 +11,68 @@ export const metadata: Metadata = {
   alternates: { canonical: "/contact" },
 };
 
+/**
+ * Only real channels are shown: no placeholders. Until the public address
+ * is configured (lib/site/contact.ts) the page says so plainly, and beta
+ * access is described as closed, not as an application that goes nowhere.
+ */
 export default function ContactPage() {
-  return (
-    <LegalPage title="Contact" updated="November 16, 2026">
-      <p>Questions, feedback, bugs, billing or data requests: we read everything during the beta.</p>
-      <ul>
-        <li>
-          Email: <Placeholder>support email</Placeholder>
-        </li>
-        <li>
-          On X: <Placeholder>@handle</Placeholder>
-        </li>
-        <li>
-          Operator: <Placeholder>legal name and address</Placeholder>
-        </li>
-      </ul>
+  const email = contactEmail();
+  const handle = CONTACT_X_HANDLE;
+  const hasChannel = Boolean(email || handle);
+  const closed = !registrationOpen();
 
-      <h2>Before you write</h2>
+  return (
+    <LegalPage title="Contact" updated="November 22, 2026">
+      {hasChannel ? (
+        <>
+          <p>Questions, feedback, bugs, billing or data requests: we read everything during the beta.</p>
+          <ul>
+            {email && (
+              <li>
+                Email: <a href={`mailto:${email}`}>{email}</a>
+              </li>
+            )}
+            {handle && (
+              <li>
+                On X:{" "}
+                <a href={`https://x.com/${handle}`} target="_blank" rel="noreferrer">
+                  @{handle}
+                </a>
+              </li>
+            )}
+          </ul>
+        </>
+      ) : (
+        <p>Scout is in a private beta. A public contact address isn&apos;t available yet.</p>
+      )}
+
+      {closed && (
+        <>
+          <h2 id="beta-access">Beta access</h2>
+          <p>Beta access is currently closed: Scout isn&apos;t accepting new accounts right now.</p>
+          {email && (
+            <p>
+              <a href={accessRequestHref()} className="primary-button">
+                Ask about access by email
+              </a>
+            </p>
+          )}
+        </>
+      )}
+
+      <h2>If you already have an account</h2>
       <ul>
-        <li>For billing, include the email address of your Scout account.</li>
         <li>
-          To delete your account, see the <Link href="/privacy">Privacy Policy</Link>.
+          <Link href="/auth/sign-in">Sign in</Link> as usual.
+        </li>
+        <li>
+          You can delete your account in Settings; the <Link href="/privacy">Privacy Policy</Link> explains what happens.
         </li>
         <li>
           Refunds are described in the <Link href="/refund-policy">Refund Policy</Link>.
         </li>
+        {email && <li>For billing, include the email address of your Scout account.</li>}
       </ul>
     </LegalPage>
   );

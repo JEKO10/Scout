@@ -16,10 +16,13 @@ export function VoiceCalibration({
   posts,
   initialReplies,
   nextHref,
+  changedHref = nextHref,
 }: {
   posts: CalibrationPost[];
   initialReplies: string[];
   nextHref: string;
+  /** Next step when the saved replies differ from before (the Brain step then offers a rebuild) */
+  changedHref?: string;
 }) {
   const router = useRouter();
   const [index, setIndex] = useState(0);
@@ -33,11 +36,12 @@ export function VoiceCalibration({
     const samples = posts
       .map((item, i) => ({ promptPost: item.text, userReply: replies[i].trim() }))
       .filter((sample) => sample.userReply);
+    const changed = replies.some((reply, i) => reply.trim() !== (initialReplies[i] ?? "").trim());
     setError(null);
     startTransition(async () => {
       const result = await saveVoiceSamplesAction(samples);
       if (!result.ok) setError(result.message ?? "Couldn't save your replies.");
-      else router.push(nextHref);
+      else router.push(changed ? changedHref : nextHref);
     });
   }
 

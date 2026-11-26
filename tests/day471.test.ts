@@ -280,8 +280,8 @@ test("micro-USD: the automatic-preparation ledger decides in integers and keeps 
 test("plans: the approved caps and allowances; Internal stays separate", () => {
   const expected = {
     free: { monthlyApiCapUsd: 0.5, maxBrainBuildsPerMonth: 1, monthlyReplyUsd: 0.1, maxAutoPrepareUsdPerMonth: 0, maxPublishingUsdPerMonth: 0, maxOwnPostSyncsPerMonth: 0 },
-    starter: { monthlyApiCapUsd: 4, maxBrainBuildsPerMonth: 2, monthlyReplyUsd: 0.4, maxAutoPrepareUsdPerMonth: 0.2, maxPublishingUsdPerMonth: 0.3, maxOwnPostSyncsPerMonth: 1 },
-    pro: { monthlyApiCapUsd: 10, maxBrainBuildsPerMonth: 3, monthlyReplyUsd: 1.2, maxAutoPrepareUsdPerMonth: 0.6, maxPublishingUsdPerMonth: 0.75, maxOwnPostSyncsPerMonth: 2 },
+    starter: { monthlyApiCapUsd: 4, maxBrainBuildsPerMonth: 2, monthlyReplyUsd: 0.8, maxAutoPrepareUsdPerMonth: 0.2, maxPublishingUsdPerMonth: 0.3, maxOwnPostSyncsPerMonth: 1 },
+    pro: { monthlyApiCapUsd: 10, maxBrainBuildsPerMonth: 3, monthlyReplyUsd: 2, maxAutoPrepareUsdPerMonth: 0.6, maxPublishingUsdPerMonth: 0.75, maxOwnPostSyncsPerMonth: 2 },
   } as const;
   for (const [plan, limits] of Object.entries(expected) as [keyof typeof expected, (typeof expected)[keyof typeof expected]][]) {
     for (const [key, value] of Object.entries(limits)) assert.equal(PLANS[plan].limits[key as keyof typeof limits], value, `${plan}.${key}`);

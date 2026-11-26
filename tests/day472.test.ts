@@ -16,8 +16,9 @@ import * as s from "@/db/schema";
 import { planEconomics, worstCaseMonthly } from "@/lib/billing/economics";
 import { PLANS } from "@/lib/billing/plans";
 import { monthlyCapacity } from "@/lib/billing/pricing";
-import { simulateMonth, USAGE_PROFILES } from "@/lib/billing/simulation";
+import { SIMULATED_PACING_UPFRONT_SHARE, simulateMonth, USAGE_PROFILES } from "@/lib/billing/simulation";
 import { monthKey, toMicros } from "@/lib/billing/spend";
+import { PACING_UPFRONT_SHARE } from "@/services/billing/budget";
 import { runScout } from "@/services/scout/runScout";
 import { analyzeUser } from "@/services/scout-brain/analyzeUser";
 import { buildColdStartBrain } from "@/services/scout-brain/buildColdStartBrain";
@@ -40,8 +41,8 @@ const FEES = { paymentFeeShare: 0.05, paymentFeeFixedUsd: 0.5, infraUsdPerUser: 
 test("plans: the final approved caps and allowances (Day 47.2); Internal separate", () => {
   const expected = {
     free: { monthlyApiCapUsd: 0.5, maxBrainBuildsPerMonth: 1, monthlyXPostReads: 50, monthlyScoringUsd: 0.15, maxOwnPostSyncsPerMonth: 0, monthlyReplyUsd: 0.1, maxAutoPrepareUsdPerMonth: 0, maxPublishingUsdPerMonth: 0 },
-    starter: { monthlyApiCapUsd: 4, maxBrainBuildsPerMonth: 2, monthlyXPostReads: 350, monthlyScoringUsd: 1, maxOwnPostSyncsPerMonth: 1, monthlyReplyUsd: 0.4, maxAutoPrepareUsdPerMonth: 0.2, maxPublishingUsdPerMonth: 0.3 },
-    pro: { monthlyApiCapUsd: 10, maxBrainBuildsPerMonth: 3, monthlyXPostReads: 900, monthlyScoringUsd: 2.5, maxOwnPostSyncsPerMonth: 2, monthlyReplyUsd: 1.2, maxAutoPrepareUsdPerMonth: 0.6, maxPublishingUsdPerMonth: 0.75 },
+    starter: { monthlyApiCapUsd: 4, maxBrainBuildsPerMonth: 2, monthlyXPostReads: 350, monthlyScoringUsd: 1.5, maxOwnPostSyncsPerMonth: 1, monthlyReplyUsd: 0.8, maxAutoPrepareUsdPerMonth: 0.2, maxPublishingUsdPerMonth: 0.3 },
+    pro: { monthlyApiCapUsd: 10, maxBrainBuildsPerMonth: 3, monthlyXPostReads: 900, monthlyScoringUsd: 4, maxOwnPostSyncsPerMonth: 2, monthlyReplyUsd: 2, maxAutoPrepareUsdPerMonth: 0.6, maxPublishingUsdPerMonth: 0.75 },
   } as const;
   for (const plan of ["free", "starter", "pro"] as const) {
     for (const [key, value] of Object.entries(expected[plan])) assert.equal(PLANS[plan].limits[key as keyof (typeof expected)[typeof plan]], value, `${plan}.${key}`);
@@ -73,14 +74,33 @@ test("simulation: no plan or usage level ever spends past its cap; deterministic
   assert.deepEqual(simulateMonth("starter", "light").firstBlocked, {});
   assert.deepEqual(simulateMonth("pro", "light").firstBlocked, {});
   assert.deepEqual(simulateMonth("pro", "average").firstBlocked, {});
-  // What runs out first: scoring and writing, well before the cap
-  const starter = simulateMonth("starter", "heavy");
-  assert.ok(starter.firstBlocked.writing && starter.firstBlocked.scoring && !starter.firstBlocked.overall_cap);
+  // Day 47.3: writing runs out first; with scans paced, the overall cap is reached only in the last days, and only by heavy use
+  for (const plan of ["starter", "pro"] as const) {
+    assert.equal(simulateMonth(plan, "average").exhaustedOn.overall_cap ?? 30, 30, `${plan}/average: the cap lasts the month`);
+    const heavy = simulateMonth(plan, "heavy");
+    assert.ok(heavy.exhaustedOn.writing! < (heavy.exhaustedOn.overall_cap ?? 31), `${plan}/heavy: writing first`);
+    assert.ok((heavy.exhaustedOn.overall_cap ?? 31) >= 25, `${plan}/heavy: the cap isn't used up early (day ${heavy.exhaustedOn.overall_cap})`);
+  }
+});
+
+test("simulation paces scans exactly as production does", () => {
+  assert.equal(SIMULATED_PACING_UPFRONT_SHARE, PACING_UPFRONT_SHARE);
+});
+
+test("Day 47.3 allowances: more work done on every paid usage level, never less", () => {
+  const before = { starter: { monthlyScoringUsd: 1, monthlyReplyUsd: 0.4 }, pro: { monthlyScoringUsd: 2.5, monthlyReplyUsd: 1.2 } } as const;
+  for (const plan of ["starter", "pro"] as const) {
+    for (const profile of Object.keys(USAGE_PROFILES) as (keyof typeof USAGE_PROFILES)[]) {
+      const now = simulateMonth(plan, profile);
+      const old = simulateMonth(plan, profile, { ...PLANS[plan].limits, ...before[plan] });
+      assert.ok(now.postsRead >= old.postsRead && now.replies >= old.replies, `${plan}/${profile}`);
+    }
+  }
 });
 
 test("pricing copy follows the approved allowances", () => {
-  assert.deepEqual(monthlyCapacity(PLANS.starter.limits), { scoredPosts: 96, replies: 14 });
-  assert.deepEqual(monthlyCapacity(PLANS.pro.limits), { scoredPosts: 240, replies: 42 });
+  assert.deepEqual(monthlyCapacity(PLANS.starter.limits), { scoredPosts: 144, replies: 28 });
+  assert.deepEqual(monthlyCapacity(PLANS.pro.limits), { scoredPosts: 384, replies: 71 });
 });
 
 /** A Free profile on the real Free limits (no test overrides) */

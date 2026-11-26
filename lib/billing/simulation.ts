@@ -6,7 +6,7 @@
 
 import { X_PRICING } from "@/lib/x/pricing";
 
-import { type PlanId, PLANS } from "./plans";
+import { type PlanId, PLANS, type UsageLimits } from "./plans";
 
 /** What one unit of each kind of work costs Scout (USD) */
 export const UNIT_COSTS = {
@@ -50,14 +50,27 @@ export const USAGE_PROFILES: Record<"light" | "average" | "heavy", UsageProfile>
 
 export type Feature = "x_reads" | "scoring" | "writing" | "brain" | "own_post_sync" | "overall_cap";
 
+/**
+ * Daily pacing as services/billing/budget.ts enforces it (that module is
+ * server-only): 20% of the month's X reads and scoring up front, the rest
+ * accrued evenly, unused days carried forward. Writing isn't paced.
+ */
+export const SIMULATED_PACING_UPFRONT_SHARE = 0.2;
+
+function accruedShare(day: number, days: number): number {
+  return Math.min(1, SIMULATED_PACING_UPFRONT_SHARE + (1 - SIMULATED_PACING_UPFRONT_SHARE) * (day / days));
+}
+
 export type MonthSimulation = {
   plan: PlanId;
   profile: keyof typeof USAGE_PROFILES;
   /** What was actually spent per area, USD */
   spentUsd: { xReads: number; scoring: number; writing: number; brain: number; ownPostSync: number; total: number };
   capUsd: number;
-  /** The first day (1–30) each limit stopped some work; absent = never reached */
+  /** The first day (1–30) each limit stopped some work; absent = never reached. A paced (today's share) stop counts too. */
   firstBlocked: Partial<Record<Feature, number>>;
+  /** The day each MONTHLY allowance (or the overall cap) was used up: nothing more of that kind until the 1st */
+  exhaustedOn: Partial<Record<"scoring" | "writing" | "overall_cap", number>>;
   /** Work done vs wanted over the month */
   postsRead: number;
   postsWanted: number;
@@ -70,14 +83,14 @@ const DAYS = 30;
 /**
  * Day by day: the month's one-off work on day 1 (Brain, sync), then each
  * day's scans, scoring, replies and Studio calls, each only while its own
- * allowance AND the overall cap have room. Pacing is ignored (it only
- * spreads the same allowance over the month).
+ * allowance (paced per day for X reads and scoring, as in production) AND
+ * the overall cap have room.
  */
-export function simulateMonth(plan: PlanId, profileName: keyof typeof USAGE_PROFILES): MonthSimulation {
-  const limits = PLANS[plan].limits;
+export function simulateMonth(plan: PlanId, profileName: keyof typeof USAGE_PROFILES, limits: UsageLimits = PLANS[plan].limits): MonthSimulation {
   const use = USAGE_PROFILES[profileName];
   const spent = { xReads: 0, scoring: 0, writing: 0, brain: 0, ownPostSync: 0 };
   const firstBlocked: Partial<Record<Feature, number>> = {};
+  const exhaustedOn: MonthSimulation["exhaustedOn"] = {};
   const total = () => spent.xReads + spent.scoring + spent.writing + spent.brain + spent.ownPostSync;
   const block = (feature: Feature, day: number) => {
     firstBlocked[feature] ??= day;
@@ -125,13 +138,14 @@ export function simulateMonth(plan: PlanId, profileName: keyof typeof USAGE_PROF
     if (strategyDue && spent.scoring + UNIT_COSTS.strategy <= limits.monthlyScoringUsd && fitsCap(UNIT_COSTS.strategy, day)) spent.scoring += UNIT_COSTS.strategy;
 
     // Scans: each post read, then (most of them) scored; a post is read only if it can be scored
+    const share = limits.dailyPacing ? accruedShare(day, DAYS) : 1;
     for (let i = 0; i < use.postsReadPerDay; i++) {
       const scoringUsd = UNIT_COSTS.scoredPost * UNIT_COSTS.scoredShare;
-      if (reads + 1 > limits.monthlyXPostReads) {
+      if (reads + 1 > Math.floor(limits.monthlyXPostReads * share)) {
         block("x_reads", day);
         break;
       }
-      if (spent.scoring + scoringUsd > limits.monthlyScoringUsd + 1e-9) {
+      if (spent.scoring + scoringUsd > limits.monthlyScoringUsd * share + 1e-9) {
         block("scoring", day);
         break;
       }
@@ -158,6 +172,12 @@ export function simulateMonth(plan: PlanId, profileName: keyof typeof USAGE_PROF
       if (spent.writing + UNIT_COSTS.studioAction > limits.monthlyReplyUsd + 1e-9) block("writing", day);
       else if (fitsCap(UNIT_COSTS.studioAction, day)) spent.writing += UNIT_COSTS.studioAction;
     }
+
+    // What can't fit any more this month (the cheapest unit of each kind)
+    const scoredRead = UNIT_COSTS.postRead + UNIT_COSTS.scoredPost * UNIT_COSTS.scoredShare;
+    if (spent.scoring + UNIT_COSTS.scoredPost * UNIT_COSTS.scoredShare > limits.monthlyScoringUsd + 1e-9) exhaustedOn.scoring ??= day;
+    if (spent.writing + UNIT_COSTS.studioAction > limits.monthlyReplyUsd + 1e-9) exhaustedOn.writing ??= day;
+    if (total() + Math.min(scoredRead, UNIT_COSTS.studioAction) > limits.monthlyApiCapUsd + 1e-9) exhaustedOn.overall_cap ??= day;
   }
 
   const round = (usd: number) => Math.round(usd * 1000) / 1000;
@@ -174,6 +194,7 @@ export function simulateMonth(plan: PlanId, profileName: keyof typeof USAGE_PROF
     },
     capUsd: limits.monthlyApiCapUsd,
     firstBlocked,
+    exhaustedOn,
     postsRead,
     postsWanted: use.postsReadPerDay * DAYS,
     replies,

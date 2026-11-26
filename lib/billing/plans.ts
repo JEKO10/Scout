@@ -192,8 +192,9 @@ export const PLANS: Record<
       maxOwnPostSyncsPerMonth: 1,
       monthlyApiCapUsd: 4,
       monthlyXPostReads: 350,
-      monthlyScoringUsd: 1,
-      monthlyReplyUsd: 0.4,
+      // Day 47.3 (approved): $1 → $1.50 scoring, $0.40 → $0.80 writing; the $4 cap still binds
+      monthlyScoringUsd: 1.5,
+      monthlyReplyUsd: 0.8,
       maxActiveWatchlist: 8,
       maxCandidatesPerRun: 40,
       dailyPacing: true,
@@ -232,8 +233,9 @@ export const PLANS: Record<
       maxOwnPostSyncsPerMonth: 2,
       monthlyApiCapUsd: 10,
       monthlyXPostReads: 900,
-      monthlyScoringUsd: 2.5,
-      monthlyReplyUsd: 1.2,
+      // Day 47.3 (approved): $2.50 → $4 scoring, $1.20 → $2 writing; the $10 cap still binds
+      monthlyScoringUsd: 4,
+      monthlyReplyUsd: 2,
       maxActiveWatchlist: 15,
       maxCandidatesPerRun: 60,
       dailyPacing: true,

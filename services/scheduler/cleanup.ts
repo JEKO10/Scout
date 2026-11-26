@@ -1,6 +1,7 @@
 import "server-only";
 
 import { deleteOldAutomationRecords } from "@/db/queries/automations";
+import { deleteOldBetaRequests, deleteOldRateLimits } from "@/db/queries/betaRequests";
 import {
   clearExpiredFetchLocks,
   deleteExpiredCachedPosts,
@@ -10,7 +11,12 @@ import {
 import { deleteOldAnalyticsEvents } from "@/db/queries/compliance";
 import { deleteOldPeerStats } from "@/db/queries/peers";
 import { isMissingSchemaError, missingSchemaMessage } from "@/db/schemaErrors";
-import { ANALYTICS_RETENTION_DAYS, RETENTION_BATCH } from "@/lib/compliance/retention";
+import {
+  ANALYTICS_RETENTION_DAYS,
+  BETA_REQUEST_RETENTION_DAYS,
+  RATE_LIMIT_RETENTION_HOURS,
+  RETENTION_BATCH,
+} from "@/lib/compliance/retention";
 import { resumeAccountDeletions } from "@/services/account/deleteAccount";
 import { applyRetention } from "@/services/compliance/xCompliance";
 
@@ -72,10 +78,28 @@ export async function runHourlyRetention(now = new Date(), { force = false } = {
       deleteOldAnalyticsEvents(ANALYTICS_RETENTION_DAYS, now, RETENTION_BATCH),
       resumeAccountDeletions(now),
     ]);
-    return { thirdParty, analyticsEvents, deletions };
+    return { thirdParty, analyticsEvents, deletions, ...(await betaRetention(now)) };
   } catch (error) {
     if (!isMissingSchemaError(error)) throw error;
     console.error(missingSchemaMessage("Content retention", "compliance_hardening"));
+    return {};
+  }
+}
+
+/**
+ * Day 48: old beta requests and public rate-limit counters. Separate, so a
+ * pending beta_requests migration never stops the retention above.
+ */
+async function betaRetention(now: Date) {
+  try {
+    const [betaRequests, rateLimits] = await Promise.all([
+      deleteOldBetaRequests(BETA_REQUEST_RETENTION_DAYS, now, RETENTION_BATCH),
+      deleteOldRateLimits(new Date(now.getTime() - RATE_LIMIT_RETENTION_HOURS * 60 * 60 * 1000)),
+    ]);
+    return { betaRequests, rateLimits };
+  } catch (error) {
+    if (!isMissingSchemaError(error)) throw error;
+    console.error(missingSchemaMessage("Beta request retention", "beta_requests"));
     return {};
   }
 }

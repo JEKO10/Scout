@@ -4,19 +4,18 @@
 // unless NEXT_PUBLIC_REGISTRATION_OPEN is exactly "true". Read at build time
 // in the browser: change it together with the Neon setting, then redeploy.
 
-import { contactEmail } from "@/lib/site/contact";
-
 export function registrationOpen(): boolean {
   return process.env.NEXT_PUBLIC_REGISTRATION_OPEN === "true";
 }
 
+/** Day 48: the private beta request form on the landing page */
+export const BETA_REQUEST_HREF = "/#request-access";
+
 /**
  * Where "Start for free" goes, and what it says, in the current state.
- * Closed: "Request access" only when a real contact address exists to ask;
- * otherwise "Private beta", which leads to the honest "closed" page.
+ * Closed: the private beta request form (a request, never an account).
  */
-export function signUpCta(address?: string | null): { href: string; label: string } {
+export function signUpCta(): { href: string; label: string } {
   if (registrationOpen()) return { href: "/auth/sign-up", label: "Start for free" };
-  const email = address === undefined ? contactEmail() : contactEmail(address);
-  return { href: "/auth/sign-up", label: email ? "Request access" : "Private beta" };
+  return { href: BETA_REQUEST_HREF, label: "Request Beta Access" };
 }

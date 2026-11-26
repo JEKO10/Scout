@@ -5,9 +5,8 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { Logo } from "@/components/Logo";
-import { registrationOpen } from "@/lib/auth/registration";
+import { BETA_REQUEST_HREF, registrationOpen } from "@/lib/auth/registration";
 import { getOptionalUser } from "@/lib/auth/session";
-import { accessRequestHref, contactEmail } from "@/lib/site/contact";
 
 export function generateStaticParams() {
   return Object.values(authViewPaths).map((path) => ({ path }));
@@ -62,25 +61,22 @@ async function AuthContent({
   return <AuthView path={path} />;
 }
 
-/** Honest: an access request only when there's a real address to send it to */
+/** Honest: no account form; a beta request (reviewed by hand) instead */
 function RegistrationPaused() {
-  const email = contactEmail();
   return (
     <div className="auth-paused" role="status">
       <h2>Beta access is currently closed</h2>
       <p>
-        Scout is in a private beta and isn&apos;t accepting new accounts right now.
-        {email && " You can ask about access by email."}
+        Scout is in a private beta and isn&apos;t accepting new accounts right now. You can request access: we
+        review requests by hand and email you if a spot opens up.
       </p>
       <div className="auth-paused-actions">
-        <Link href="/auth/sign-in" className={email ? "secondary-button" : "primary-button"}>
+        <Link href="/auth/sign-in" className="secondary-button">
           Sign in to your account
         </Link>
-        {email && (
-          <a href={accessRequestHref()} className="primary-button">
-            Ask about access
-          </a>
-        )}
+        <Link href={BETA_REQUEST_HREF} className="primary-button">
+          Request beta access
+        </Link>
       </div>
     </div>
   );

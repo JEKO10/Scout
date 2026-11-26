@@ -4,8 +4,11 @@ import { Suspense } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { TitleWithHint } from "@/components/InfoHint";
 import { countAnalyticsEvents } from "@/db/queries/analytics";
+import { countBetaRequests, getRecentBetaRequests } from "@/db/queries/betaRequests";
 import { getBillingAlerts } from "@/db/queries/billing";
 import { getRecentFeedback } from "@/db/queries/feedback";
+import type { BetaRequest } from "@/db/schema";
+import { isMissingSchemaError } from "@/db/schemaErrors";
 import { FUNNEL } from "@/lib/analytics/events";
 import { requireProfile } from "@/lib/auth/session";
 import { PLANS } from "@/lib/billing/plans";
@@ -169,6 +172,7 @@ async function RunAnalyticsView() {
       {profile.plan === "internal" && <BillingAlerts />}
       {profile.plan === "internal" && <LaunchFunnel />}
       {profile.plan === "internal" && <RecentFeedback />}
+      {profile.plan === "internal" && <BetaRequests />}
     </main>
   );
 }
@@ -376,6 +380,38 @@ async function LaunchFunnel() {
 }
 
 /** Beta feedback (Day 25): newest first, from every user */
+/** Day 48: private beta requests, internal accounts only (they hold emails) */
+async function BetaRequests() {
+  let items: BetaRequest[];
+  let total: number;
+  try {
+    [items, total] = await Promise.all([getRecentBetaRequests(50), countBetaRequests()]);
+  } catch (error) {
+    if (!isMissingSchemaError(error)) throw error;
+    return <p className="memory-note">Beta requests: migration beta_requests is pending.</p>;
+  }
+  return (
+    <section className="memory-section" aria-labelledby="beta-requests-title">
+      <p className="eyebrow">Beta</p>
+      <h2 id="beta-requests-title">Beta requests ({total})</h2>
+      {items.length === 0 ? (
+        <p className="memory-note">No requests yet.</p>
+      ) : (
+        <ul className="memory-list">
+          {items.map((item) => (
+            <li key={item.id}>
+              <strong>{item.email}</strong>
+              {item.xHandle && <> · @{item.xHandle}</>} · {item.status} ·{" "}
+              {item.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC
+              {item.useCase && <p>{item.useCase}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 async function RecentFeedback() {
   const items = await getRecentFeedback(30);
   return (

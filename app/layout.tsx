@@ -18,12 +18,12 @@ const geistMono = Geist_Mono({
 });
 
 const description =
-  "Scout monitors conversations on X, finds opportunities relevant to your expertise, and helps you write replies that actually add value.";
+  "Scout finds relevant conversations on X, discovers opportunities and drafts replies and posts in your voice. You review every draft and post it yourself. Now in private beta.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl()),
   title: {
-    default: "Scout — Find the right conversations on X",
+    default: "Scout — Grow on X without doing all the work",
     template: "%s · Scout",
   },
   description,
@@ -32,13 +32,13 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     siteName: "Scout",
-    title: "Scout — Find the right conversations. Grow your audience.",
+    title: "Scout — Grow on X without doing all the work",
     description,
     url: "/",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Scout — Find the right conversations. Grow your audience.",
+    title: "Scout — Grow on X without doing all the work",
     description,
   },
 };

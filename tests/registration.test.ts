@@ -14,15 +14,13 @@ test("registration is closed unless explicitly opened, and the call to action sa
   try {
     delete process.env.NEXT_PUBLIC_REGISTRATION_OPEN;
     assert.equal(registrationOpen(), false);
-    // No contact channel yet: nothing presented as an application that goes nowhere
-    assert.equal(signUpCta().label, "Private beta");
-    assert.equal(signUpCta(null).label, "Private beta");
-    assert.equal(signUpCta("beta@example.com").label, "Request access");
+    // Day 48: closed means the private beta request form (a request, never an account)
+    assert.deepEqual(signUpCta(), { href: "/#request-access", label: "Request Beta Access" });
     process.env.NEXT_PUBLIC_REGISTRATION_OPEN = "TRUE";
     assert.equal(registrationOpen(), false, "only the exact string opens it");
     process.env.NEXT_PUBLIC_REGISTRATION_OPEN = "true";
     assert.equal(registrationOpen(), true);
-    assert.equal(signUpCta().label, "Start for free");
+    assert.deepEqual(signUpCta(), { href: "/auth/sign-up", label: "Start for free" });
   } finally {
     if (saved === undefined) delete process.env.NEXT_PUBLIC_REGISTRATION_OPEN;
     else process.env.NEXT_PUBLIC_REGISTRATION_OPEN = saved;
@@ -51,7 +49,7 @@ test("request access: a prefilled email once the address is set, the Contact pag
   assert.equal(CONTACT_EMAIL, null);
 });
 
-test("closed beta without a contact address: no placeholders, no dead 'Request access'", () => {
+test("closed beta without a contact address: no placeholders; access is requested with the beta form", () => {
   const contact = readFileSync("app/contact/page.tsx", "utf8");
   assert.doesNotMatch(contact, /Placeholder/, "the Contact page shows only real channels");
   assert.match(contact, /Beta access is currently closed/);
@@ -59,7 +57,7 @@ test("closed beta without a contact address: no placeholders, no dead 'Request a
 
   const auth = readFileSync("app/auth/[path]/page.tsx", "utf8");
   assert.match(auth, /Beta access is currently closed/);
-  assert.match(auth, /\{email && \(\s*<a href=\{accessRequestHref\(\)\}/, "no request link without an address");
+  assert.match(auth, /<Link href=\{BETA_REQUEST_HREF\} className="primary-button">\s*Request beta access/, "the closed page links to the beta form");
   assert.match(auth, /href="\/auth\/sign-in"/, "existing users can still sign in");
 
   for (const file of ["app/page.tsx", "components/pricing/PricingPlans.tsx"]) {

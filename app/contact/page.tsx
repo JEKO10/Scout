@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { LegalPage } from "@/components/marketing/LegalPage";
-import { registrationOpen } from "@/lib/auth/registration";
-import { accessRequestHref, CONTACT_X_HANDLE, contactEmail } from "@/lib/site/contact";
+import { BETA_REQUEST_HREF, registrationOpen } from "@/lib/auth/registration";
+import { CONTACT_X_HANDLE, contactEmail } from "@/lib/site/contact";
 
 export const metadata: Metadata = {
   title: "Contact",
@@ -50,14 +50,15 @@ export default function ContactPage() {
       {closed && (
         <>
           <h2 id="beta-access">Beta access</h2>
-          <p>Beta access is currently closed: Scout isn&apos;t accepting new accounts right now.</p>
-          {email && (
-            <p>
-              <a href={accessRequestHref()} className="primary-button">
-                Ask about access by email
-              </a>
-            </p>
-          )}
+          <p>
+            Beta access is currently closed: Scout isn&apos;t accepting new accounts right now. You can request access
+            on the home page; requests are reviewed by hand.
+          </p>
+          <p>
+            <Link href={BETA_REQUEST_HREF} className="primary-button">
+              Request beta access
+            </Link>
+          </p>
         </>
       )}
 

@@ -27,6 +27,12 @@ export const THIRD_PARTY_RETENTION_DAYS = {
 /** Product analytics events (no content, pseudonymous profile ID) */
 export const ANALYTICS_RETENTION_DAYS = 400;
 
+/** Day 48: private beta requests (email, optional handle and note), from when they were sent */
+export const BETA_REQUEST_RETENTION_DAYS = 365;
+
+/** Day 48: public rate-limit counters (keyed hashes only) */
+export const RATE_LIMIT_RETENTION_HOURS = 48;
+
 /** Account deletion records that finished (kept to block re-creation, then dropped) */
 export const DELETION_RECORD_DAYS = 30;
 

@@ -2096,3 +2096,43 @@ export const aiDailySpendTable = pgTable("ai_daily_spend", {
   refused: integer().notNull().default(0),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Day 48: requests for private beta access from the public landing page.
+ * Not accounts: nothing here signs anyone up, approves anyone or subscribes
+ * them to anything. One row per email (stored lowercased). Read only by
+ * internal accounts; purged after BETA_REQUEST_RETENTION_DAYS.
+ */
+export const betaRequestStatusEnum = pgEnum("beta_request_status", ["new", "invited", "declined"]);
+
+export const betaRequestsTable = pgTable(
+  "beta_requests",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    email: text().notNull().unique(),
+    /** Optional public X handle, without "@" */
+    xHandle: text(),
+    /** Optional: what they'd use Scout for (≤ 500 characters) */
+    useCase: text(),
+    status: betaRequestStatusEnum().notNull().default("new"),
+    ...timestamps,
+  },
+  (t) => [index().on(t.createdAt.desc())],
+);
+
+/**
+ * Day 48: fixed-window counters for public, unauthenticated endpoints (the
+ * beta request form). Keys hold only keyed hashes (never an IP address or
+ * an email); rows are deleted after two days.
+ */
+export const publicRateLimitsTable = pgTable(
+  "public_rate_limits",
+  {
+    key: text().notNull(),
+    windowStart: timestamp({ withTimezone: true }).notNull(),
+    hits: integer().notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.key, t.windowStart] }), index().on(t.windowStart)],
+);
+
+export type BetaRequest = typeof betaRequestsTable.$inferSelect;

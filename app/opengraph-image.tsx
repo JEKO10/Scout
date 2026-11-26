@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 // The social sharing card for every page without its own image
-export const alt = "Scout — Find the right conversations. Grow your audience.";
+export const alt = "Scout — Grow on X without doing all the work.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -26,7 +26,7 @@ export default function OpengraphImage() {
               width: 64,
               height: 64,
               borderRadius: 16,
-              background: "#111111",
+              background: "#2563ff",
               color: "#ffffff",
               display: "flex",
               alignItems: "center",
@@ -41,14 +41,14 @@ export default function OpengraphImage() {
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
           <div style={{ fontSize: 76, fontWeight: 700, color: "#101011", letterSpacing: -3, lineHeight: 1.02 }}>
-            Find the right conversations. Grow your audience.
+            Grow on X without doing all the work.
           </div>
           <div style={{ fontSize: 30, color: "#6e6e73", lineHeight: 1.35 }}>
-            Scout finds conversations on X where your expertise matters, and helps you reply with something worth
-            saying.
+            Scout finds the conversations and opportunities worth your time, and drafts replies and posts in your
+            voice. Scout does the work. You make the decisions.
           </div>
         </div>
-        <div style={{ fontSize: 24, color: "#6e6e73" }}>Free beta · for X</div>
+        <div style={{ fontSize: 24, color: "#6e6e73" }}>Private beta · for X</div>
       </div>
     ),
     size,

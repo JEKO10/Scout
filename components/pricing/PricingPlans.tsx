@@ -188,7 +188,8 @@ export function PricingPlans({
   const joinWaitlist = useCallback(
     async (tier: PaidTierId) => {
       if (!email) {
-        router.push(`/auth/sign-up?redirectTo=${encodeURIComponent(`/pricing?plan=${tier}`)}`);
+        // Closed beta: the private beta request, not a sign-up form that would refuse them
+        router.push(registrationOpen() ? `/auth/sign-up?redirectTo=${encodeURIComponent(`/pricing?plan=${tier}`)}` : signUpCta().href);
         return;
       }
       setJoining(tier);
@@ -214,7 +215,7 @@ export function PricingPlans({
   return (
     <>
       {!checkoutOpen && (
-        <p className="pricing-test-note">Scout is free during the beta. Paid plans are coming soon: join the waitlist to hear first.</p>
+        <p className="pricing-test-note">Scout is in private beta. Paid plans aren&apos;t on sale yet: the prices shown are planned for after the beta.</p>
       )}
       {checkoutOpen && !paddle.ok && (
         <div className="form-message pricing-alert" data-status="error" role="alert">
@@ -247,7 +248,7 @@ export function PricingPlans({
               <div className="pricing-card-title">
                 <h2>{tier.name}</h2>
                 {!checkoutOpen && tier.id !== "free" ? (
-                  <span className="pricing-badge pricing-badge-soon">Coming soon</span>
+                  <span className="pricing-badge pricing-badge-soon">Planned pricing</span>
                 ) : (
                   tier.recommended && <span className="pricing-badge">Recommended</span>
                 )}
@@ -293,7 +294,7 @@ export function PricingPlans({
                   disabled={joining !== null}
                   onClick={() => joinWaitlist(tier.id as PaidTierId)}
                 >
-                  {joining === tier.id ? "Joining…" : "Join the waitlist"}
+                  {joining === tier.id ? "Joining…" : !email && !registrationOpen() ? signUpCta().label : "Join the waitlist"}
                 </button>
               )
             ) : subscription ? (

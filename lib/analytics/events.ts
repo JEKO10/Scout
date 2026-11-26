@@ -2,7 +2,17 @@
 // here so nothing else (and nothing a browser sends) can be stored.
 
 /** Events a browser may report (public pages, no account needed) */
-export const CLIENT_EVENTS = ["landing_view", "start_free_click", "pricing_view", "see_how_click"] as const;
+export const CLIENT_EVENTS = [
+  "landing_view",
+  "start_free_click",
+  "pricing_view",
+  "see_how_click",
+  // Day 48 private beta acquisition (which button, never who)
+  "hero_cta_click",
+  "beta_cta_click",
+  "pricing_cta_click",
+  "beta_request_submitted",
+] as const;
 
 /** Events recorded on the server, tied to the signed-in profile */
 export const SERVER_EVENTS = [
@@ -58,6 +68,8 @@ export const SERVER_EVENTS = [
   "x_publish_approved",
   "x_publish_scheduled",
   "x_post_published",
+  // Day 48: a new private beta request was stored (no email, no profile)
+  "beta_request_created",
 ] as const;
 
 export type ClientEvent = (typeof CLIENT_EVENTS)[number];
@@ -79,6 +91,11 @@ export const ONCE_EVENTS = new Set<AnalyticsEvent>([
 /** The launch funnel, in order, for the internal dashboard */
 export const FUNNEL: AnalyticsEvent[] = [
   "landing_view",
+  "hero_cta_click",
+  "beta_cta_click",
+  "pricing_cta_click",
+  "beta_request_submitted",
+  "beta_request_created",
   "start_free_click",
   "signup_completed",
   "onboarding_completed",

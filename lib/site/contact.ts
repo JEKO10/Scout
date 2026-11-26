@@ -1,8 +1,7 @@
-// Day 41: where people reach Scout, and how "Request access" works while
-// registration is closed. No waitlist database: a prefilled email to the beta
-// address. Set the address here (it's public on the Contact page); until it
-// is set, "Request access" leads to the Contact page and nothing pretends to
-// accept a request.
+// Day 41: where people reach Scout. Set the address here (it's public on the
+// Contact page); until it is set, no email channel is shown. Since Day 48,
+// beta access is requested with the form on the landing page
+// (lib/beta/request.ts), not by email.
 
 /** The beta access and support address. null until the operator supplies it. */
 export const CONTACT_EMAIL: string | null = null;

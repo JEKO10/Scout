@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 // DRAFT for review before public launch: not legal advice, not checked by a lawyer.
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="November 20, 2026">
+    <LegalPage title="Privacy Policy" updated="November 26, 2026">
       <p className="legal-review">
         Draft for review. Items in brackets must be completed by the operator before public launch. This draft
         doesn&apos;t claim compliance with any specific law until that has been verified.
@@ -28,6 +28,13 @@ export default function PrivacyPage() {
         <li>
           <strong>Account:</strong> your email address and login details, handled by our authentication provider
           (Neon Auth).
+        </li>
+        <li id="beta-requests">
+          <strong>Beta access requests:</strong> if you request access on our home page, your email address and, if
+          you give them, your X handle and what you&apos;d use Scout for. We use them only to review your request and
+          to email you about access. A request doesn&apos;t create an account and isn&apos;t used for marketing; it
+          is handled only by the providers that run Scout (Neon and Vercel, see is stored with our database provider (see &quot;Who we share it with&quot;) and not shared with anyone else.quot;Who we share it withis stored with our database provider (see &quot;Who we share it with&quot;) and not shared with anyone else.quot;). To stop abuse of the form, Scout counts requests per network and per email address using
+          keyed hashes (never the IP address or the email itself); those counters are deleted after two days.
         </li>
         <li>
           <strong>What you tell Scout:</strong> onboarding answers (what you do, goals, audience, topics, tone),
@@ -166,6 +173,7 @@ export default function PrivacyPage() {
         <li>Statistics about accounts you compare with: 90 days after the post they describe.</li>
         <li>Automation history, closed review items and read notifications: 90 days.</li>
         <li>Product analytics events: about 13 months (400 days).</li>
+        <li>Beta access requests: 12 months after they were sent.</li>
       </ul>
       <p>
         Everything else, including your drafts, your own posts and metric readings, and publishing records, is kept

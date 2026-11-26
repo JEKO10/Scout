@@ -16,7 +16,7 @@ import { getBillingOverview } from "@/services/billing/account";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: "Scout is free during the beta. Starter and Pro plans with more accounts and more frequent scans are coming soon.",
+  description: "Planned pricing for Scout: Free, Starter and Pro, each with clear monthly limits. Scout is in private beta; paid plans aren't on sale yet.",
   alternates: { canonical: "/pricing" },
 };
 

@@ -2,11 +2,13 @@
 
 import { refresh } from "next/cache";
 
-import { requireProfile, requireUser } from "@/lib/auth/session";
+import { requireProfile } from "@/lib/auth/session";
+import { spendAs, SpendCapError } from "@/lib/billing/spend";
 import type { NormalizedProfile } from "@/lib/posts/types";
 import { XApiRequestError } from "@/lib/x/client";
 import { xHandleSchema } from "@/schemas/onboarding";
-import { lookupXHandle } from "@/services/x/lookupHandle";
+import { ownPostSyncMessage } from "@/services/growth/collect";
+import { lookupXHandleCharged } from "@/services/x/lookupHandle";
 import { syncXAccount } from "@/services/x/syncAccount";
 
 export type XHandleLookup =
@@ -18,13 +20,21 @@ export type XHandleLookup =
 export async function lookupXHandleAction(
   handle: string,
 ): Promise<XHandleLookup> {
-  await requireUser();
+  const { profile } = await requireProfile();
 
   const parsed = xHandleSchema.safeParse(handle);
   if (!parsed.success) return { status: "invalid" };
 
-  const result = await lookupXHandle(parsed.data);
-  if (result.status !== "error") return result;
+  let result: Awaited<ReturnType<typeof lookupXHandleCharged>>;
+  try {
+    // Day 47.1: charged to the user's monthly cap (given back on a cache hit)
+    result = await spendAs(profile.id, () => lookupXHandleCharged(parsed.data));
+  } catch (error) {
+    if (error instanceof SpendCapError) return { status: "error", message: error.message };
+    throw error;
+  }
+  if (result.status === "found") return { status: "found", profile: result.profile };
+  if (result.status === "not_found") return { status: "not_found" };
 
   console.error("X handle lookup failed", result.message);
   return {
@@ -58,6 +68,12 @@ export async function syncXAccountAction(): Promise<SyncXState> {
     if (result.status === "not_verified") {
       return { status: "error", message: "Connect your X account in Settings first, so Scout knows it is yours." };
     }
+    if (result.status === "budget") {
+      return {
+        status: "error",
+        message: `Reading your posts needs at least 7 X reads; your plan has ${result.remaining} left right now. Import a CSV instead, or try next month.`,
+      };
+    }
     if (result.status === "cooldown") {
       return {
         status: "error",
@@ -70,6 +86,7 @@ export async function syncXAccountAction(): Promise<SyncXState> {
         message: `We couldn't find @${result.handle} on X. Check the handle in settings.`,
       };
     }
+    if (result.status === "plan_limit") return { status: "error", message: `${ownPostSyncMessage(result.max)} Or import a CSV.` };
 
     refresh();
     return {
@@ -77,6 +94,7 @@ export async function syncXAccountAction(): Promise<SyncXState> {
       message: `${result.postCount} posts imported.`,
     };
   } catch (error) {
+    if (error instanceof SpendCapError) return { status: "error", message: error.message };
     console.error("X sync failed", error);
 
     if (error instanceof XApiRequestError && error.status === 429) {

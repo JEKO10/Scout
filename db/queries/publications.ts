@@ -135,14 +135,19 @@ function isUniqueViolation(error: unknown): boolean {
 
 /** Reserves `usd` of the month's publishing allowance in one statement; false when it would pass the cap */
 export async function reservePublishSpend(profileId: string, month: string, usd: number, capUsd: number): Promise<boolean> {
+  // Day 47.1: decided in integer micro-USD (the reservation rounded up, the cap down); committedUsd follows for rollback
+  const amount = Math.ceil(usd * 1_000_000 - 1e-6);
+  const cap = Math.floor(capUsd * 1_000_000 + 1e-6);
   const b = xPublishBudgetsTable;
   const result = await db.execute(sql`
-    insert into ${b} ("profileId", "month", "committedUsd")
-    select ${profileId}::uuid, ${month}::date, ${usd}::float8
-    where ${usd}::float8 <= ${capUsd}::float8
+    insert into ${b} ("profileId", "month", "committedMicros", "committedUsd")
+    select ${profileId}::uuid, ${month}::date, ${amount}::bigint, ${amount}::bigint / 1000000.0
+    where ${amount}::bigint <= ${cap}::bigint
     on conflict ("profileId", "month") do update
-      set "committedUsd" = ${b}."committedUsd" + excluded."committedUsd", "updatedAt" = now()
-      where ${b}."committedUsd" + excluded."committedUsd" <= ${capUsd}::float8
+      set "committedMicros" = ${b}."committedMicros" + excluded."committedMicros",
+          "committedUsd" = (${b}."committedMicros" + excluded."committedMicros") / 1000000.0,
+          "updatedAt" = now()
+      where ${b}."committedMicros" + excluded."committedMicros" <= ${cap}::bigint
     returning "id"
   `);
   return result.rows.length > 0;
@@ -150,17 +155,21 @@ export async function reservePublishSpend(profileId: string, month: string, usd:
 
 /** Gives back (negative) or confirms an amount */
 export async function adjustPublishSpend(profileId: string, month: string, deltaUsd: number): Promise<void> {
+  const delta = Math.round(deltaUsd * 1_000_000);
   const b = xPublishBudgetsTable;
   await db
     .update(b)
-    .set({ committedUsd: sql`greatest(0, ${b.committedUsd} + ${deltaUsd}::float8)` })
+    .set({
+      committedMicros: sql`greatest(0, ${b.committedMicros} + ${delta}::bigint)`,
+      committedUsd: sql`greatest(0, ${b.committedMicros} + ${delta}::bigint) / 1000000.0`,
+    })
     .where(and(eq(b.profileId, profileId), eq(b.month, month)));
 }
 
 export async function publishSpend(profileId: string, month: string): Promise<number> {
   const b = xPublishBudgetsTable;
-  const [row] = await db.select({ usd: b.committedUsd }).from(b).where(and(eq(b.profileId, profileId), eq(b.month, month))).limit(1);
-  return row?.usd ?? 0;
+  const [row] = await db.select({ micros: b.committedMicros }).from(b).where(and(eq(b.profileId, profileId), eq(b.month, month))).limit(1);
+  return (row?.micros ?? 0) / 1_000_000;
 }
 
 /** Scheduled posts due now (any profile): the scheduler's work */

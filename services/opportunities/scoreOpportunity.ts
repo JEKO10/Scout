@@ -5,6 +5,7 @@ import type { ResponseUsage } from "openai/resources/responses/responses";
 import type { ReasoningEffort } from "openai/resources/shared";
 
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
+import { MAX_OUTPUT_TOKENS } from "@/lib/ai/limits";
 import {
   type CandidateJudgment,
   candidateJudgmentBatchSchema,
@@ -247,12 +248,16 @@ export async function requestJudgments(
     preferenceExamples?: PreferenceExample[];
     /** Evaluation: no SDK retries, so every billed request is one the budget saw */
     maxRetries?: number;
+    /** Day 47.1: the user charged; offline evaluations run Scout-wide (daily cap only) */
+    chargeTo?: string;
   } = {},
 ): Promise<JudgmentResponse> {
   const started = Date.now();
-  const { maxRetries, ...requestOptions } = options;
+  const { maxRetries, chargeTo, ...rest } = options;
+  // Day 47.1: every request needs an output cap to be bounded (offline evaluations included)
+  const requestOptions = { ...rest, maxOutputTokens: rest.maxOutputTokens ?? MAX_OUTPUT_TOKENS.scoring };
   const request = buildJudgmentRequest(stage, brain, candidates, requestOptions);
-  const response = await getOpenAI().responses.parse(
+  const response = await getOpenAI(chargeTo ?? { offlineEval: true }).responses.parse(
     request,
     maxRetries === undefined ? undefined : { maxRetries },
   );
@@ -286,7 +291,8 @@ export async function judgeCandidates(
   usage: AiUsageContext,
   stage: ScoringStage = BASELINE_STAGE,
 ): Promise<JudgmentResponse> {
-  const result = await requestJudgments(stage, brain, candidates, { cacheKey: usage.profileId });
+  // Day 43: a runaway guard; a cut-off batch parses to nothing and its candidates stay unscored
+  const result = await requestJudgments(stage, brain, candidates, { cacheKey: usage.profileId, maxOutputTokens: MAX_OUTPUT_TOKENS.scoring, chargeTo: usage.profileId });
   await recordAiUsage(usage, { model: result.model, usage: result.usage });
   if (!result.parsed) throw new Error("No candidate judgments returned.");
   return result;

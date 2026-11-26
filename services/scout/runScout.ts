@@ -20,6 +20,7 @@ import { recordXUsage } from "@/db/queries/xApiUsage";
 import { getUndeliveredCachedPosts } from "@/db/queries/xCache";
 import type { DiscoveryTopic, Profile, ScoutRun, WatchlistAccount, XPost } from "@/db/schema";
 import { effectiveLimits } from "@/lib/billing/plans";
+import { spendAs,SpendCapError } from "@/lib/billing/spend";
 import { buildSearchQuery, languageCode } from "@/lib/discovery/query";
 import { withQuotedPost } from "@/lib/posts/quotedPost";
 import type { NormalizedCandidatePost } from "@/lib/posts/types";
@@ -153,7 +154,12 @@ export type RunScoutOptions = {
   lockWaitMs?: number;
 };
 
-export async function runScout(
+/** Day 47.1: every paid X and OpenAI request of a scan is charged to its user (shared fetches included) */
+export function runScout(profileId: string, options: RunScoutOptions = {}): Promise<RunScoutResult> {
+  return spendAs(profileId, () => runScoutCharged(profileId, options));
+}
+
+async function runScoutCharged(
   profileId: string,
   { trigger = "manual", lockWaitMs }: RunScoutOptions = {},
 ): Promise<RunScoutResult> {
@@ -561,7 +567,7 @@ async function searchTopics(
     } catch (error) {
       failures.push({ handle: `topic: ${topic.name}`, reason: errorMessage(error) });
       // Out of X budget or credits: no more searches this run
-      if (error instanceof XApiBudgetError) context.usage.stoppedReason ??= error.message;
+      if (error instanceof XApiBudgetError || error instanceof SpendCapError) context.usage.stoppedReason ??= error.message;
     }
   }
   return { posts, resources, failures };

@@ -11,3 +11,8 @@ export const replyDraftsSchema = z.object({
 });
 
 export type ReplyDrafts = z.infer<typeof replyDraftsSchema>;
+
+/** Day 43: one draft, for Home (it shows one reply per conversation) */
+export const replyDraftSchema = z.object({
+  first: z.string().describe("The draft in the requested style, as posted on X."),
+});

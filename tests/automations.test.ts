@@ -41,7 +41,8 @@ async function tick(now = new Date()) {
   return runAutomations({ now, maxAutomations: 200, timeBudgetMs: 60_000 });
 }
 
-async function opportunity(profileId: string, { score = 85, topic = "SaaS onboarding", createdAt = new Date() } = {}) {
+/** Stamped by the database's clock by default, like real events (the cursor uses the same clock) */
+async function opportunity(profileId: string, { score = 85, topic = "SaaS onboarding", createdAt }: { score?: number; topic?: string; createdAt?: Date } = {}) {
   const [run] = await db.insert(s.scoutRunsTable).values({ profileId, status: "completed" }).returning();
   const [row] = await db
     .insert(s.opportunitiesTable)
@@ -55,8 +56,8 @@ async function opportunity(profileId: string, { score = 85, topic = "SaaS onboar
       content: "How do you onboard your first SaaS customers?",
       score,
       topic,
-      createdAt,
-      postedAt: createdAt,
+      ...(createdAt && { createdAt }),
+      postedAt: createdAt ?? new Date(),
     })
     .returning();
   return row;

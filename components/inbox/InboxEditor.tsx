@@ -143,6 +143,7 @@ export function InboxEditor({
         </div>
       ) : (
         <>
+          <p className="inbox-ai-note">AI edits show a preview first and use your monthly writing budget.</p>
           <div className="inbox-chips" role="group" aria-label="Quick AI edits">
             {QUICK_EDITS.map((key) => (
               <button key={key} type="button" className="inbox-chip" disabled={asking} onClick={() => ask({ type: "quick", edit: key })}>
@@ -185,13 +186,15 @@ export function InboxEditor({
         <button
           type="button"
           className="primary-button"
-          disabled={approving || Boolean(preview)}
+          // Day 44: X wouldn't take it; approving it would hand over text that can't be posted
+          disabled={approving || Boolean(preview) || chars > X_POST_LIMIT || !text.trim()}
           onClick={async () => {
             if (await save(text)) onApprove();
           }}
         >
           {approving ? "Approving…" : "Approve"}
         </button>
+        {chars > X_POST_LIMIT && <p className="inbox-warning">Shorten it to {X_POST_LIMIT} characters to approve.</p>}
         <button
           type="button"
           className="inbox-ghost"

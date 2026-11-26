@@ -7841,6 +7841,62 @@ a.stat-card:hover {
   font-size: 14px;
 }
 
+/* Day 44: the stored facts behind a card, quiet */
+.inbox-signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 6px 0 0;
+  padding: 0;
+  color: var(--muted-ink);
+  font-size: 13px;
+  list-style: none;
+}
+
+.inbox-signals li {
+  position: relative;
+  padding-left: 12px;
+  overflow-wrap: anywhere;
+}
+
+.inbox-signals li::before {
+  position: absolute;
+  top: 0.55em;
+  left: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: currentColor;
+  content: "";
+  opacity: 0.6;
+}
+
+/* A paid AI action says so */
+.inbox-ai-tag {
+  margin-left: 6px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  opacity: 0.75;
+  padding: 2px 4px;
+}
+
+.inbox-ai-note {
+  width: 100%;
+  margin: 2px 0 0;
+  color: var(--muted-ink);
+  font-size: 12px;
+  text-align: center;
+}
+
+.inbox-editor .inbox-ai-note {
+  margin-top: 10px;
+  text-align: left;
+}
+
 .inbox-card-actions {
   display: flex;
   flex-direction: column;
@@ -8154,6 +8210,10 @@ a.stat-card:hover {
 
   .inbox-secondary {
     justify-content: flex-start;
+  }
+
+  .inbox-ai-note {
+    text-align: left;
   }
 }
 

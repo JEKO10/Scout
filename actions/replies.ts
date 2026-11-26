@@ -10,7 +10,9 @@ import {
   updateReplyContent,
 } from "@/db/queries/replies";
 import { requireProfile } from "@/lib/auth/session";
+import { AiLimitError } from "@/lib/billing/limitError";
 import { REPLY_STYLES } from "@/lib/replies/styles";
+import { BUSY_MESSAGE } from "@/services/ai/lease";
 import { BUDGET_MESSAGES } from "@/services/billing/budget";
 import { generateReplies } from "@/services/replies/generateReply";
 
@@ -68,8 +70,11 @@ export async function generateRepliesAction(
     if (result.status === "no_brain") {
       return { ok: false, message: "Analyze your profile first; replies need your Scout Brain." };
     }
+    if (result.status === "busy") return { ok: false, message: BUSY_MESSAGE };
     return { ok: true, replies: result.replies };
   } catch (error) {
+    // Day 47.1: the monthly cap or Scout's spending safety refused it before any call
+    if (error instanceof AiLimitError) return { ok: false, message: error.message };
     console.error("Reply generation failed", error);
     return {
       ok: false,

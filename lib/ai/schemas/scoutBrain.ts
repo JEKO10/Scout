@@ -217,6 +217,12 @@ export type StoredBrain<TData, B extends BrainName> = {
   model: string;
   /** Learned from X posts, or built from onboarding answers (Day 14) */
   basis?: "posts" | "onboarding";
+  /**
+   * Day 47.1: fingerprint of everything the build sent (model, prompt,
+   * input, output cap). A rebuild with the same fingerprint would pay for
+   * the same answer, so it is refused.
+   */
+  inputHash?: string;
 };
 
 /** Style habits counted in code from the analyzed posts (not AI output). */

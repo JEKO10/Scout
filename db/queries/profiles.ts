@@ -97,10 +97,12 @@ export async function updateProfileBrain(
     model,
     measured,
     basis = "posts",
+    inputHash,
   }: {
     analysis: ScoutBrainAnalysis;
     measured: MeasuredVoice;
     basis?: "posts" | "onboarding";
+    inputHash?: string;
     postCount: number;
     holdoutPostIds: string[];
     model: string;
@@ -115,6 +117,7 @@ export async function updateProfileBrain(
     holdoutPostIds,
     model,
     basis,
+    ...(inputHash && { inputHash }),
   };
 
   await db

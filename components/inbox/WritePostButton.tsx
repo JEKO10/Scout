@@ -15,7 +15,7 @@ export function WritePostButton({ primary = false, quiet = false }: { primary?: 
         className={primary ? "primary-button" : quiet ? "inbox-ghost" : "secondary-button"}
         disabled={pending}
         aria-busy={pending}
-        title="Uses your writing budget"
+        title="Uses AI from your monthly writing budget"
         onClick={() =>
           startTransition(async () => {
             setMessage(null);
@@ -26,6 +26,7 @@ export function WritePostButton({ primary = false, quiet = false }: { primary?: 
         }
       >
         {pending ? "Writing…" : "Prepare a post"}
+        {!pending && <span className="inbox-ai-tag">AI</span>}
       </button>
       {message && (
         <small className="inbox-why" role="status">

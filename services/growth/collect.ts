@@ -1,5 +1,6 @@
 import "server-only";
 
+import { claimOwnPostSync, releaseOwnPostSync } from "@/db/queries/apiSpend";
 import { lastGrowthRefreshAt, markPostsUnavailable, saveAccountSnapshot } from "@/db/queries/growth";
 import { savePosts } from "@/db/queries/posts";
 import { getProfileById } from "@/db/queries/profiles";
@@ -15,6 +16,7 @@ import {
 } from "@/db/queries/xConnections";
 import type { Profile } from "@/db/schema";
 import { effectiveLimits, PLAN_IDS, PLANS } from "@/lib/billing/plans";
+import { monthKey, spendAs } from "@/lib/billing/spend";
 import {
   getOwnPostsWithPrivateMetrics,
   getXAuthenticatedUser,
@@ -68,14 +70,14 @@ export async function refreshGrowthData(profile: Profile, now = new Date()): Pro
   let accountId: string | null = null;
   let counts = { followers: null as number | null, following: null as number | null, postCount: null as number | null };
   try {
-    const found = await getXUserWithCounts(profile.xHandle);
+    const found = await spendAs(profile.id, () => getXUserWithCounts(profile.xHandle!));
     if (!found) return { ok: false, message: `X didn't find @${profile.xHandle}. Check the handle in Settings.` };
     counts = found.counts;
     await linkCsvSocialAccount(profile.id, "x", found.profile);
     const account = await upsertSocialAccount(profile.id, "x", found.profile);
     accountId = account.id;
 
-    const posts = await getXUserPosts(found.profile.platformUserId, found.profile.handle, { limit: GROWTH_REFRESH_POSTS }, stats);
+    const posts = await spendAs(profile.id, () => getXUserPosts(found.profile.platformUserId, found.profile.handle, { limit: GROWTH_REFRESH_POSTS }, stats));
     await savePosts(account.id, posts);
     // X returned every post since the oldest one on this page: anything else
     // Scout holds from that window was deleted or hidden
@@ -164,6 +166,16 @@ export async function collectConnectedGrowthData(
     await releaseXConnection(connection.id);
     return { ok: false, message: "Your recent history was already imported. Refresh from Growth to update it." };
   }
+  // Day 47.1: the history import is a paid own-post sync: one of the plan's monthly ones
+  let syncClaimed = false;
+  if (trigger === "import") {
+    const maxSyncs = effectiveLimits(profile.plan, profile.usageLimitOverrides).maxOwnPostSyncsPerMonth;
+    if (!(await claimOwnPostSync(profile.id, monthKey(now), maxSyncs))) {
+      await releaseXConnection(connection.id);
+      return { ok: false, message: ownPostSyncMessage(maxSyncs) };
+    }
+    syncClaimed = true;
+  }
 
   const stats: XRequestStats = { requests: 0, failed: 0, retried: 0, postsReturned: 0 };
   let counts = { followers: null as number | null, following: null as number | null, postCount: null as number | null };
@@ -173,7 +185,7 @@ export async function collectConnectedGrowthData(
   let failure: string | null = null;
   try {
     const token = await getXAccessToken(connection, now);
-    const me = await getXAuthenticatedUser(token);
+    const me = await spendAs(profile.id, () => getXAuthenticatedUser(token));
     stats.requests++;
     if (!me || me.profile.platformUserId !== connection.xUserId) {
       return { ok: false, message: "X returned a different account for this connection. Reconnect X in Settings." };
@@ -183,11 +195,8 @@ export async function collectConnectedGrowthData(
     accountId = account.id;
 
     const startTime = new Date(now.getTime() - PRIVATE_METRICS_WINDOW_DAYS * 86_400_000);
-    const readings = await getOwnPostsWithPrivateMetrics(
-      token,
-      { platformUserId: connection.xUserId, handle: me.profile.handle },
-      { limit, startTime },
-      stats,
+    const readings = await spendAs(profile.id, () =>
+      getOwnPostsWithPrivateMetrics(token, { platformUserId: connection.xUserId, handle: me.profile.handle }, { limit, startTime }, stats),
     );
     const posts = readings.map((reading) => reading.post);
     await savePosts(account.id, posts);
@@ -234,6 +243,8 @@ export async function collectConnectedGrowthData(
     if (stats.requests > 0) {
       await saveAccountSnapshot(profile.id, accountId, counts, { xPostReads: stats.postsReturned, refreshed: true, now });
     }
+    // No post read: the month's sync is given back
+    if (syncClaimed && stats.postsReturned === 0) await releaseOwnPostSync(profile.id, monthKey(now));
     await releaseXConnection(connection.id, {
       ...(collected && { lastCollectedAt: now, lastError: null }),
       ...(failure && { lastError: `Sync failed: ${failure}` }),
@@ -280,4 +291,11 @@ export async function runDueGrowthCollections({ limit = 5, now = new Date() }: {
     await setNextCollectionAt(connection.id, tomorrow, now);
   }
   return outcomes;
+}
+
+/** Why a paid own-post sync was refused by the plan (Day 47.1) */
+export function ownPostSyncMessage(max: number): string {
+  return max <= 0
+    ? "Reading your post history from X isn't included in your plan. Scout builds your Brain from your onboarding answers instead; you can edit it in Settings."
+    : `Your plan includes ${max} paid read${max === 1 ? "" : "s"} of your X post history a month, already used. It opens again on the 1st (UTC).`;
 }

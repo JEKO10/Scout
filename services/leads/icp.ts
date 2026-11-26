@@ -7,6 +7,7 @@ import { countAiCallsSince } from "@/db/queries/aiUsage";
 import { saveLeadProfile } from "@/db/queries/leads";
 import type { Profile } from "@/db/schema";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
+import { MAX_OUTPUT_TOKENS, outputOrNull } from "@/lib/ai/limits";
 import type { LeadProfile } from "@/lib/leads/types";
 import { recordAiUsage } from "@/services/ai/usage";
 import { getUsageBudget } from "@/services/billing/budget";
@@ -74,15 +75,16 @@ export async function suggestIcp(profile: Profile): Promise<{ ok: true; icp: Lea
     knownFor: brain?.goals.knownFor.map((item) => item.label) ?? profile.knownFor,
     topics: brain?.interests.topics.map((item) => item.label).slice(0, 10) ?? profile.topics,
   };
-  const response = await getOpenAI().responses.parse({
+  const response = await getOpenAI(profile.id).responses.parse({
     model: AI_MODELS.scoring,
     instructions: INSTRUCTIONS,
     input: JSON.stringify(context),
     reasoning: { effort: "low" },
+    max_output_tokens: MAX_OUTPUT_TOKENS.leadIcp,
     text: { format: zodTextFormat(suggestionSchema, "lead_profile") },
   });
   await recordAiUsage({ profileId: profile.id, operation: "lead_icp" }, response);
-  const parsed = leadProfileSchema.safeParse(response.output_parsed);
+  const parsed = leadProfileSchema.safeParse(outputOrNull(response, "lead_icp"));
   if (!parsed.success) return { ok: false, message: "Couldn't draft a profile. Fill it in by hand." };
   return { ok: true, icp: parsed.data };
 }

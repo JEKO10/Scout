@@ -1,0 +1,61 @@
+// Day 47.2 pre-deployment configuration check. Reads an env file (e.g. one
+// pulled with `vercel env pull <file> --environment=production`, kept OUTSIDE
+// the repository and deleted afterwards) or, without --from, the current
+// environment. Prints names, yes/no and numbers only: never a value.
+//
+//   npx tsx scripts/ops/check-deploy-config.ts --from "D:/secure/prod.env"
+//
+// Exit code 1 when anything would make production unsafe or broken.
+import { readFileSync } from "node:fs";
+
+import { parse } from "dotenv";
+
+import { MODEL_PRICING, pricingFor } from "@/lib/ai/pricing";
+
+const fileArg = process.argv.indexOf("--from");
+const env: Record<string, string | undefined> =
+  fileArg > 0 ? parse(readFileSync(process.argv[fileArg + 1])) : { ...process.env };
+
+const problems: string[] = [];
+const line = (ok: boolean, text: string) => {
+  console.log(`${ok ? "ok  " : "FAIL"}  ${text}`);
+  if (!ok) problems.push(text);
+};
+
+// 1. Spending caps
+const daily = Number(env.OPENAI_DAILY_USD_LIMIT);
+line(Number.isFinite(daily) && daily > 0, `OPENAI_DAILY_USD_LIMIT set to a positive number${Number.isFinite(daily) ? ` ($${daily}/day)` : ""}; without it every OpenAI call is refused`);
+if (daily > 5) console.log(`note  OPENAI_DAILY_USD_LIMIT is above the recommended $5`);
+const reads = Number(env.SCOUT_X_DAILY_POST_READ_LIMIT);
+line(Number.isFinite(reads) && reads > 0, `SCOUT_X_DAILY_POST_READ_LIMIT set explicitly${Number.isFinite(reads) ? ` (${reads} posts/day ≈ $${(reads * 0.005).toFixed(2)})` : ""}`);
+
+// 2. Every model Scout may call has a price (an unpriced model is refused: fail closed)
+const fallback = env.OPENAI_MODEL ?? "gpt-5.5";
+for (const name of ["OPENAI_SCORING_MODEL", "OPENAI_REPLY_MODEL", "OPENAI_BRAIN_MODEL", "OPENAI_SCORING_CHEAP_MODEL", "OPENAI_MODEL"]) {
+  const model = name === "OPENAI_MODEL" ? fallback : (env[name] ?? (name === "OPENAI_SCORING_CHEAP_MODEL" ? null : fallback));
+  if (model === null) {
+    console.log(`ok    ${name} not set (not used)`);
+    continue;
+  }
+  if (model === "") {
+    // Vercel "Sensitive" variables come back empty from env pull: check them in the dashboard
+    line(false, `${name} is set but unreadable here (Sensitive): confirm in Vercel it is one of ${Object.keys(MODEL_PRICING).join(", ")}`);
+    continue;
+  }
+  line(pricingFor(model) !== null, `${name}${env[name] ? "" : " (default)"} is in the pricing registry`);
+}
+
+// 3. Things that must stay off before launch
+for (const name of ["NEXT_PUBLIC_REGISTRATION_OPEN", "X_PUBLISHING_ENABLED", "INBOX_AUTO_PREPARE_ENABLED", "X_COMPLIANCE_JOBS_ENABLED", "PEER_REFRESH_ENABLED"]) {
+  line(env[name] !== "true", `${name} is not "true"`);
+}
+
+// 4. Required secrets present (names only)
+for (const name of ["DATABASE_URL", "OPENAI_API_KEY", "X_BEARER_TOKEN", "TOKEN_ENCRYPTION_KEY", "NEON_AUTH_BASE_URL", "NEON_AUTH_COOKIE_SECRET", "CRON_SECRET", "APP_URL"]) {
+  line(Boolean(env[name]), `${name} present`);
+}
+if (env.DATABASE_URL && !env.DATABASE_URL.includes("ep-lingering-grass")) console.log("note  DATABASE_URL is not the production host");
+console.log(`note  SCOUT_TEST_MODE is ${env.SCOUT_TEST_MODE === "true" ? "on (closed beta)" : "off"}`);
+
+console.log(problems.length ? `\n${problems.length} problem(s): do not deploy.` : "\nConfiguration OK.");
+process.exit(problems.length ? 1 : 0);

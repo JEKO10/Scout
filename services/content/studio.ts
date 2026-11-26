@@ -13,11 +13,14 @@ import {
   lastContentAiCallAt,
   updateDraft,
 } from "@/db/queries/content";
+import { getRecentPostsForProfile } from "@/db/queries/posts";
 import { getTrend } from "@/db/queries/trends";
 import type { ContentDraft, Profile, Trend } from "@/db/schema";
 import type { AiOperation } from "@/db/schema";
 import { type AutoCallLimits, costCeilingUsd } from "@/lib/ai/ceiling";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
+import { outputOrNull } from "@/lib/ai/limits";
+import { AiLimitError } from "@/lib/billing/limitError";
 import {
   CONTENT_FORMATS,
   CONTENT_GOALS,
@@ -33,10 +36,13 @@ import {
   MAX_THREAD_POSTS,
   SECTION_ACTIONS,
 } from "@/lib/content/types";
+import { acquireLease, assertStillHeld, BUSY_MESSAGE, type GenerationLease, LEASE_SECONDS } from "@/services/ai/lease";
 import { recordAiUsage } from "@/services/ai/usage";
 import { track } from "@/services/analytics/track";
 import { getUsageBudget } from "@/services/billing/budget";
+import { hasTextBeyondLinks } from "@/services/scout-brain/prompt";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
+import { pickRelevantPosts } from "@/services/scout-brain/retrieval";
 
 /** A conservative per-call estimate, to keep Content Studio inside the writing budget */
 export const CONTENT_USD = 0.01;
@@ -50,7 +56,9 @@ export type StudioResult<T = object> = ({ ok: true } & T) | { ok: false; message
 
 export const RULES = `You write X content for one specific person, described by their Scout profile. It must sound like them, not like an AI or a marketer.
 Never invent: personal experiences, customer stories or testimonials, revenue or other numbers, product features or capabilities, case studies or research. When a post needs a specific example or number only the user knows, write an editable placeholder in square brackets, e.g. [your example: the first tool you tried].
-No clickbait, no exaggerated claims, no "game-changer"-style clichés, no hashtags unless they'd naturally use one, at most one emoji and only if their voice uses emoji.
+No clickbait, no exaggerated claims, no hashtags unless they'd naturally use one, at most one emoji and only if their voice uses emoji.
+No AI or marketing phrasing: "game-changer", "delve", "unlock", "landscape", "In today's world", "Here's the thing", "Let's dive in". Open with the point itself, not a warm-up, and be specific to their field.
+voiceExamples (when given) are their real posts: match their rhythm, length and wording habits; never copy them.
 Vary sentence structure. Every single post must be at most 280 characters.`;
 
 const GOAL_GUIDE: Record<ContentGoal, string> = {
@@ -68,6 +76,28 @@ const LENGTH_GUIDE = {
 } as const;
 
 // ---- Guards --------------------------------------------------------------------
+
+/**
+ * Day 47.1: one paid Studio generation per draft (or per new draft / idea
+ * list) at a time, across tabs and instances. Limits refused before the
+ * call (monthly cap, spending safety, a lease lost) come back as messages.
+ */
+async function leased<T extends object>(
+  profile: Profile,
+  target: string,
+  fn: (lease: GenerationLease) => Promise<StudioResult<T>>,
+): Promise<StudioResult<T>> {
+  const lease = await acquireLease(profile.id, "content_studio", target, LEASE_SECONDS.content);
+  if (!lease) return { ok: false, message: BUSY_MESSAGE };
+  try {
+    return await fn(lease);
+  } catch (error) {
+    if (error instanceof AiLimitError) return { ok: false, message: error.message };
+    throw error;
+  } finally {
+    await lease.release();
+  }
+}
 
 /** Budget and request pacing, checked on the server before any AI call */
 async function guard(profile: Profile): Promise<string | null> {
@@ -93,7 +123,7 @@ async function callAi<T extends z.ZodType>(
   const body = JSON.stringify(input);
   // Day 38 automatic preparation: the call's worst case is reserved first (the gate throws to stop it)
   if (auto) await auto.gate(costCeilingUsd(AI_MODELS.reply, [instructions, body], auto.maxOutputTokens));
-  const response = await getOpenAI().responses.parse({
+  const response = await getOpenAI(profile.id).responses.parse({
     model: AI_MODELS.reply,
     instructions,
     input: body,
@@ -103,7 +133,7 @@ async function callAi<T extends z.ZodType>(
   // An automatic call is made once: a hidden SDK retry could spend past its reservation
   }, auto ? { maxRetries: 0 } : undefined);
   await recordAiUsage({ profileId: profile.id, operation }, response);
-  const parsed = schema.safeParse(response.output_parsed);
+  const parsed = schema.safeParse(outputOrNull(response, operation));
   return parsed.success ? parsed.data : null;
 }
 
@@ -177,7 +207,11 @@ export const ideasInputSchema = z.object({
  * their Discovery topics, saved/top trends and recurring lead problems. No X
  * calls; the trend data is the cached one.
  */
-export async function generateIdeas(profile: Profile, raw: z.input<typeof ideasInputSchema>): Promise<StudioResult<{ ideas: IdeaSuggestion[] }>> {
+export function generateIdeas(profile: Profile, raw: z.input<typeof ideasInputSchema>): Promise<StudioResult<{ ideas: IdeaSuggestion[] }>> {
+  return leased(profile, "ideas", () => generateIdeasLeased(profile, raw));
+}
+
+async function generateIdeasLeased(profile: Profile, raw: z.input<typeof ideasInputSchema>): Promise<StudioResult<{ ideas: IdeaSuggestion[] }>> {
   const input = ideasInputSchema.safeParse(raw);
   if (!input.success) return { ok: false, message: "Pick a goal first." };
   const blocked = await guard(profile);
@@ -252,9 +286,27 @@ title: a short internal name for the draft.${guidance.length ? `\nLearned from t
       topic: input.topic ?? null,
       idea: input.idea ?? null,
       trend: trend ? trendContext(trend) : null,
+      voiceExamples: await voiceExamples(profile, [input.topic, input.idea?.hook, trend?.label].filter(Boolean).join(" ")),
     },
     auto,
   );
+}
+
+const VOICE_EXAMPLES = 3;
+
+/**
+ * Day 43: a few of the user's own published posts closest to the topic, as
+ * voice examples (stored posts only: no X call; removed ones and the Brain's
+ * evaluation holdout are never used). Original posts first, replies if
+ * that's all they have.
+ */
+async function voiceExamples(profile: Profile, about: string): Promise<string[]> {
+  const holdout = new Set(resolveScoutBrain(profile)?.holdoutPostIds ?? []);
+  const pool = (await getRecentPostsForProfile(profile.id, 100)).filter(
+    (post) => !holdout.has(post.platformPostId) && hasTextBeyondLinks(post.content),
+  );
+  const originals = pool.filter((post) => post.kind !== "reply");
+  return pickRelevantPosts(originals.length ? originals : pool, about, VOICE_EXAMPLES).map((post) => post.content.slice(0, MAX_POST_CHARS));
 }
 
 /**
@@ -262,10 +314,19 @@ title: a short internal name for the draft.${guidance.length ? `\nLearned from t
  * Day 38: the Home inbox prepares posts through here too ("scout" origin),
  * with what Scout learned from the user's Inbox decisions as guidance.
  */
-export async function createDraft(
+export function createDraft(
   profile: Profile,
   raw: z.input<typeof writeInputSchema>,
   options: { origin?: "studio" | "scout"; guidance?: string[]; auto?: AutoCallLimits } = {},
+): Promise<StudioResult<{ draftId: string }>> {
+  return leased(profile, "new_draft", (lease) => createDraftLeased(profile, raw, options, lease));
+}
+
+async function createDraftLeased(
+  profile: Profile,
+  raw: z.input<typeof writeInputSchema>,
+  options: { origin?: "studio" | "scout"; guidance?: string[]; auto?: AutoCallLimits },
+  lease: GenerationLease,
 ): Promise<StudioResult<{ draftId: string }>> {
   const input = writeInputSchema.safeParse(raw);
   if (!input.success) return { ok: false, message: "Check the options." };
@@ -278,6 +339,7 @@ export async function createDraft(
   const result = await writePosts(profile, input.data, trend, options.guidance, options.auto);
   const posts = result ? cleanPosts(result.posts, input.data.format) : [];
   if (!result || posts.length === 0) return { ok: false, message: "Couldn't write it this time. Try again." };
+  await assertStillHeld(lease);
   const draft = await insertDraft(profile.id, {
     title: result.title.trim().slice(0, 120) || "Untitled draft",
     goal: input.data.goal,
@@ -295,7 +357,11 @@ export async function createDraft(
 }
 
 /** Rewrites the whole draft with the same settings (the user asked for it explicitly) */
-export async function regenerateDraft(profile: Profile, draftId: string): Promise<StudioResult<{ posts: string[] }>> {
+export function regenerateDraft(profile: Profile, draftId: string): Promise<StudioResult<{ posts: string[] }>> {
+  return leased(profile, draftId, (lease) => regenerateDraftLeased(profile, draftId, lease));
+}
+
+async function regenerateDraftLeased(profile: Profile, draftId: string, lease: GenerationLease): Promise<StudioResult<{ posts: string[] }>> {
   const draft = await getDraft(profile.id, draftId);
   if (!draft) return { ok: false, message: "Draft not found." };
   const blocked = await guard(profile);
@@ -308,6 +374,7 @@ export async function regenerateDraft(profile: Profile, draftId: string): Promis
   );
   const posts = result ? cleanPosts(result.posts, draft.format) : [];
   if (posts.length === 0) return { ok: false, message: "Couldn't rewrite it this time." };
+  await assertStillHeld(lease);
   await updateDraft(profile.id, draftId, { posts, review: null });
   return { ok: true, posts };
 }
@@ -326,12 +393,17 @@ const SECTION_GUIDE: Record<(typeof SECTION_ACTIONS)[number], string> = {
  * Rewrites ONE post of a draft (the rest stays as it is): better hook,
  * shorter, longer, clearer, an alternative, or another tone.
  */
-export async function rewritePost(
+export function rewritePost(profile: Profile, draftId: string, index: number, action: string, tone?: string): Promise<StudioResult<{ text: string }>> {
+  return leased(profile, draftId, (lease) => rewritePostLeased(profile, draftId, index, action, tone, lease));
+}
+
+async function rewritePostLeased(
   profile: Profile,
   draftId: string,
   index: number,
   action: string,
-  tone?: string,
+  tone: string | undefined,
+  lease: GenerationLease,
 ): Promise<StudioResult<{ text: string }>> {
   const parsedAction = z.enum(SECTION_ACTIONS).safeParse(action);
   const parsedTone = tone === undefined ? null : z.enum(CONTENT_TONES).safeParse(tone);
@@ -359,7 +431,11 @@ Rewrite only the post marked "rewrite"; the others are context. Return only its 
   );
   const text = result?.text.trim().slice(0, MAX_POST_CHARS);
   if (!text) return { ok: false, message: "Couldn't rewrite it this time." };
-  const posts = [...draft.posts];
+  await assertStillHeld(lease);
+  // The draft as it is now: another edit saved meanwhile isn't undone
+  const latest = (await getDraft(profile.id, draftId)) ?? draft;
+  if (index >= latest.posts.length) return { ok: false, message: "That post doesn't exist anymore." };
+  const posts = [...latest.posts];
   posts[index] = text;
   await updateDraft(profile.id, draftId, { posts });
   await track("content_draft_edited", { profileId: profile.id, props: { action: parsedAction.data } });
@@ -375,7 +451,11 @@ const reviewSchema = z.object({
 });
 
 /** Scout Content Review, on request only: hook, readability, audience fit, specificity, promo tone, unsupported claims, purpose */
-export async function reviewDraft(profile: Profile, draftId: string): Promise<StudioResult<{ review: ContentReview }>> {
+export function reviewDraft(profile: Profile, draftId: string): Promise<StudioResult<{ review: ContentReview }>> {
+  return leased(profile, draftId, (lease) => reviewDraftLeased(profile, draftId, lease));
+}
+
+async function reviewDraftLeased(profile: Profile, draftId: string, lease: GenerationLease): Promise<StudioResult<{ review: ContentReview }>> {
   const draft = await getDraft(profile.id, draftId);
   if (!draft) return { ok: false, message: "Draft not found." };
   const blocked = await guard(profile);
@@ -397,6 +477,7 @@ Be honest and brief. Never give scores, percentages, viral potential or reach pr
     improvements: result.improvements.slice(0, 3).map((item) => item.trim().slice(0, 300)),
     revised: result.revised ? cleanPosts(result.revised, draft.format) : null,
   };
+  await assertStillHeld(lease);
   await updateDraft(profile.id, draftId, { review });
   await track("content_reviewed", { profileId: profile.id });
   return { ok: true, review };

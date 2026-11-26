@@ -110,6 +110,8 @@ async function ScoutSettings() {
           xReadsNow: budget.remaining.xPostReads,
           scoredPostsNow: Math.floor(budget.remaining.scoringUsd / budget.scoringUsdPerCandidate),
           repliesLeft: Math.floor(budget.remaining.replyUsd / REPLY_USD_PER_GENERATION),
+          brainBuilds: budget.brainBuilds,
+          apiAllowanceUsedPercent: budget.limits.monthlyApiCapUsd > 0 ? (100 * budget.apiSpendUsd) / budget.limits.monthlyApiCapUsd : 100,
           nextScanNote: blockedBy ? BUDGET_MESSAGES[blockedBy] : null,
         }}
       />

@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { AppHeader } from "@/components/AppHeader";
@@ -9,6 +9,7 @@ import { RunEvalButton } from "@/components/eval/RunEvalButton";
 import { TitleWithHint } from "@/components/InfoHint";
 import { getEvalCases, getEvalRuns } from "@/db/queries/eval";
 import { requireProfile } from "@/lib/auth/session";
+import { effectiveLimits } from "@/lib/billing/plans";
 import { computeScorecard } from "@/services/brain-eval/scorecard";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
 
@@ -38,6 +39,8 @@ export default function EvalPage() {
 
 async function Eval() {
   const { profile } = await requireProfile();
+  // Day 47.1: a development tool, not part of customer plans (the action checks again on the server)
+  if (effectiveLimits(profile.plan, profile.usageLimitOverrides).maxBrainEvalRunsPerMonth <= 0) notFound();
   if (!profile.onboardingCompleted) redirect("/onboarding");
 
   const [cases, runs] = await Promise.all([

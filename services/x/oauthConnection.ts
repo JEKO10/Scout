@@ -15,6 +15,7 @@ import {
 } from "@/db/queries/xConnections";
 import type { Profile, XConnection } from "@/db/schema";
 import { effectiveLimits, PLANS } from "@/lib/billing/plans";
+import { spendAs } from "@/lib/billing/spend";
 import { decryptToken, encryptToken } from "@/lib/crypto/tokens";
 import { getXAuthenticatedUser, XApiBudgetError, XApiRequestError } from "@/lib/x/client";
 import {
@@ -100,7 +101,8 @@ async function completeXConnect(
   try {
     tokens = await exchangeXCode(callback.code, flow.verifier, now.getTime());
   } catch (error) {
-    console.error("X OAuth code exchange failed", error instanceof XOAuthError ? error.code : error);
+    // Day 45: the code only, never the error object (it could carry request details)
+    console.error("X OAuth code exchange failed", error instanceof XOAuthError ? error.code : error instanceof Error ? error.name : "unknown");
     return "failed";
   }
 
@@ -113,7 +115,7 @@ async function completeXConnect(
 
   let me: Awaited<ReturnType<typeof getXAuthenticatedUser>>;
   try {
-    me = await getXAuthenticatedUser(tokens.accessToken);
+    me = await spendAs(profile.id, () => getXAuthenticatedUser(tokens.accessToken));
   } catch (error) {
     await revokeQuietly(tokens);
     return error instanceof XApiBudgetError ? "budget" : "failed";

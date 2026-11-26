@@ -19,6 +19,7 @@ import {
 import { getXUsageToday } from "@/db/queries/xApiUsage";
 import * as s from "@/db/schema";
 import { PLANS } from "@/lib/billing/plans";
+import { spendAs } from "@/lib/billing/spend";
 import { isAuthorizedSchedulerRequest } from "@/lib/scheduler/auth";
 import { runSchedulerTick } from "@/services/scheduler/tick";
 import { runScout } from "@/services/scout/runScout";
@@ -239,9 +240,8 @@ test("7: expired job claims and X fetch locks recover", async () => {
     fetchLockToken: randomUUID(),
     fetchLockedUntil: sql`now() - interval '1 second'`,
   });
-  const fetched = await ensureFreshPosts(
-    { platformUserId: other, handle: "h" },
-    { firstLimit: 20, nextLimit: 10, notBefore: new Date(Date.now() - 7 * 86_400_000), lockWaitMs: 0 },
+  const fetched = await spendAs(p.id, () =>
+    ensureFreshPosts({ platformUserId: other, handle: "h" }, { firstLimit: 20, nextLimit: 10, notBefore: new Date(Date.now() - 7 * 86_400_000), lockWaitMs: 0 }),
   );
   assert.equal(fetched.status, "fetched", "the expired lock was taken over");
 
@@ -251,9 +251,8 @@ test("7: expired job claims and X fetch locks recover", async () => {
     .set({ fetchLockToken: randomUUID(), fetchLockedUntil: sql`now() + interval '2 minutes'`, lastFetchedAt: null })
     .where(eq(s.xAccountsTable.platformUserId, other));
   const started = Date.now();
-  const busy = await ensureFreshPosts(
-    { platformUserId: other, handle: "h" },
-    { firstLimit: 20, nextLimit: 10, notBefore: new Date(Date.now() - 7 * 86_400_000), lockWaitMs: 0 },
+  const busy = await spendAs(p.id, () =>
+    ensureFreshPosts({ platformUserId: other, handle: "h" }, { firstLimit: 20, nextLimit: 10, notBefore: new Date(Date.now() - 7 * 86_400_000), lockWaitMs: 0 }),
   );
   assert.equal(busy.status, "busy");
   assert.ok(Date.now() - started < 3000, "no 20-second wait");

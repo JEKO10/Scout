@@ -125,6 +125,8 @@ export const ai = {
   revision: null as null | ((current: string, instructions: string) => string),
   /** Day 38: formats whose next call fails with HTTP 500 */
   failFormats: [] as string[],
+  /** Day 43: formats whose next call stops at its output cap ("incomplete", half-written JSON) */
+  incompleteFormats: [] as string[],
 };
 
 /**
@@ -221,13 +223,14 @@ export function addQuotedPost(text: string): string {
   return id;
 }
 
-function aiResponse(payload: unknown, model = "gpt-5.5-2026-04-23") {
+function aiResponse(payload: unknown, model = "gpt-5.5-2026-04-23", status: "completed" | "incomplete" = "completed") {
   return new Response(
     JSON.stringify({
       id: "resp_test",
       object: "response",
       created_at: 0,
-      status: "completed",
+      status,
+      ...(status === "incomplete" ? { incomplete_details: { reason: "max_output_tokens" } } : {}),
       model,
       output: [
         {
@@ -330,6 +333,11 @@ export function installMocks() {
         ai.failFormats.splice(forced, 1);
         return new Response(JSON.stringify({ error: { message: "server error" } }), { status: 500 });
       }
+      const cut = ai.incompleteFormats.indexOf(format);
+      if (cut >= 0) {
+        ai.incompleteFormats.splice(cut, 1);
+        return aiResponse('{"first": "half a dra', undefined, "incomplete");
+      }
       if (format === "candidate_judgments") {
         // The model echoes what was asked for, so pricing follows the request
         const model = String(body.model).startsWith("gpt-5.5") ? "gpt-5.5-2026-04-23" : String(body.model);
@@ -355,6 +363,9 @@ export function installMocks() {
         }, model);
       }
       if (format === "reply_drafts") return aiResponse({ first: "First draft", second: "Second draft" });
+      if (format === "reply_draft") return aiResponse({ first: "First draft" });
+      // Day 47.1: a Scout Brain build (posts or cold start), schema-valid
+      if (format === "scout_brain") return aiResponse(MOCK_BRAIN);
       // Day 27 Lead Scout: every post judged with ai.leadIntent, quoting its first words
       if (format === "lead_judgments") {
         const { posts } = JSON.parse(String(body.input)) as { posts: { candidateId: string; text: string }[] };
@@ -545,6 +556,11 @@ export function installMocks() {
         create();
         throw new TypeError("fetch failed");
       }
+      // Day 45: X created it but the request timed out (AbortSignal.timeout)
+      if (outcome === "timeout") {
+        create();
+        throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+      }
       if (outcome === "500") return new Response(JSON.stringify({ title: "Internal Error" }), { status: 500 });
       if (outcome === "429") return new Response(JSON.stringify({ title: "Too Many Requests" }), { status: 429, headers: { "x-rate-limit-reset": String(Math.floor(Date.now() / 1000) + 900) } });
       if (outcome === "dup") return new Response(JSON.stringify({ title: "Forbidden", detail: "You are not allowed to create a Tweet with duplicate content." }), { status: 403 });
@@ -671,3 +687,43 @@ export function installMocks() {
     );
   }) as typeof fetch;
 }
+
+/** Day 47.1: what the mocked model returns for a Scout Brain build */
+const MOCK_BRAIN = {
+  voice: {
+    summary: "Short, direct posts about building SaaS.",
+    languages: ["English"],
+    perspective: "personal",
+    tone: ["direct", "practical"],
+    sentenceLength: "short",
+    directness: "high",
+    humor: "None observed",
+    vocabulary: "Plain, some product jargon.",
+    formatting: ["single-line posts"],
+    capitalization: "standard",
+    emojiUsage: "none",
+    postStyle: "One idea per post.",
+    replyStyle: "Not enough replies to tell",
+    signaturePhrases: [],
+    promotionalPatterns: [],
+    avoid: ["no hashtags"],
+    examplePostIds: [],
+    confidence: "low",
+  },
+  interests: {
+    topics: [{ name: "SaaS pricing", tier: "core", evidence: "stated", confidence: "medium", postCount: 0, examplePostIds: [] }],
+    expertise: [],
+    recurringThemes: [],
+    entities: [],
+    opinions: [],
+    lowConfidenceTopics: [],
+  },
+  goals: {
+    primaryGoal: "Find first customers",
+    occupation: "Founder",
+    targetAudience: ["SaaS founders"],
+    knownFor: ["pricing"],
+    desiredPositioning: "A practical founder who knows pricing.",
+    postingAlignment: "No posting history yet.",
+  },
+};

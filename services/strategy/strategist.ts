@@ -23,6 +23,7 @@ import {
 import type { GrowthExperiment, Profile } from "@/db/schema";
 import { isMissingSchemaError, missingSchemaMessage } from "@/db/schemaErrors";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
+import { outputOrNull } from "@/lib/ai/limits";
 import { estimateCostUsd } from "@/lib/ai/pricing";
 import { effectiveLimits } from "@/lib/billing/plans";
 import { isValidTimeZone, zonedParts } from "@/lib/content/calendar";
@@ -335,7 +336,7 @@ export async function generateStrategy(profile: Profile, prefs: StrategyPreferen
       limits: { weeklyMinutes: prefs.weeklyMinutes, maxMinutesPerDay: maxMinutesPerDay(prefs.weeklyMinutes), maxTasksPerDay: 2, minExperimentDays: 14 },
     };
 
-    const response = await getOpenAI().responses.parse({
+    const response = await getOpenAI(profile.id).responses.parse({
       model: AI_MODELS.scoring,
       instructions: INSTRUCTIONS,
       input: JSON.stringify(input),
@@ -352,7 +353,7 @@ export async function generateStrategy(profile: Profile, prefs: StrategyPreferen
           outputTokens: usage.output_tokens,
         })
       : null;
-    const parsed = strategySchema.safeParse(response.output_parsed);
+    const parsed = strategySchema.safeParse(outputOrNull(response, "growth_strategy"));
     const valid =
       parsed.success &&
       validateStrategy(parsed.data as RawStrategy, {

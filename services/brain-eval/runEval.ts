@@ -5,6 +5,7 @@ import { getRecentPostsForProfile } from "@/db/queries/posts";
 import { getProfileById } from "@/db/queries/profiles";
 import type { EvalRun } from "@/db/schema";
 import { AI_MODELS } from "@/lib/ai/client";
+import { evalCasesAllowed } from "@/services/billing/aiCaps";
 import {
   formatBrainForWriting,
   topEmojis,
@@ -31,14 +32,16 @@ export type RunBrainEvalResult =
 export async function runBrainEval(
   profileId: string,
 ): Promise<RunBrainEvalResult> {
-  const [profile, cases, recentPosts] = await Promise.all([
+  const [profile, allCases, recentPosts] = await Promise.all([
     getProfileById(profileId),
     getEvalCases(profileId),
     getRecentPostsForProfile(profileId, 100),
   ]);
   const brain = profile ? resolveScoutBrain(profile) : null;
   if (!brain) return { status: "no_brain" };
-  if (cases.length === 0) return { status: "no_cases" };
+  if (allCases.length === 0) return { status: "no_cases" };
+  // Day 47: bounded by the plan's monthly eval allowance, 20 test posts at most per run
+  const cases = allCases.slice(0, await evalCasesAllowed(profile!));
 
   const holdout = new Set(brain.holdoutPostIds);
   const examplePool = recentPosts.filter(

@@ -391,7 +391,7 @@ export async function strategyTasksDue(profileId: string, fromDay: string, toDay
 /** AI spend recorded for a profile since a moment (an automation run's AI actions) */
 export async function aiCostSince(profileId: string, since: Date): Promise<number> {
   const result = await db.execute<{ cost: number }>(sql`
-    select coalesce(sum("costUsd"), 0)::float8 as cost
+    select (coalesce(sum(coalesce("costMicros", round(("costUsd" * 1000000)::numeric)::bigint)), 0) / 1000000.0)::float8 as cost
     from ai_usage
     where "profileId" = ${profileId}::uuid and "createdAt" >= ${since.toISOString()}::timestamptz
       and "operation" in ('reply_generation', 'trend_insight')

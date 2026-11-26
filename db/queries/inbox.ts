@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, gte, inArray, isNull, lt, lte, or, sql, sum } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 
 import db from "@/db";
 import {
@@ -410,7 +410,7 @@ export async function recentDraftSources(profileId: string, since: Date) {
 /** AI spend on these operations since a moment (a preparation's own cost) */
 export async function aiCostForOperationsSince(profileId: string, since: Date, operations: AiOperation[]): Promise<number> {
   const [row] = await db
-    .select({ usd: sum(aiUsageTable.costUsd) })
+    .select({ usd: sql<number>`(coalesce(sum(coalesce(${aiUsageTable.costMicros}, round((${aiUsageTable.costUsd} * 1000000)::numeric)::bigint)), 0) / 1000000.0)::float8` })
     .from(aiUsageTable)
     .where(and(eq(aiUsageTable.profileId, profileId), gte(aiUsageTable.createdAt, since), inArray(aiUsageTable.operation, operations)));
   return Number(row?.usd ?? 0);
@@ -427,14 +427,19 @@ export async function releasePreparationSlot(id: string): Promise<void> {
  * False: the reservation would pass the cap, so nothing may be spent.
  */
 export async function reserveAutoSpend(profileId: string, month: string, usd: number, capUsd: number): Promise<boolean> {
+  // Day 47.1: decided in integer micro-USD (the reservation rounded up, the cap down); committedUsd follows for rollback
+  const amount = Math.ceil(usd * 1_000_000 - 1e-6);
+  const cap = Math.floor(capUsd * 1_000_000 + 1e-6);
   const t = inboxAutoBudgetsTable;
   const result = await db.execute(sql`
-    insert into ${t} ("profileId", "month", "committedUsd")
-    select ${profileId}::uuid, ${month}::date, ${usd}::float8
-    where ${usd}::float8 <= ${capUsd}::float8
+    insert into ${t} ("profileId", "month", "committedMicros", "committedUsd")
+    select ${profileId}::uuid, ${month}::date, ${amount}::bigint, ${amount}::bigint / 1000000.0
+    where ${amount}::bigint <= ${cap}::bigint
     on conflict ("profileId", "month") do update
-      set "committedUsd" = ${t}."committedUsd" + excluded."committedUsd", "updatedAt" = now()
-      where ${t}."committedUsd" + excluded."committedUsd" <= ${capUsd}::float8
+      set "committedMicros" = ${t}."committedMicros" + excluded."committedMicros",
+          "committedUsd" = (${t}."committedMicros" + excluded."committedMicros") / 1000000.0,
+          "updatedAt" = now()
+      where ${t}."committedMicros" + excluded."committedMicros" <= ${cap}::bigint
     returning "id"
   `);
   return result.rows.length > 0;
@@ -442,10 +447,14 @@ export async function reserveAutoSpend(profileId: string, month: string, usd: nu
 
 /** Replaces a reservation with what the call actually cost (recorded usage) */
 export async function settleAutoSpend(profileId: string, month: string, deltaUsd: number): Promise<void> {
+  const delta = Math.round(deltaUsd * 1_000_000);
   const t = inboxAutoBudgetsTable;
   await db
     .update(t)
-    .set({ committedUsd: sql`greatest(0, ${t.committedUsd} + ${deltaUsd}::float8)` })
+    .set({
+      committedMicros: sql`greatest(0, ${t.committedMicros} + ${delta}::bigint)`,
+      committedUsd: sql`greatest(0, ${t.committedMicros} + ${delta}::bigint) / 1000000.0`,
+    })
     .where(and(eq(t.profileId, profileId), eq(t.month, month)));
 }
 
@@ -453,11 +462,11 @@ export async function settleAutoSpend(profileId: string, month: string, deltaUsd
 export async function autoSpend(profileId: string, month: string): Promise<number> {
   const t = inboxAutoBudgetsTable;
   const [row] = await db
-    .select({ usd: t.committedUsd })
+    .select({ micros: t.committedMicros })
     .from(t)
     .where(and(eq(t.profileId, profileId), eq(t.month, month)))
     .limit(1);
-  return row?.usd ?? 0;
+  return (row?.micros ?? 0) / 1_000_000;
 }
 
 /** Kinds of prepared work the user approved since a moment (their local midnight) */

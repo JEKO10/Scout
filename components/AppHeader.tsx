@@ -1,6 +1,9 @@
 import { UserButton } from "@neondatabase/auth-ui";
 import { Suspense } from "react";
 
+import { requireProfile } from "@/lib/auth/session";
+import { effectiveLimits } from "@/lib/billing/plans";
+
 import { AppNav, NavLinks } from "./AppNav";
 import { FeedbackButton } from "./feedback/FeedbackButton";
 import { Logo } from "./Logo";
@@ -10,13 +13,19 @@ import { SidebarBackdrop, SidebarToggle } from "./SidebarToggle";
 // Server Component: the left sidebar (navigation) and the top bar (actions).
 // The bell reads the user's notifications on the server, streamed in its own
 // Suspense boundary so the header never waits for it.
+/** Day 47.1: internal-only tools (Brain eval) appear only for plans that include them */
+async function PlanNav() {
+  const { profile } = await requireProfile();
+  return <AppNav showInternal={effectiveLimits(profile.plan, profile.usageLimitOverrides).maxBrainEvalRunsPerMonth > 0} />;
+}
+
 export function AppHeader() {
   return (
     <>
       <aside id="app-sidebar" className="app-sidebar">
         <Logo href="/dashboard" height={28} className="app-sidebar-brand" />
         <Suspense fallback={<NavLinks />}>
-          <AppNav />
+          <PlanNav />
         </Suspense>
       </aside>
       <SidebarBackdrop />

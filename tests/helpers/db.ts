@@ -46,6 +46,13 @@ export const TEST_LIMITS: Partial<UsageLimits> = {
   dailyPacing: false,
   // Day 34: room for several strategy generations per test profile
   maxStrategyGenerationsPerMonth: 20,
+  // Day 47: room for repeated Brain builds and evals in one test profile
+  maxBrainBuildsPerMonth: 20,
+  maxBrainEvalRunsPerMonth: 5,
+  // Day 47.1: the overall monthly cap and own-post syncs out of the way (tests that check them set their own)
+  monthlyApiCapUsd: 1_000,
+  maxOwnPostSyncsPerMonth: 50,
+  maxBrainAnalysisPosts: 100,
 };
 
 /** A profile with a Scout Brain, so scoring runs (against the mocked OpenAI). */
@@ -163,7 +170,10 @@ async function sourceBrain() {
       .where(isNotNull(s.profilesTable.voiceBrain))
       .limit(1);
     if (!row) throw new Error("Tests need one profile with a Scout Brain in the database.");
-    brainSource = { voice: row.voiceBrain, interests: row.interestBrain, goals: row.goalBrain };
+    // Day 47.1: without the source's build fingerprint, so a test profile's first build is never "unchanged"
+    const voice = row.voiceBrain ? { ...row.voiceBrain } : null;
+    if (voice) delete voice.inputHash;
+    brainSource = { voice, interests: row.interestBrain, goals: row.goalBrain };
   }
   return brainSource;
 }

@@ -4,6 +4,7 @@ import { zodTextFormat } from "openai/helpers/zod";
 
 import type { Post } from "@/db/schema";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
+import { MAX_OUTPUT_TOKENS, outputOrNull } from "@/lib/ai/limits";
 import {
   type EngagementDecision,
   engagementDecisionSchema,
@@ -56,15 +57,17 @@ export async function decideEngagement(
   post: { authorHandle: string; content: string },
   usage: AiUsageContext,
 ): Promise<EngagementDecision> {
-  const response = await getOpenAI().responses.parse({
+  const response = await getOpenAI(usage.profileId).responses.parse({
     model: AI_MODELS.eval,
     instructions: DECISION_INSTRUCTIONS,
     input: `## Scout Brain\n${brainJson}\n\n${postBlock(post.authorHandle, post.content)}`,
+    max_output_tokens: MAX_OUTPUT_TOKENS.evalDecision,
     text: { format: zodTextFormat(engagementDecisionSchema, "engagement_decision") },
   });
   await recordAiUsage(usage, response);
-  if (!response.output_parsed) throw new Error("No engagement decision returned.");
-  return response.output_parsed;
+  const decision = outputOrNull(response, "brain_eval");
+  if (!decision) throw new Error("No engagement decision returned.");
+  return decision;
 }
 
 /**
@@ -83,7 +86,7 @@ export async function generateTestReply(
     ? `## For this reply\nInclude exactly one emoji, ${emoji}, where it fits naturally.`
     : "## For this reply\nUse no emoji.";
 
-  const response = await getOpenAI().responses.parse({
+  const response = await getOpenAI(usage.profileId).responses.parse({
     model: AI_MODELS.eval,
     instructions: REPLY_INSTRUCTIONS,
     input: [
@@ -92,9 +95,11 @@ export async function generateTestReply(
       postBlock(post.authorHandle, post.content),
       emojiDirective,
     ].join("\n\n"),
+    max_output_tokens: MAX_OUTPUT_TOKENS.evalReply,
     text: { format: zodTextFormat(testReplySchema, "test_reply") },
   });
   await recordAiUsage(usage, response);
-  if (!response.output_parsed) throw new Error("No reply returned.");
-  return response.output_parsed.reply.trim();
+  const parsed = outputOrNull(response, "brain_eval");
+  if (!parsed) throw new Error("No reply returned.");
+  return parsed.reply.trim();
 }

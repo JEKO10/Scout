@@ -8,6 +8,7 @@ import {
   insertWatchlistAccount,
 } from "@/db/queries/watchlist";
 import type { WatchlistAccount } from "@/db/schema";
+import { spendAs } from "@/lib/billing/spend";
 import type { NormalizedProfile } from "@/lib/posts/types";
 import { track } from "@/services/analytics/track";
 import { maxActiveWatchlist } from "@/services/billing/budget";
@@ -54,7 +55,7 @@ export async function addWatchlistAccount(
   let profile: NormalizedProfile | null;
   let verified = true;
   try {
-    profile = await xApiSource.resolveAccount(handle);
+    profile = await spendAs(profileId, () => xApiSource.resolveAccount(handle));
   } catch (error) {
     if (!(error instanceof PostSourceUnavailableError)) throw error;
     // The source is down, not the account: keep the handle, verify later

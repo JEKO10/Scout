@@ -40,19 +40,21 @@ import {
 import { getLead } from "@/db/queries/leads";
 import { getOpportunityForProfile, setOpportunityStatus } from "@/db/queries/opportunities";
 import { getProfileById } from "@/db/queries/profiles";
-import { publicationsForHome } from "@/db/queries/publications";
+import { getActivePublicationForDraft, publicationsForHome } from "@/db/queries/publications";
 import { discardReplyDrafts, getCurrentReplies, saveReplyDrafts, setReplyApproved, updateReplyContent } from "@/db/queries/replies";
 import { countActiveExperiments, getActiveStrategy, getExperiment, updateExperiment, updatePlanTask } from "@/db/queries/strategy";
 import type { InboxDecisionRow, Profile } from "@/db/schema";
 import { isMissingSchemaError } from "@/db/schemaErrors";
 import { AutoBudgetRefused, type AutoCallLimits } from "@/lib/ai/ceiling";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
+import { outputOrNull } from "@/lib/ai/limits";
+import { AiLimitError } from "@/lib/billing/limitError";
 import { effectiveLimits } from "@/lib/billing/plans";
 import { windowStart } from "@/lib/billing/windows";
 import { isValidTimeZone, zonedParts, zonedTimeToUtc } from "@/lib/content/calendar";
 import { type ContentGoal, MAX_POST_CHARS, xIntentUrl } from "@/lib/content/types";
 import { formatRelative } from "@/lib/format";
-import { assembleInbox, greeting, type InboxSources, summarizeInbox, taskNeeds } from "@/lib/inbox/assemble";
+import { assembleInbox, compareItems, greeting, type InboxSources, RANK, summarizeInbox, taskNeeds } from "@/lib/inbox/assemble";
 import { type InboxSignal, learnPreferences, preferenceGuidance } from "@/lib/inbox/learning";
 import {
   DECLINE_REASONS,
@@ -70,10 +72,12 @@ import { replyIntentUrl } from "@/lib/replies/xIntent";
 import { experimentWindow } from "@/lib/strategy/plan";
 import { MODULE_LINK, type StrategyModule } from "@/lib/strategy/types";
 import { PUBLICATION_LABEL } from "@/lib/x/publishing";
+import { acquireLease, assertStillHeld, BUSY_MESSAGE, type GenerationLease, LEASE_SECONDS } from "@/services/ai/lease";
 import { recordAiUsage } from "@/services/ai/usage";
 import { track } from "@/services/analytics/track";
 import { replyStyles } from "@/services/automations/engine";
 import { BUDGET_MESSAGES, getUsageBudget } from "@/services/billing/budget";
+import { choosePostBasis } from "@/services/content/postBasis";
 import { createDraft, RULES, userContext } from "@/services/content/studio";
 import { finishFollowUp, saveLeadToCrm } from "@/services/leads/crm";
 import { generateReplies } from "@/services/replies/generateReply";
@@ -231,10 +235,14 @@ export async function loadInbox(profile: Profile, now = new Date()) {
     ...(approved.has("post") ? (["post"] as const) : []),
     ...(approved.has("reply") ? (["reply"] as const) : []),
   ]);
+  const brain = resolveScoutBrain(profile);
+  const coreTopics = new Set(
+    [...(brain?.interests.topics.map((t) => t.label) ?? []), ...(brain?.interests.expertise?.map((e) => e.area) ?? [])].map((t) => t.trim().toLowerCase()).filter(Boolean),
+  );
   const items = [
-    ...assembleInbox(sources, hidden, prefs, now, handledToday).map((item) => ({ ...item, meta: metaFor(item) })),
+    ...assembleInbox(sources, hidden, prefs, now, handledToday, coreTopics).map((item) => ({ ...item, meta: metaFor(item) })),
     ...(await publishItems(profile, now, local.tz)),
-  ].sort((a, b) => a.rank - b.rank || b.score - a.score || b.at.localeCompare(a.at));
+  ].sort(compareItems);
   return { items, summary: summarizeInbox(items), greeting: greeting(local.time), prefs };
 }
 
@@ -259,7 +267,7 @@ async function publishItems(profile: Profile, now: Date, tz: string): Promise<In
     key: `publication:${p.id}`,
     type: "publish" as const,
     // Waiting for the user's click comes before what's already scheduled
-    rank: p.status === "scheduled" ? 5 : 3,
+    rank: p.status === "scheduled" ? RANK.scheduled : RANK.publish,
     score: 0,
     at: (p.scheduledAt ?? p.approvedAt).toISOString(),
     label: p.status === "scheduled" && p.scheduledAt ? `Scheduled for ${when.format(p.scheduledAt)}` : PUBLICATION_LABEL[p.status],
@@ -402,8 +410,18 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
     const opportunity = await getOpportunityForProfile(profile.id, id);
     if (!opportunity) return { ok: false, message: "This conversation is gone." };
     const meta = { topic: opportunity.topic };
-    if (action === "write_reply") return writeReply(profile, id);
+    // Day 44: nothing is written for, or approved against, a post that's no longer on X
+    if (opportunity.contentRemovedAt && (action === "write_reply" || action === "approve")) {
+      return { ok: false, message: "This post is no longer available on X." };
+    }
+    if (action === "write_reply") {
+      // Decided in another tab: no paid reply for it
+      if ((await decided(profile, key)) || opportunity.status === "dismissed") return { ok: true, ...ALREADY };
+      return writeReply(profile, id);
+    }
     if (action === "approve") {
+      // Declined in another tab (its draft discarded): say it's decided, not that there's nothing to approve
+      if (await decided(profile, key)) return { ok: true, ...ALREADY };
       const reply = await currentReply(profile.id, id);
       if (!reply) return { ok: false, message: "There's no reply to approve yet." };
       return decideOnce(
@@ -539,13 +557,14 @@ export async function recordDeclineReason(profile: Profile, key: string, reason:
   return (await setDeclineReason(profile.id, key, parsed.data)) ? { ok: true } : { ok: false, message: "Decline it first." };
 }
 
-/** "Write reply" on a conversation: two drafts from the writing budget (the existing reply engine) */
+/** "Write reply" on a conversation: one draft (Home shows one) from the writing budget, through the reply engine */
 async function writeReply(profile: Profile, opportunityId: string, auto?: AutoCallLimits): Promise<InboxResult<ActOutcome>> {
   if (await currentReply(profile.id, opportunityId)) return { ok: true, outcome: "Reply ready.", already: true };
-  const result = await generateReplies(profile.id, opportunityId, { styles: await replyStyles(profile.id), auto });
+  const result = await generateReplies(profile.id, opportunityId, { styles: await replyStyles(profile.id), auto, drafts: 1 });
   if (result.status === "budget_exhausted") return { ok: false, message: BUDGET_MESSAGES.replies };
   if (result.status === "no_brain") return { ok: false, message: "Scout needs your Scout Brain first (Settings)." };
   if (result.status === "not_found") return { ok: false, message: "This conversation is gone." };
+  if (result.status === "busy") return { ok: false, message: BUSY_MESSAGE };
   await track("inbox_action", { profileId: profile.id, props: { type: "conversation", action: "write_reply" } });
   return { ok: true, outcome: "Reply ready." };
 }
@@ -554,9 +573,28 @@ async function writeReply(profile: Profile, opportunityId: string, auto?: AutoCa
 
 const textSchema = z.string().trim().min(1, "It can't be empty.").max(MAX_POST_CHARS, "That's too long to save.");
 
-/** The draft or reply behind a card, owned by the profile */
+/** A final decision (approved, declined…) on this card, made here or in another tab */
+async function decided(profile: Profile, key: string): Promise<boolean> {
+  const decision = await getDecision(profile.id, key);
+  return Boolean(decision && decision.decision !== "snoozed");
+}
+
+export const DECIDED_MESSAGE = "This was already approved or declined (maybe in another tab). Refresh to see where it is.";
+
+/**
+ * The draft or reply behind a card, owned by the profile. Day 44: null once
+ * the card is decided (an approved text stays exactly as approved) or the
+ * post it answers was removed from X. The one exception is Day 40's "Edit"
+ * on a post approved for publishing: that edit cancels the approval (see
+ * invalidateApprovalsForDraft) and the post needs approving again.
+ */
 async function editable(profile: Profile, key: string) {
   const parsed = parseKey(key);
+  if (await decided(profile, key)) {
+    // Only before it goes out: being published (or unconfirmed) can't be edited away
+    const publication = parsed?.kind === "draft" ? await getActivePublicationForDraft(profile.id, parsed.id) : undefined;
+    if (publication?.status !== "approved" && publication?.status !== "scheduled") return null;
+  }
   if (parsed?.kind === "draft") {
     const draft = await getDraft(profile.id, parsed.id);
     if (!draft || draft.format !== "post") return null;
@@ -564,7 +602,7 @@ async function editable(profile: Profile, key: string) {
   }
   if (parsed?.kind === "opportunity") {
     const opportunity = await getOpportunityForProfile(profile.id, parsed.id);
-    const reply = opportunity ? await currentReply(profile.id, parsed.id) : undefined;
+    const reply = opportunity && !opportunity.contentRemovedAt ? await currentReply(profile.id, parsed.id) : undefined;
     if (!opportunity || !reply) return null;
     return { kind: "reply" as const, id: parsed.id, text: reply.content, reply, opportunity };
   }
@@ -581,7 +619,7 @@ export async function saveText(profile: Profile, key: string, raw: string): Prom
   const text = textSchema.safeParse(raw);
   if (!text.success) return { ok: false, message: text.error.issues[0]?.message ?? "Check the text." };
   const target = await editable(profile, key);
-  if (!target) return { ok: false, message: "This draft is gone." };
+  if (!target) return { ok: false, message: (await decided(profile, key)) ? DECIDED_MESSAGE : "This draft is gone." };
   if (target.text === text.data) return { ok: true };
   await keepOriginal(profile, key, target.text);
   if (target.kind === "draft") await updateDraft(profile.id, target.id, { posts: [text.data] });
@@ -626,6 +664,27 @@ export async function reviseText(
   rawCurrent: string,
   now = new Date(),
 ): Promise<InboxResult<{ revisionId: string; text: string; warning: string | null }>> {
+  // Day 47.1: one paid revision per card at a time, across tabs and instances
+  const lease = await acquireLease(profile.id, "inbox_revision", key, LEASE_SECONDS.revision);
+  if (!lease) return { ok: false, message: BUSY_MESSAGE };
+  try {
+    return await reviseLeased(profile, key, request, rawCurrent, now, lease);
+  } catch (error) {
+    if (error instanceof AiLimitError) return { ok: false, message: error.message };
+    throw error;
+  } finally {
+    await lease.release();
+  }
+}
+
+async function reviseLeased(
+  profile: Profile,
+  key: string,
+  request: ReviseRequest,
+  rawCurrent: string,
+  now: Date,
+  lease: GenerationLease,
+): Promise<InboxResult<{ revisionId: string; text: string; warning: string | null }>> {
   const current = textSchema.safeParse(rawCurrent);
   if (!current.success) return { ok: false, message: current.error.issues[0]?.message ?? "Check the text." };
   let instruction: string;
@@ -645,8 +704,9 @@ export async function reviseText(
     guide = REGENERATE_GUIDE;
   }
 
+  // Checked before any AI call: nothing is paid for a card that's decided or gone
   const target = await editable(profile, key);
-  if (!target) return { ok: false, message: "This draft is gone." };
+  if (!target) return { ok: false, message: (await decided(profile, key)) ? DECIDED_MESSAGE : "This draft is gone." };
   const limits = effectiveLimits(profile.plan, profile.usageLimitOverrides);
   const stats = await revisionStats(profile.id, key, new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())));
   if (stats.forItem >= MAX_REVISIONS_PER_ITEM) return { ok: false, message: "That's enough versions of this one. Edit it yourself, or decline it." };
@@ -656,7 +716,7 @@ export async function reviseText(
 
   const prefs = await loadPreferences(profile);
   const learned = preferenceGuidance(prefs);
-  const response = await getOpenAI().responses.parse({
+  const response = await getOpenAI(profile.id).responses.parse({
     model: AI_MODELS.reply,
     instructions: `${REVISE_RULES}${target.kind === "reply" ? `\n${REPLY_RULES}` : ""}
 ${guide}
@@ -677,8 +737,9 @@ Return only the new text.${learned.length ? `\nLearned from this user's own choi
       : { profileId: profile.id, operation: "content_generation" },
     response,
   );
-  const text = revisionSchema.safeParse(response.output_parsed).data?.text.trim().slice(0, MAX_POST_CHARS);
+  const text = revisionSchema.safeParse(outputOrNull(response, "inbox_revision")).data?.text.trim().slice(0, MAX_POST_CHARS);
   if (!text) return { ok: false, message: "Couldn't write a new version this time. Try again." };
+  await assertStillHeld(lease);
   await keepOriginal(profile, key, target.text);
   const revision = await insertRevision({
     profileId: profile.id,
@@ -727,11 +788,6 @@ const OBJECTIVE_GOAL: Record<string, ContentGoal> = {
   meaningful_engagement: "start_conversations",
 };
 
-function dayOfYear(date: string): number {
-  const [y, m, d] = date.split("-").map(Number);
-  return Math.floor((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86_400_000);
-}
-
 /** Unreviewed Scout drafts (a decided one doesn't count) */
 async function waitingDraftIds(profileId: string, now: Date): Promise<string[]> {
   const drafts = await preparedDrafts(profileId, now, INBOX_MAX_AGE_HOURS.post);
@@ -753,11 +809,12 @@ export const AUTO_OUTPUT_TOKENS = { post: 600, reply: 1200 } as const;
 
 /**
  * Prepares one post for review, from the writing budget (Content Studio's
- * generator): today's growth-plan writing task, else a saved or strongly
- * relevant trend no post used yet; on request also a Scout Brain topic in
- * rotation. Never when a prepared post is still waiting: no duplicate
- * drafts, no pile-up. Automatic runs (`auto`) take no Brain-topic filler and
- * go through the budget gate.
+ * generator). What it's about comes from choosePostBasis (Day 43): today's
+ * growth-plan task, a recent trend, then (on request only) the user's
+ * expertise, goals and own topics, with generic Brain topics as a labelled
+ * last resort; with nothing, the user is asked to pick a topic. Never when a
+ * prepared post is still waiting: no duplicate drafts, no pile-up. Automatic
+ * runs (`auto`) take no personal-topic filler and go through the budget gate.
  */
 export async function preparePost(
   profile: Profile,
@@ -776,36 +833,26 @@ export async function preparePost(
     recentDraftSources(profile.id, new Date(now.getTime() - 14 * 24 * HOUR)),
     getActiveStrategy(profile.id),
   ]);
-  const usedTrends = new Set(recentDrafts.map((d) => d.sourceTrendId).filter(Boolean));
-  const usedTopics = new Set(recentDrafts.map((d) => d.topic?.toLowerCase()).filter(Boolean));
-  const avoid = new Set(prefs.avoidTopics);
-
-  let topic: string | undefined;
-  let trendId: string | undefined;
-  let why: string;
-  const task = tasks.find(({ task: t }) => t.module === "studio" && !usedTopics.has(t.activity.toLowerCase()))?.task;
-  const trend = trends.find(
-    (t) => !usedTrends.has(t.id) && !avoid.has(t.label.toLowerCase()) && (!auto || t.saved || t.relevance >= AUTO_QUALITY.trendMinRelevance),
-  );
-  if (task) {
-    topic = task.activity.slice(0, 300);
-    why = "Based on your growth plan for today.";
-  } else if (trend) {
-    trendId = trend.id;
-    topic = trend.label.slice(0, 300);
-    why = "Based on a trend in your niche.";
-  } else if (auto) {
-    return { ok: false, message: "nothing good enough to write about" };
-  } else {
-    const brainTopics = (resolveScoutBrain(profile)?.interests.topics.map((t) => t.label) ?? profile.topics?.split(",") ?? [])
-      .map((t) => t.trim())
-      .filter((t) => t && !avoid.has(t.toLowerCase()));
-    const fresh = brainTopics.filter((t) => !usedTopics.has(t.toLowerCase()));
-    const pool = fresh.length ? fresh : brainTopics;
-    if (pool.length === 0) return { ok: false, message: "Tell Scout what you talk about first (Settings, Scout Brain)." };
-    topic = pool[dayOfYear(local.date) % pool.length];
-    why = "Based on what you talk about.";
-  }
+  const brain = resolveScoutBrain(profile);
+  const split = (text: string | null) => (text ?? "").split(",");
+  const basis = choosePostBasis({
+    auto: Boolean(auto),
+    now,
+    localDate: local.date,
+    planTasks: tasks.filter(({ task: t }) => t.module === "studio").map(({ task: t }) => t.activity),
+    trends,
+    expertise: brain?.interests.expertise?.map((e) => e.area) ?? [],
+    knownFor: brain?.goals.knownFor.map((k) => k.label) ?? split(profile.knownFor),
+    chosenTopics: split(profile.topics),
+    brainTopics: brain?.interests.topics.map((t) => t.label) ?? [],
+    audience: brain?.goals.targetAudience.map((a) => a.label) ?? split(profile.targetAudience),
+    usedTopics: new Set(recentDrafts.map((d) => d.topic?.toLowerCase()).filter((t): t is string => Boolean(t))),
+    usedTrendIds: new Set(recentDrafts.map((d) => d.sourceTrendId).filter((t): t is string => Boolean(t))),
+    avoidTopics: new Set(prefs.avoidTopics.map((t) => t.toLowerCase())),
+    autoMinTrendRelevance: AUTO_QUALITY.trendMinRelevance,
+  });
+  if (!basis.ok) return basis;
+  const { topic, trendId, why } = basis;
 
   let goal: ContentGoal = (prefs.favoredGoal as ContentGoal | null) ?? OBJECTIVE_GOAL[strategy?.objective ?? ""] ?? "build_authority";
   if (prefs.lessPromotional && goal === "promote_product") goal = "build_authority";

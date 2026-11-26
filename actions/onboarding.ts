@@ -17,6 +17,8 @@ import {
   xHandleSchema,
 } from "@/schemas/onboarding";
 import { track } from "@/services/analytics/track";
+import { AiLimitError } from "@/services/billing/aiCaps";
+import { ownPostSyncMessage } from "@/services/growth/collect";
 import { getOnboardingFacts } from "@/services/onboarding/facts";
 import { analyzeUser } from "@/services/scout-brain/analyzeUser";
 import { buildColdStartBrain } from "@/services/scout-brain/buildColdStartBrain";
@@ -65,18 +67,27 @@ export async function connectXHandleAction(
     if (result.status === "not_verified") {
       return { status: "error", message: "Connect X first so Scout knows the account is yours." };
     }
+    if (result.status === "budget") {
+      return {
+        status: "error",
+        message: "Your plan's X reads for this month can't cover reading your posts right now. Import a CSV or start from scratch.",
+      };
+    }
     if (result.status === "cooldown") {
       return {
         status: "error",
         message: "Scout already read your posts from X today. Import a CSV, start from scratch, or try again tomorrow.",
       };
     }
+    // Day 47.1: the plan's paid own-post reads (Free: none)
+    if (result.status === "plan_limit") return { status: "error", message: `${ownPostSyncMessage(result.max)} Or import a CSV.` };
     if (result.status !== "synced") {
       return { status: "error", message: `We couldn't find @${handle.data} on X.` };
     }
     refresh();
     return { status: "success", message: `Found ${result.postCount} posts by @${result.account.handle}.` };
   } catch (error) {
+    if (error instanceof AiLimitError) return { status: "error", message: error.message };
     console.error("Onboarding X sync failed", error);
     return {
       status: "error",
@@ -195,6 +206,7 @@ export async function buildOnboardingBrainAction(
     }
     return { ok: true };
   } catch (error) {
+    if (error instanceof AiLimitError) return { ok: false, message: error.message };
     console.error("Onboarding brain failed", error);
     return {
       ok: false,

@@ -127,7 +127,7 @@ const conv = (id: string, score: number, ageHours = 1, reply: string | null = nu
 
 // ---- Assembly (pure) -----------------------------------------------------------------
 
-test("ordering: urgent conversations, then leads, replies, posts, reminders, recommendations", () => {
+test("ordering: urgent conversations, then leads, ready replies and posts, conversations to prepare, reminders, recommendations", () => {
   const items = assembleInbox(
     sources({
       conversations: [conv("c1", 70, 30), conv("c2", 90, 2), conv("c3", 75, 20, "a reply")],
@@ -142,7 +142,8 @@ test("ordering: urgent conversations, then leads, replies, posts, reminders, rec
   );
   assert.deepEqual(
     items.map((i) => `${i.type}:${i.key}`),
-    ["conversation:opportunity:c2", "lead:lead:l1", "reply:opportunity:c3", "conversation:opportunity:c1", "post:draft:d1", "reminder:task:t", "recommendation:experiment:e"],
+    // Day 44: prepared work (a reply, a post) before a conversation that still needs preparing
+    ["conversation:opportunity:c2", "lead:lead:l1", "reply:opportunity:c3", "post:draft:d1", "conversation:opportunity:c1", "reminder:task:t", "recommendation:experiment:e"],
   );
   assert.equal(items[0].label, "Join now");
 });
@@ -500,7 +501,7 @@ async function optedIn(plan: "free" | "starter" | "pro" | "internal", overrides:
 }
 
 const committed = async (profileId: string, now = new Date()) => autoSpend(profileId, windowStart("month", now));
-const generations = () => ai.calls.filter((c) => c === "content_draft" || c === "reply_drafts").length;
+const generations = () => ai.calls.filter((c) => c === "content_draft" || c === "reply_draft").length;
 
 test("automatic preparation: off globally and per user by default", async () => {
   const me = await optedIn("pro");
@@ -514,7 +515,8 @@ test("automatic preparation: off globally and per user by default", async () => 
   assert.equal(ai.calls.length, 0);
 });
 
-test("Free: at most 2 posts a month and $0.05 of automatic spending, whatever the number of runs", async () => {
+// Day 47.1: automatic preparation is off for Free (approved); nothing is prepared or spent, whatever the number of runs
+test("Free: no automatic preparation and no automatic spending, whatever the number of runs", async () => {
   process.env.INBOX_AUTO_PREPARE_ENABLED = "true";
   const me = await optedIn("free");
   await trend(me.id, { label: "first customers" });
@@ -528,8 +530,8 @@ test("Free: at most 2 posts a month and $0.05 of automatic spending, whatever th
     // The user declines each prepared post, so a new one could be prepared
     for (const item of (await loadInbox(await getProfile(me.id), month)).items.filter((i) => i.type === "post")) await actOnItem(me, item.key, "decline");
   }
-  assert.ok(posts >= 1 && posts <= 2, `posts: ${posts}`);
-  assert.ok((await committed(me.id, month)) <= 0.05 + 1e-9);
+  assert.equal(posts, 0, `posts: ${posts}`);
+  assert.equal(await committed(me.id, month), 0);
   assert.equal(generations(), posts, "a refused or capped step makes no AI call");
   assert.equal(x.calls.length, 0);
 });
@@ -738,14 +740,14 @@ test("one click on a growth-plan reminder: Scout prepares the post and the reply
   const result = await actOnItem(me, reminder.key, "prepare");
   assert.ok(result.ok, !result.ok ? result.message : "");
   assert.match(result.outcome, /Prepared a post and a reply/);
-  assert.deepEqual(ai.calls.filter((c) => c === "content_draft" || c === "reply_drafts").sort(), ["content_draft", "reply_drafts"]);
+  assert.deepEqual(ai.calls.filter((c) => c === "content_draft" || c === "reply_draft").sort(), ["content_draft", "reply_draft"]);
 
   const after = (await loadInbox(me)).items;
   assert.deepEqual(after.map((i) => i.type).sort(), ["post", "reply"], "ready to approve; the reminder is gone");
   // A second click prepares nothing more
   const again = await actOnItem(me, reminder.key, "prepare");
   assert.ok(again.ok && again.already);
-  assert.equal(ai.calls.filter((c) => c === "content_draft" || c === "reply_drafts").length, 2);
+  assert.equal(ai.calls.filter((c) => c === "content_draft" || c === "reply_draft").length, 2);
   assert.equal(x.calls.length, 0);
 });
 

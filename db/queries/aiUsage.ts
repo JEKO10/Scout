@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, gte, inArray, sql, sum } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 
 import db from "@/db";
 import { type AiOperation, aiUsageTable, scoutRunsTable } from "@/db/schema";
@@ -8,6 +8,18 @@ import { type AiOperation, aiUsageTable, scoutRunsTable } from "@/db/schema";
 export async function insertAiUsage(values: typeof aiUsageTable.$inferInsert): Promise<void> {
   await db.insert(aiUsageTable).values(values);
 }
+
+/**
+ * Day 47.1: a row's cost in integer micro-USD. Rows written before the
+ * migration (or by an instance still on the previous release) only have
+ * costUsd: rounded the same way the backfill does.
+ */
+const micros = sql`coalesce(${aiUsageTable.costMicros}, round((${aiUsageTable.costUsd} * 1000000)::numeric)::bigint)`;
+/** Summed in integers, returned in USD */
+const usdSum = (filter?: ReturnType<typeof sql>) =>
+  filter
+    ? sql<number>`(coalesce(sum(${micros}) filter (where ${filter}), 0) / 1000000.0)::float8`
+    : sql<number>`(coalesce(sum(${micros}), 0) / 1000000.0)::float8`;
 
 export type AiCostRow = {
   operation: AiOperation;
@@ -34,7 +46,7 @@ export async function getAiCostByOperation(
       cachedInputTokens: sql<number>`coalesce(sum(${aiUsageTable.cachedInputTokens}), 0)::int`,
       outputTokens: sql<number>`coalesce(sum(${aiUsageTable.outputTokens}), 0)::int`,
       reasoningTokens: sql<number>`coalesce(sum(${aiUsageTable.reasoningTokens}), 0)::int`,
-      costUsd: sql<number>`coalesce(sum(${aiUsageTable.costUsd}), 0)::float8`,
+      costUsd: usdSum(),
       unpriced: sql<number>`count(*) filter (where ${aiUsageTable.costUsd} is null)::int`,
     })
     .from(aiUsageTable)
@@ -45,7 +57,7 @@ export async function getAiCostByOperation(
       ),
     )
     .groupBy(aiUsageTable.operation)
-    .orderBy(desc(sum(aiUsageTable.costUsd)));
+    .orderBy(desc(sql`sum(${micros})`));
   return rows;
 }
 
@@ -82,9 +94,9 @@ export async function getRunsAiCost(
     .select({
       scoutRunId: aiUsageTable.scoutRunId,
       calls: sql<number>`count(*)::int`,
-      costUsd: sql<number>`coalesce(sum(${aiUsageTable.costUsd}), 0)::float8`,
-      scoringUsd: sql<number>`coalesce(sum(${aiUsageTable.costUsd}) filter (where ${aiUsageTable.operation} = 'opportunity_scoring'), 0)::float8`,
-      replyUsd: sql<number>`coalesce(sum(${aiUsageTable.costUsd}) filter (where ${aiUsageTable.operation} = 'reply_generation'), 0)::float8`,
+      costUsd: usdSum(),
+      scoringUsd: usdSum(sql`${aiUsageTable.operation} = 'opportunity_scoring'`),
+      replyUsd: usdSum(sql`${aiUsageTable.operation} = 'reply_generation'`),
       scoringInput: sql<number>`coalesce(sum(${aiUsageTable.inputTokens}) filter (where ${aiUsageTable.operation} = 'opportunity_scoring'), 0)::int`,
       scoringCached: sql<number>`coalesce(sum(${aiUsageTable.cachedInputTokens}) filter (where ${aiUsageTable.operation} = 'opportunity_scoring'), 0)::int`,
       scoringOutput: sql<number>`coalesce(sum(${aiUsageTable.outputTokens}) filter (where ${aiUsageTable.operation} = 'opportunity_scoring'), 0)::int`,

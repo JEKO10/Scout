@@ -1,11 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useRef, useState, useTransition } from "react";
 
 import { inboxActAction, inboxDecideRevisionAction, inboxDeclineReasonAction, inboxReviseAction } from "@/actions/inbox";
 import { recordReplyIntentAction } from "@/actions/replyIntents";
-import { type CardAction, type CardSpec,cardSpec } from "@/lib/inbox/cards";
+import { AI_ACTIONS, AI_NOTE, BUSY_LABEL, type CardAction, type CardSpec, cardSpec } from "@/lib/inbox/cards";
 import { DECLINE_LABEL, DECLINE_REASONS, type InboxItem } from "@/lib/inbox/types";
 
 import { InboxEditor } from "./InboxEditor";
@@ -73,10 +73,13 @@ function WorkCard({ item }: { item: InboxItem }) {
   const [contextOpen, setContextOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [busy, setBusy] = useState<CardAction | null>(null);
+  // An optimistic decline still on its way: the reason and the refresh wait for it
+  const declining = useRef<Promise<unknown> | null>(null);
+  const afterDecline = (then: () => unknown) => void (declining.current ?? Promise.resolve()).then(then);
 
   function close() {
     setMode("gone");
-    router.refresh();
+    afterDecline(() => router.refresh());
   }
 
   // A short success line, then the card leaves (approvals and started experiments stay until closed)
@@ -91,11 +94,24 @@ function WorkCard({ item }: { item: InboxItem }) {
     setError(null);
     if (action === "edit") return setMode("edit");
     if (action === "regenerate") return regenerate();
+    // Day 44: a decline or dismiss leaves at once; it comes back with the error if the server refuses
+    const optimistic = action === "decline" || action === "dismiss";
+    if (optimistic) setMode(item.type !== "lead" && item.type !== "recommendation" ? "feedback" : "gone");
     setBusy(action);
     startTransition(async () => {
-      const result = await inboxActAction(item.key, action);
+      const call = inboxActAction(item.key, action);
+      if (optimistic) declining.current = call;
+      const result = await call;
       setBusy(null);
-      if (!result.ok) return setError(result.message);
+      if (!result.ok) {
+        if (optimistic) setMode("view");
+        return setError(result.message);
+      }
+      if (optimistic) {
+        // Leads and ideas have no "why" question: the list refreshes behind the scenes
+        if (item.type === "lead" || item.type === "recommendation") router.refresh();
+        return;
+      }
       // The page re-renders: the new draft(s) arrive as cards to approve
       if (action === "write_reply" || action === "prepare") return;
       // Approved for publishing: the page re-renders it as "Ready to publish"
@@ -103,8 +119,6 @@ function WorkCard({ item }: { item: InboxItem }) {
       const next: Outcome = { text: result.outcome, copyText: result.copyText, openUrl: result.openUrl, opportunityId: result.opportunityId, replyId: result.replyId };
       setOutcome(next);
       if (action === "approve" && !result.already) return setMode("approved");
-      // Declined / dismissed: gone at once; why is optional
-      if ((action === "decline" || action === "dismiss") && item.type !== "lead" && item.type !== "recommendation") return setMode("feedback");
       setMode("done");
     });
   }
@@ -171,7 +185,7 @@ function WorkCard({ item }: { item: InboxItem }) {
               type="button"
               className="inbox-chip"
               onClick={() => {
-                void inboxDeclineReasonAction(item.key, reason);
+                afterDecline(() => inboxDeclineReasonAction(item.key, reason));
                 close();
               }}
             >
@@ -313,24 +327,45 @@ function WorkCard({ item }: { item: InboxItem }) {
             ))}
           </ul>
         )}
-        {mode === "view" && !preview && <p className="inbox-why">{item.why}</p>}
+        {mode === "view" && !preview && (
+          <>
+            <p className="inbox-why">{item.why}</p>
+            {item.signals && item.signals.length > 0 && (
+              <ul className="inbox-signals" aria-label="Why Scout picked this">
+                {item.signals.map((signal) => (
+                  <li key={signal}>{signal}</li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
         {busy === "regenerate" && !preview && <p className="inbox-why" aria-live="polite">Writing another version…</p>}
       </div>
 
       {mode === "view" && !preview && (
         <div className="inbox-card-actions">
-          <button type="button" className="primary-button inbox-primary" onClick={() => run(spec.primary.action)} disabled={pending}>
+          <button type="button" className="primary-button inbox-primary" onClick={() => run(spec.primary.action)} disabled={pending} aria-busy={busy === spec.primary.action}>
             {spec.primary.action === "approve" && <Icon name="check" />}
-            {busy === spec.primary.action ? "Working…" : spec.primary.label}
+            {busy === spec.primary.action ? (BUSY_LABEL[spec.primary.action] ?? "Working…") : spec.primary.label}
+            {AI_ACTIONS.has(spec.primary.action) && busy !== spec.primary.action && <span className="inbox-ai-tag">AI</span>}
           </button>
           <div className="inbox-secondary">
             {spec.secondary.map(({ action, label }) => (
-              <button key={action} type="button" className="inbox-ghost" onClick={() => run(action)} disabled={pending}>
+              <button
+                key={action}
+                type="button"
+                className="inbox-ghost"
+                onClick={() => run(action)}
+                disabled={pending}
+                title={AI_ACTIONS.has(action) ? `${label}: ${AI_NOTE}` : undefined}
+              >
                 {SECONDARY_ICON[action] && <Icon name={SECONDARY_ICON[action]!} />}
-                {busy === action ? "…" : label}
+                {busy === action ? (BUSY_LABEL[action] ?? "…") : label}
+                {AI_ACTIONS.has(action) && busy !== action && <span className="inbox-ai-tag">AI</span>}
               </button>
             ))}
           </div>
+          {[spec.primary, ...spec.secondary].some((a) => AI_ACTIONS.has(a.action)) && <p className="inbox-ai-note">AI actions: {AI_NOTE.toLowerCase()}</p>}
         </div>
       )}
 

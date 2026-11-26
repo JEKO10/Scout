@@ -6,6 +6,7 @@ import { z } from "zod";
 import { countAiCallsSince } from "@/db/queries/aiUsage";
 import type { Profile } from "@/db/schema";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
+import { MAX_OUTPUT_TOKENS, outputOrNull } from "@/lib/ai/limits";
 import { cleanKeywords, MAX_EXCLUDED, MAX_KEYWORDS } from "@/lib/discovery/query";
 import { recordAiUsage } from "@/services/ai/usage";
 import { getUsageBudget } from "@/services/billing/budget";
@@ -58,15 +59,16 @@ export async function suggestKeywords(
     },
   };
 
-  const response = await getOpenAI().responses.parse({
+  const response = await getOpenAI(profile.id).responses.parse({
     model: AI_MODELS.scoring,
     instructions: INSTRUCTIONS,
     input: JSON.stringify(context),
     reasoning: { effort: "low" },
+    max_output_tokens: MAX_OUTPUT_TOKENS.discovery,
     text: { format: zodTextFormat(suggestionSchema, "discovery_keywords") },
   });
   await recordAiUsage({ profileId: profile.id, operation: "discovery_keywords" }, response);
-  const parsed = response.output_parsed;
+  const parsed = outputOrNull(response, "discovery_keywords");
   if (!parsed) return { ok: false, message: "Couldn't suggest keywords. Add them by hand." };
   return {
     ok: true,

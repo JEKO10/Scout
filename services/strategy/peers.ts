@@ -14,6 +14,7 @@ import {
 } from "@/db/queries/peers";
 import type { GrowthPeer, Profile } from "@/db/schema";
 import { effectiveLimits } from "@/lib/billing/plans";
+import { spendAs } from "@/lib/billing/spend";
 import { keywords, peerEvidence, type PeerFinding, peerFindings, type PeerScore, type PeerStat, scorePeer } from "@/lib/strategy/peers";
 import type { EvidenceItem } from "@/lib/strategy/types";
 import { MAX_PEERS_PER_STRATEGY, PEER_MIN_POSTS, type PeerMode } from "@/lib/strategy/types";
@@ -89,7 +90,7 @@ export async function addPeer(
   }
   let found: Awaited<ReturnType<typeof getXPeerProfile>>;
   try {
-    found = await getXPeerProfile(handle);
+    found = await spendAs(profile.id, () => getXPeerProfile(handle));
   } catch (error) {
     if (error instanceof XApiBudgetError) return { ok: false, message: "Scout's daily X limit is reached. Try again tomorrow." };
     if (error instanceof XApiRequestError) return { ok: false, message: error.status === 429 ? "X is rate limiting requests. Try again later." : "Couldn't reach X. Try again later." };
@@ -136,9 +137,11 @@ export async function refreshPeer(profile: Profile, peerId: string, now = new Da
   }
   const usage = { requests: 0, failed: 0, retried: 0, postsReturned: 0 };
   try {
-    await ensureFreshPosts(
-      { platformUserId: peer.platformUserId, handle: peer.handle },
-      { firstLimit: PEER_REFRESH_POSTS, nextLimit: PEER_REFRESH_POSTS, notBefore: new Date(now.getTime() - 14 * DAY_MS), usage },
+    await spendAs(profile.id, () =>
+      ensureFreshPosts(
+        { platformUserId: peer.platformUserId, handle: peer.handle },
+        { firstLimit: PEER_REFRESH_POSTS, nextLimit: PEER_REFRESH_POSTS, notBefore: new Date(now.getTime() - 14 * DAY_MS), usage },
+      ),
     );
   } catch (error) {
     if (error instanceof XApiBudgetError) return { ok: false, message: "Scout's daily X limit is reached. Try again tomorrow." };

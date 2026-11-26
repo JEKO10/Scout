@@ -1,5 +1,6 @@
 import "server-only";
 
+import { SpendCapError } from "@/lib/billing/spend";
 import { getScoutLimits } from "@/lib/scout/testLimits";
 import {
   getXUserCandidatePosts,
@@ -7,7 +8,7 @@ import {
   XApiRequestError,
 } from "@/lib/x/client";
 import { cursorQuery, nextCursor } from "@/services/scout/xCursor";
-import { lookupXHandle } from "@/services/x/lookupHandle";
+import { lookupXHandleCharged } from "@/services/x/lookupHandle";
 
 import { type PostSource, PostSourceUnavailableError } from "./types";
 
@@ -22,7 +23,8 @@ function unavailableMessage(error: XApiRequestError): string {
 }
 
 function toSourceError(error: unknown): unknown {
-  if (error instanceof XApiBudgetError) {
+  // Day 47.1: the user's monthly cap (or Scout's spending safety) stopped the request before it was sent
+  if (error instanceof XApiBudgetError || error instanceof SpendCapError) {
     return new PostSourceUnavailableError("x_api", error.message);
   }
   if (error instanceof XApiRequestError && UNAVAILABLE_STATUSES.has(error.status)) {
@@ -39,7 +41,12 @@ export const xApiSource = {
   id: "x_api",
 
   async resolveAccount(handle) {
-    const result = await lookupXHandle(handle);
+    let result: Awaited<ReturnType<typeof lookupXHandleCharged>>;
+    try {
+      result = await lookupXHandleCharged(handle);
+    } catch (error) {
+      throw toSourceError(error);
+    }
     if (result.status === "found") return result.profile;
     if (result.status === "not_found") return null;
 

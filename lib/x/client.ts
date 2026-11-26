@@ -2,6 +2,7 @@ import "server-only";
 
 import { getXUsageToday, recordXUsage, reserveXRequest } from "@/db/queries/xApiUsage";
 import type { PostPrivateMetrics } from "@/db/schema";
+import { type Reservation, reserveSpend, settleSpend } from "@/lib/billing/spend";
 import type {
   NormalizedCandidatePost,
   NormalizedPost,
@@ -18,6 +19,8 @@ import {
   normalizeXUser,
   normalizeXUserCounts,
 } from "./normalize";
+import { X_PRICING } from "./pricing";
+import { publishCostUsd } from "./publishing";
 import type {
   XApiTimelineResponse,
   XApiTweet,
@@ -84,6 +87,40 @@ function retryDelay(error: XApiRequestError): number | null {
 }
 
 /**
+ * Day 47.1: the most one read request can cost, from what it asks for. X
+ * bills every resource returned: posts on the page, expanded referenced
+ * posts and (unverified, counted to be safe) expanded user objects. Null for
+ * a path Scout doesn't know how to bound: never sent.
+ */
+export function xReadCeilingUsd(path: string, params: Record<string, string | undefined>): number | null {
+  if (path === "/users/me" || path.startsWith("/users/by/username/")) return X_PRICING.userRead;
+  const page = Number(params.max_results ?? 0);
+  if (!Number.isFinite(page) || page <= 0) return null;
+  const expansions = params.expansions ?? "";
+  if (/^\/users\/[^/]+\/tweets$/.test(path)) {
+    return page * X_PRICING.postRead * (expansions.includes("referenced_tweets.id") ? 2 : 1);
+  }
+  if (path === "/tweets/search/recent") {
+    return page * X_PRICING.postRead + (expansions.includes("author_id") ? page * X_PRICING.userRead : 0);
+  }
+  return null;
+}
+
+/** What a read response cost, from what X returned */
+function xReadCostUsd(body: unknown): number {
+  const b = body as { data?: unknown; includes?: { tweets?: unknown[]; users?: unknown[] } } | null;
+  if (!b) return 0;
+  const posts = (Array.isArray(b.data) ? b.data.length : 0) + (b.includes?.tweets?.length ?? 0);
+  const users = (b.data && !Array.isArray(b.data) ? 1 : 0) + (b.includes?.users?.length ?? 0);
+  return posts * X_PRICING.postRead + users * X_PRICING.userRead;
+}
+
+/** Settles an X request X answered with an error: refused outright costs nothing; 5xx or no answer stays counted */
+async function settleFailed(reservation: Reservation, status: number): Promise<void> {
+  if (status >= 400 && status < 500) await settleSpend(reservation, 0);
+}
+
+/**
  * The only place Scout talks to X. Every attempt, retries included, is
  * reserved in the daily budget before it is sent and counted even if it fails.
  */
@@ -116,6 +153,8 @@ async function xFetch<T>(
     if (!(await reserveXRequest(maxXRequestsPerDay, { retry }))) {
       throw new XApiBudgetError(maxXRequestsPerDay ?? 0);
     }
+    // Day 47.1: each attempt, retries included, reserves its worst case against the user's monthly cap
+    const reservation = await reserveSpend("x", xReadCeilingUsd(path, params));
     if (stats) {
       stats.requests++;
       if (retry) stats.retried++;
@@ -127,9 +166,21 @@ async function xFetch<T>(
         headers: { Authorization: `Bearer ${token}` },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
-      if (res.ok) return (await res.json()) as T;
+      if (res.ok) {
+        let body: T;
+        try {
+          body = (await res.json()) as T;
+        } catch (cause) {
+          // Billed, but unreadable: the reservation stays
+          throw new XApiRequestError(`X API returned an unreadable body: ${cause instanceof Error ? cause.message : String(cause)}`, res.status);
+        }
+        await settleSpend(reservation, xReadCostUsd(body));
+        return body;
+      }
+      await settleFailed(reservation, res.status);
       error = await toRequestError(res);
     } catch (cause) {
+      if (cause instanceof XApiRequestError) throw cause;
       error = new XApiRequestError(
         `X API unreachable: ${cause instanceof Error ? cause.message : String(cause)}`,
         0,
@@ -383,6 +434,8 @@ export async function createXPost(userAccessToken: string, text: string): Promis
   if (!(await reserveXRequest(maxXRequestsPerDay, { retry: false }))) {
     return { kind: "rejected", status: 0, message: "Scout's daily X request limit is reached. Try again tomorrow." };
   }
+  // Day 47.1: reserved against the user's monthly cap (throws SpendCapError before anything is sent)
+  const reservation = await reserveSpend("x", publishCostUsd(text));
   let res: Response;
   try {
     res = await fetch(`${X_API_BASE_URL}/tweets`, {
@@ -398,12 +451,14 @@ export async function createXPost(userAccessToken: string, text: string): Promis
   if (res.ok) {
     const body = (await res.json().catch(() => null)) as { data?: { id?: string } } | null;
     const id = body?.data?.id;
+    // Created (or probably): the reservation is the price, kept
     // A success without an ID: it probably exists, but Scout can't link it
     if (!id) return { kind: "ambiguous", message: "X answered without the post's ID." };
     return { kind: "created", id };
   }
   await recordXUsage({ failedRequests: 1 });
   if (res.status >= 500) return { kind: "ambiguous", message: `X answered ${res.status}.` };
+  await settleFailed(reservation, res.status);
   const error = await toRequestError(res);
   return { kind: "rejected", status: res.status, message: error.message, retryAt: error.rateLimitResetAt };
 }
@@ -412,6 +467,7 @@ export async function createXPost(userAccessToken: string, text: string): Promis
 export async function deleteXPost(userAccessToken: string, postId: string): Promise<boolean> {
   const { maxXRequestsPerDay } = getScoutLimits();
   if (!(await reserveXRequest(maxXRequestsPerDay, { retry: false }))) throw new XApiBudgetError(maxXRequestsPerDay ?? 0);
+  const reservation = await reserveSpend("x", X_PRICING.postDelete);
   const res = await fetch(`${X_API_BASE_URL}/tweets/${encodeURIComponent(postId)}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${userAccessToken}` },
@@ -419,6 +475,7 @@ export async function deleteXPost(userAccessToken: string, postId: string): Prom
   });
   if (!res.ok) {
     await recordXUsage({ failedRequests: 1 });
+    await settleFailed(reservation, res.status);
     throw await toRequestError(res);
   }
   const body = (await res.json().catch(() => null)) as { data?: { deleted?: boolean } } | null;

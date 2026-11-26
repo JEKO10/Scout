@@ -46,7 +46,50 @@ export type InboxSources = {
 
 const short = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
-export const RANK = { urgent: 1, lead: 2, reply: 3, conversation: 3, post: 4, reminder: 5, recommendation: 6 } as const;
+/**
+ * Day 44 order, lowest first: what's time-sensitive, then what's ready for a
+ * decision (a prepared reply, a post, an approved post waiting to go out),
+ * then what still needs preparing, then the rest. Within a bucket: the
+ * stored score (scoring's relevance to the Brain and goals), then newer,
+ * then the key, so the order is the same on every refresh.
+ */
+export const RANK = {
+  urgent: 1,
+  lead: 2,
+  reply: 3,
+  publish: 3,
+  post: 4,
+  conversation: 5,
+  reminder: 6,
+  scheduled: 6,
+  recommendation: 7,
+} as const;
+
+/** The Inbox order (assembled cards and publishing cards alike) */
+export function compareItems(a: Pick<InboxItem, "rank" | "score" | "at" | "key">, b: Pick<InboxItem, "rank" | "score" | "at" | "key">): number {
+  return a.rank - b.rank || b.score - a.score || b.at.localeCompare(a.at) || a.key.localeCompare(b.key);
+}
+
+/** A strong match by the stored score (never shown as a prediction) */
+const STRONG_SCORE = 80;
+
+/**
+ * Why a conversation is on Home, in short facts Scout has stored: its topic
+ * is one of the user's core topics (Brain topics or expertise), the scoring
+ * rated it a strong match, a topic the user kept declining. Nothing else.
+ */
+export function conversationSignals(
+  c: { topic: string | null; score: number | null },
+  coreTopics: ReadonlySet<string>,
+  avoided: boolean,
+): string[] {
+  const signals: string[] = [];
+  const topic = c.topic?.trim();
+  if (topic && coreTopics.has(topic.toLowerCase())) signals.push(`One of your core topics: ${topic}`);
+  if ((c.score ?? 0) >= STRONG_SCORE && !avoided) signals.push("Strong match for your Scout Brain");
+  if (avoided) signals.push("Shown lower: you declined this topic before");
+  return signals.slice(0, 2);
+}
 
 /**
  * Builds the cards: one per underlying event (a lead and the opportunity
@@ -60,6 +103,8 @@ export function assembleInbox(
   now: Date,
   /** Work of that kind the user already approved today: its reminder is done in spirit */
   handledToday: ReadonlySet<"post" | "reply"> = new Set(),
+  /** Day 44: the user's Brain topics and expertise, lowercased, for "why" */
+  coreTopics: ReadonlySet<string> = new Set(),
 ): InboxItem[] {
   const items: InboxItem[] = [];
   const shownEntities = new Set<string>();
@@ -85,6 +130,7 @@ export function assembleInbox(
       label: "Possible customer",
       text: lead.content,
       why: short(lead.reason, 160),
+      signals: ["Scout rated the buying intent high"],
       context: { author: lead.authorHandle, text: lead.content, url: lead.postUrl },
       href: `/crm/${lead.id}`,
       externalUrl: lead.postUrl,
@@ -94,8 +140,11 @@ export function assembleInbox(
   // Conversations: the best fresh ones; learned "not relevant" topics sink
   const conversations = sources.conversations
     .filter((c) => !hidden.has(`opportunity:${c.id}`) && !leadPosts.has(c.platformPostId) && !leadPosts.has(`opportunity:${c.id}`))
-    .map((c) => ({ ...c, adjusted: (c.score ?? 0) - (c.topic && avoid.has(c.topic.toLowerCase()) ? 25 : 0) }))
-    .sort((a, b) => b.adjusted - a.adjusted || b.createdAt.getTime() - a.createdAt.getTime())
+    .map((c) => {
+      const avoided = Boolean(c.topic && avoid.has(c.topic.toLowerCase()));
+      return { ...c, avoided, adjusted: (c.score ?? 0) - (avoided ? 25 : 0) };
+    })
+    .sort((a, b) => b.adjusted - a.adjusted || b.createdAt.getTime() - a.createdAt.getTime() || a.id.localeCompare(b.id))
     .slice(0, INBOX_CAPS.conversations);
   let replies = 0;
   for (const c of conversations) {
@@ -113,7 +162,10 @@ export function assembleInbox(
       href: `/opportunities/${c.id}`,
       externalUrl: c.postUrl,
       replyToPostId: c.platformPostId,
+      signals: conversationSignals(c, coreTopics, c.avoided),
     };
+    // Why it matters: the scoring's own stored reason, never a prediction
+    const reason = short(c.reason ?? "It fits what you talk about.", 160);
     items.push(
       withReply
         ? {
@@ -122,7 +174,7 @@ export function assembleInbox(
             rank: urgent ? RANK.urgent : RANK.reply,
             label: "Reply ready",
             text: c.reply!.content,
-            why: c.authorHandle ? `A reply to @${c.authorHandle}, in your voice.` : "A reply in your voice.",
+            why: reason,
           }
         : {
             ...base,
@@ -130,7 +182,7 @@ export function assembleInbox(
             rank: urgent ? RANK.urgent : RANK.conversation,
             label: urgent ? "Join now" : "Worth joining",
             text: c.content,
-            why: short(c.reason ?? "It fits what you talk about.", 160),
+            why: reason,
           },
     );
   }
@@ -197,7 +249,7 @@ export function assembleInbox(
     });
   }
 
-  return items.sort((a, b) => a.rank - b.rank || b.score - a.score || b.at.localeCompare(a.at));
+  return items.sort(compareItems);
 }
 
 /**

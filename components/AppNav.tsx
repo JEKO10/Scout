@@ -81,19 +81,21 @@ const explore = [
   { href: "/strategy", label: "Growth Strategy", icon: "flag" },
   { href: "/automations", label: "Automations", icon: "bolt" },
   { href: "/memory", label: "Memory", icon: "brain" },
-  { href: "/eval", label: "Brain eval", icon: "check" },
+  // Day 47.1: a development tool, shown only to plans that include it (Internal)
+  { href: "/eval", label: "Brain eval", icon: "check", internalOnly: true },
 ];
 
 /** Sidebar navigation with the current section highlighted. */
-export function AppNav() {
-  return <NavLinks pathname={usePathname()} />;
+export function AppNav({ showInternal = false }: { showInternal?: boolean }) {
+  return <NavLinks pathname={usePathname()} showInternal={showInternal} />;
 }
 
 /**
  * The same links without the highlight: the Suspense fallback on dynamic
  * routes (e.g. /opportunities/[id]), where the pathname is only known at request time.
  */
-export function NavLinks({ pathname }: { pathname?: string }) {
+export function NavLinks({ pathname, showInternal = false }: { pathname?: string; showInternal?: boolean }) {
+  const tools = explore.filter((item) => showInternal || !("internalOnly" in item && item.internalOnly));
   const link = (item: { href: string; label: string; icon: string }) => (
     <Link
       key={item.href}
@@ -114,9 +116,9 @@ export function NavLinks({ pathname }: { pathname?: string }) {
     <nav className="app-nav" aria-label="Primary navigation">
       <div className="app-nav-group">{primary.map(link)}</div>
       {/* Open while one of its pages is showing */}
-      <details className="app-nav-group app-nav-explore" open={explore.some((item) => pathname?.startsWith(item.href)) || undefined}>
+      <details className="app-nav-group app-nav-explore" open={tools.some((item) => pathname?.startsWith(item.href)) || undefined}>
         <summary className="app-nav-label">Explore tools</summary>
-        {explore.map(link)}
+        {tools.map(link)}
       </details>
       <div className="app-nav-group app-nav-bottom">
         {link({ href: "/account/settings", label: "Settings", icon: "settings" })}

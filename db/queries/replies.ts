@@ -94,11 +94,14 @@ export async function getLastReplyStyles(profileId: string): Promise<ReplyStyle[
     .from(repliesTable)
     .where(inArray(repliesTable.opportunityId, ownedOpportunityIds(profileId)))
     .orderBy(desc(repliesTable.createdAt))
-    .limit(2);
-  if (rows.length < 2 || rows[0].createdAt.getTime() !== rows[1].createdAt.getTime()) {
-    return null;
+    .limit(6);
+  // The latest pair the user picked: a single Home draft (Day 43) isn't a choice of two
+  for (let i = 0; i + 1 < rows.length; i++) {
+    const [a, b] = [rows[i], rows[i + 1]];
+    if (a.createdAt.getTime() !== b.createdAt.getTime()) continue;
+    return [a.variant, b.variant];
   }
-  return rows.map((row) => row.variant);
+  return null;
 }
 
 /**

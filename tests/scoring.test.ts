@@ -11,6 +11,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import db from "@/db";
 import { getProfileById } from "@/db/queries/profiles";
 import * as s from "@/db/schema";
+import { MAX_OUTPUT_TOKENS } from "@/lib/ai/limits";
 import { estimateCostUsd } from "@/lib/ai/pricing";
 import { makeFolds, runCrossValidatedV3 } from "@/lib/evals/scoring/crossValidation";
 import { compareRun } from "@/lib/evals/scoring/metrics";
@@ -108,7 +109,8 @@ test("1: baseline is the Day 9 request with low reasoning effort", async () => {
     assert.ok(String(body.input).startsWith("## Scout Brain\n{\n  "), "pretty JSON as before");
     assert.deepEqual(body.reasoning, { effort: "low" }, "Day 21: low effort in production");
     assert.equal(body.prompt_cache_key, undefined);
-    assert.equal(body.max_output_tokens, undefined, "no output cap in production");
+    // Day 43: a runaway guard (measured max 2,953), not a tuned budget
+    assert.equal(body.max_output_tokens, MAX_OUTPUT_TOKENS.scoring, "capped in production");
     assert.equal((body.text as { verbosity?: string }).verbosity, undefined);
   }
   assert.equal(stats.scored, 23);

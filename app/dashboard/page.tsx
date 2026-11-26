@@ -134,6 +134,12 @@ async function EmptyHome({ profileId, profile }: { profileId: string; profile: A
             ? `Last scan ${formatRelative(lastScan)}. Scout only shows what's worth your time.`
             : "Scout hasn't scanned yet."}
       </p>
+      {/* Day 44: what happens next, honestly: nothing runs or posts on its own from here */}
+      <p className="inbox-why">
+        {activeAccounts === 0
+          ? "Nothing is posted without your approval."
+          : "New conversations and drafts appear here after a scan. Nothing is posted without your approval."}
+      </p>
       <div className="inbox-empty-actions">
         {activeAccounts === 0 ? (
           <Link className="primary-button" href="/watchlist">

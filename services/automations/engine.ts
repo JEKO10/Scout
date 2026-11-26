@@ -218,6 +218,7 @@ async function prepareReplyDraft(profile: Profile, event: AutomationEvent): Prom
   const result = await withTimeout(generateReplies(profile.id, opportunityId, { styles: await replyStyles(profile.id) }), ENGINE.actionTimeoutMs);
   if (result.status === "generated") return { action: "ai_reply_draft", status: "done", note: "2 drafts ready to review (not sent)" };
   if (result.status === "budget_exhausted") return { action: "ai_reply_draft", status: "skipped", note: "AI writing budget used up" };
+  if (result.status === "busy") return { action: "ai_reply_draft", status: "skipped", note: "already being written" };
   return { action: "ai_reply_draft", status: "skipped", note: result.status === "no_brain" ? "Scout Brain missing" : "not found" };
 }
 

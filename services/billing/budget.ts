@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getAiCostByOperation, getScoringCostPerCandidate } from "@/db/queries/aiUsage";
+import { userSpendMicros } from "@/db/queries/apiSpend";
 import { sumGrowthXPostReads } from "@/db/queries/growth";
 import { sumPeerXPostReads } from "@/db/queries/peers";
 import { sumReconcileReads } from "@/db/queries/publications";
@@ -46,6 +47,10 @@ export type UsageBudget = {
   periodStart: Date;
   /** Recent average, to turn the scoring budget into a candidate count */
   scoringUsdPerCandidate: number;
+  /** Day 47: Scout Brain builds this month (a count limit, not a dollar budget) */
+  brainBuilds: number;
+  /** Day 47.1: what the overall monthly ledger holds (OpenAI + X, settled and in flight), USD */
+  apiSpendUsd: number;
 };
 
 export function currentPeriodStart(now = new Date()): Date {
@@ -77,7 +82,7 @@ export async function getUsageBudget(
   now = new Date(),
 ): Promise<UsageBudget> {
   const periodStart = currentPeriodStart(now);
-  const [scanXPostReads, growthXPostReads, peerXPostReads, publishCheckReads, aiRows, perCandidate] = await Promise.all([
+  const [scanXPostReads, growthXPostReads, peerXPostReads, publishCheckReads, aiRows, perCandidate, apiSpendMicros] = await Promise.all([
     sumRunXPostReads(profile.id, periodStart),
     // Day 33: Growth refreshes read the user's own posts from the same allowance
     sumGrowthXPostReads(profile.id, periodStart),
@@ -97,6 +102,7 @@ export async function getUsageBudget(
     }),
     getAiCostByOperation(profile.id, periodStart),
     getScoringCostPerCandidate(profile.id, new Date(now.getTime() - 30 * 86_400_000)),
+    userSpendMicros(profile.id, periodStart.toISOString().slice(0, 10)),
   ]);
   const cost = (operation: string) =>
     aiRows.find((row) => row.operation === operation)?.costUsd ?? 0;
@@ -129,6 +135,8 @@ export async function getUsageBudget(
     },
     periodStart,
     scoringUsdPerCandidate: perCandidate ?? DEFAULT_SCORING_USD_PER_CANDIDATE,
+    brainBuilds: aiRows.find((row) => row.operation === "brain_creation")?.calls ?? 0,
+    apiSpendUsd: apiSpendMicros / 1_000_000,
   };
 }
 

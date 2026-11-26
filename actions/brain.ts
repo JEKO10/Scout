@@ -8,6 +8,7 @@ import { updateBrainListEdit } from "@/db/queries/profiles";
 import { addOpinionSample, deleteVoiceSample } from "@/db/queries/voiceSamples";
 import { editableBrainLists } from "@/lib/ai/schemas/scoutBrain";
 import { requireProfile } from "@/lib/auth/session";
+import { AiLimitError } from "@/services/billing/aiCaps";
 import { analyzeUser } from "@/services/scout-brain/analyzeUser";
 import { buildColdStartBrain } from "@/services/scout-brain/buildColdStartBrain";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
@@ -35,6 +36,7 @@ export async function analyzeBrainAction(): Promise<BrainActionState> {
       message: `Analyzed ${result.postCount} posts · ${result.holdoutCount} held out for evaluation.`,
     };
   } catch (error) {
+    if (error instanceof AiLimitError) return { status: "error", message: error.message };
     console.error("Scout Brain analysis failed", error);
     if (error instanceof OpenAI.APIError && error.status === 429) {
       return {
@@ -134,6 +136,7 @@ export async function rebuildBrainAction(): Promise<BrainActionState> {
       message: `Rebuilt from ${result.sampleCount} calibration replies, ${result.opinionCount} opinions and ${result.postedCount} posted replies.`,
     };
   } catch (error) {
+    if (error instanceof AiLimitError) return { status: "error", message: error.message };
     console.error("Brain rebuild failed", error);
     return {
       status: "error",

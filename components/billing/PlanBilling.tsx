@@ -71,6 +71,10 @@ export function PlanBilling({
     xReadsNow: number;
     scoredPostsNow: number;
     repliesLeft: number;
+    /** Day 47: Scout Brain builds used this month (limit in `limits`) */
+    brainBuilds: number;
+    /** Day 47.1: share of the plan's overall monthly AI + X allowance used (0–100) */
+    apiAllowanceUsedPercent: number;
     /** When scanning can continue, if it can't now */
     nextScanNote: string | null;
   };
@@ -116,6 +120,16 @@ export function PlanBilling({
           <div>
             <dt>Reply drafts left</dt>
             <dd>~{number.format(usage.repliesLeft)} this month</dd>
+          </div>
+          <div>
+            <dt>Monthly AI &amp; X allowance</dt>
+            <dd>{Math.min(100, Math.round(usage.apiAllowanceUsedPercent))}% used this month</dd>
+          </div>
+          <div>
+            <dt>Scout Brain rebuilds</dt>
+            <dd>
+              {Math.min(usage.brainBuilds, limits.maxBrainBuildsPerMonth)} / {limits.maxBrainBuildsPerMonth} this month
+            </dd>
           </div>
           <div>
             <dt>Automatic scans</dt>

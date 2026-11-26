@@ -5,6 +5,7 @@ import type { ResponseUsage } from "openai/resources/responses/responses";
 import { insertAiUsage } from "@/db/queries/aiUsage";
 import type { AiOperation } from "@/db/schema";
 import { estimateCostUsd } from "@/lib/ai/pricing";
+import { toMicros } from "@/lib/billing/spend";
 
 /** Who an OpenAI call was for, and what it was for. */
 export type AiUsageContext = {
@@ -31,6 +32,7 @@ export async function recordAiUsage(
     cachedInputTokens: usage.input_tokens_details?.cached_tokens ?? 0,
     outputTokens: usage.output_tokens,
   };
+  const costUsd = estimateCostUsd(response.model, tokens);
   try {
     await insertAiUsage({
       profileId: context.profileId,
@@ -39,7 +41,9 @@ export async function recordAiUsage(
       model: response.model,
       ...tokens,
       reasoningTokens: usage.output_tokens_details?.reasoning_tokens ?? 0,
-      costUsd: estimateCostUsd(response.model, tokens),
+      costUsd,
+      // Day 47.1: integer micro-USD, what sums and limits read
+      costMicros: costUsd === null ? null : toMicros(costUsd),
     });
   } catch (error) {
     console.error("Recording AI usage failed", context.operation, error);

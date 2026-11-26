@@ -25,6 +25,7 @@ import {
 import { claimXConnection, getXConnection, markXConnectionNeedsReconnect, releaseXConnection } from "@/db/queries/xConnections";
 import type { Profile, XPublication } from "@/db/schema";
 import { effectiveLimits } from "@/lib/billing/plans";
+import { spendAs } from "@/lib/billing/spend";
 import { windowStart } from "@/lib/billing/windows";
 import { isValidTimeZone, zonedParts, zonedTimeToUtc } from "@/lib/content/calendar";
 import { countXChars, X_POST_LIMIT } from "@/lib/content/types";
@@ -100,6 +101,8 @@ const notify = (profileId: string, publication: XPublication, title: string, bod
  * text approved again returns the same publication. Single posts only.
  */
 export async function approveForPublishing(profile: Pick<Profile, "id">, draftId: string): Promise<PublishResult<{ publication: XPublication }>> {
+  // Day 45: an approval made while publishing is off would become publishable the day it's switched on
+  if (!publishingAvailable()) return { ok: false, message: "Publishing from Scout isn't available yet." };
   const draft = await getDraft(profile.id, draftId);
   if (!draft) return { ok: false, message: "This draft is gone." };
   if (draft.format !== "post" || draft.posts.length !== 1) return { ok: false, message: "Scout publishes single posts. Post threads on X yourself." };
@@ -156,6 +159,8 @@ export async function publishPublication(
   if (!connection) return fail("Connect X to publish.");
   if (!canUse(connection, "publish")) return fail(connection.status === "active" ? "Enable X publishing first." : "Reconnect X to publish.");
   if (pub.xUserId && pub.xUserId !== connection.xUserId) return fail("You approved it for another X account. Approve it again.", "cancelled");
+  // Day 45: unattended, Scout publishes only to the X account the schedule was made for (bound when scheduling)
+  if (mode === "scheduled" && !pub.xUserId) return fail("It isn't tied to an X account. Schedule it again.", "cancelled");
   if (mode === "scheduled" && pub.scheduledAt && now.getTime() - pub.scheduledAt.getTime() > MAX_LATE_HOURS * 3_600_000) {
     return fail("It missed its time while publishing was paused. Publish it now or pick a new time.");
   }
@@ -212,7 +217,7 @@ export async function publishPublication(
       if (moved && mode === "scheduled") await notify(profile.id, moved, "A scheduled post didn't publish", message);
       return { ok: false, message };
     }
-    result = await createXPost(token, pub.text);
+    result = await spendAs(profile.id, () => createXPost(token, pub.text));
   } finally {
     await releaseXConnection(lease.id);
   }
@@ -279,6 +284,11 @@ export async function schedulePublication(
   if (!pub || !["approved", "scheduled", "failed"].includes(pub.status)) return { ok: false, message: "Approve the post first." };
   const scheduledAt = zonedTimeToUtc(parsed.data.date, parsed.data.time, parsed.data.timeZone);
   if (!scheduledAt) return { ok: false, message: "That date doesn't exist." };
+  // Day 45: on the day clocks spring forward, 02:30 may not exist; Scout doesn't quietly move it an hour
+  const local = zonedParts(scheduledAt, parsed.data.timeZone);
+  if (local.date !== parsed.data.date || local.time !== parsed.data.time) {
+    return { ok: false, message: "That time doesn't exist on that day in your time zone (the clocks change). Pick another time." };
+  }
   if (scheduledAt.getTime() < now.getTime() + SCHEDULE_LIMITS.minAheadMinutes * 60_000) return { ok: false, message: "Pick a time at least a few minutes from now." };
   if (scheduledAt.getTime() > now.getTime() + SCHEDULE_LIMITS.maxAheadDays * 86_400_000) return { ok: false, message: `Pick a time within ${SCHEDULE_LIMITS.maxAheadDays} days.` };
 
@@ -288,6 +298,9 @@ export async function schedulePublication(
   if (!state.canPublish) return { ok: false, message: "Enable X publishing first." };
   const draft = pub.draftId ? await getDraft(profile.id, pub.draftId) : undefined;
   if (!draft || draft.posts[0] !== pub.text) return { ok: false, message: "The post changed after you approved it. Approve the new version." };
+  const connection = await getXConnection(profile.id);
+  if (!connection) return { ok: false, message: "Connect X to publish." };
+  if (pub.xUserId && pub.xUserId !== connection.xUserId) return { ok: false, message: "You approved it for another X account. Approve it again." };
 
   // Room in that window and that month, counting what's already scheduled there
   const limits = effectiveLimits(profile.plan, profile.usageLimitOverrides);
@@ -307,6 +320,8 @@ export async function schedulePublication(
     status: "scheduled",
     scheduledAt,
     timeZone: parsed.data.timeZone,
+    // The account the user scheduled it for (approved before connecting: bound now)
+    xUserId: connection.xUserId,
     nextAttemptAt: null,
     error: null,
   });
@@ -335,7 +350,7 @@ export async function deletePublished(profile: Profile, publicationId: string, n
   const lease = await claimXConnection(profile.id, now, CONNECTION_LEASE_MINUTES);
   if (!lease) return { ok: false, message: "Scout is syncing with X. Try again in a minute." };
   try {
-    const deleted = await deleteXPost(await getXAccessToken(lease, now), pub.xPostId);
+    const deleted = await spendAs(profile.id, async () => deleteXPost(await getXAccessToken(lease, now), pub.xPostId!));
     if (!deleted) return { ok: false, message: "X didn't confirm the deletion. Check your profile." };
   } catch (error) {
     return { ok: false, message: error instanceof XApiRequestError ? `X refused: ${error.message.slice(0, 120)}` : "Couldn't reach X. Try again." };
@@ -368,7 +383,14 @@ async function reconcile(pub: XPublication, now: Date): Promise<"published" | "f
   const lease = connection ? await claimXConnection(pub.profileId, now, CONNECTION_LEASE_MINUTES) : undefined;
   if (!profile || !connection || !lease || (pub.xUserId && pub.xUserId !== connection.xUserId)) {
     if (checks >= MAX_RECONCILE_CHECKS) {
-      const moved = await give("failed", "Scout couldn't confirm whether X published it. Check your X profile before trying again.");
+      // Day 45: never checked, so it may be live (and billed): the reservation stays counted as spent
+      const moved = await transitionPublication(pub.profileId, pub.id, ["unknown"], {
+        status: "failed",
+        error: "Scout couldn't confirm whether X published it. Check your X profile before trying again.",
+        claimedUntil: null,
+        costUsd: leased.reservedUsd,
+        reconcileChecks: checks,
+      });
       if (moved) await notify(pub.profileId, moved, "A post may not have been published", moved.error);
       return "failed";
     }
@@ -378,7 +400,7 @@ async function reconcile(pub: XPublication, now: Date): Promise<"published" | "f
   try {
     const token = await getXAccessToken(lease, now);
     const since = new Date((leased.attemptedAt ?? now).getTime() - 2 * 60_000);
-    const { posts, returned } = await getOwnRecentPosts(token, connection.xUserId, { since, limit: 10 });
+    const { posts, returned } = await spendAs(pub.profileId, () => getOwnRecentPosts(token, connection.xUserId, { since, limit: 10 }));
     const target = comparableText(pub.text);
     const found = posts.find((post) => comparableText(post.text) === target);
     if (found) {

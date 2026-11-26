@@ -6,6 +6,20 @@ import type { InboxItem, InboxItemType } from "./types";
 
 export type CardAction = "approve" | "edit" | "regenerate" | "decline" | "write_reply" | "save" | "dismiss" | "accept" | "done" | "snooze" | "prepare" | "publish_now" | "schedule";
 
+/** Day 44: actions that make a paid AI call say so (writing budget), and what they show while running */
+export const AI_ACTIONS: ReadonlySet<CardAction> = new Set(["regenerate", "write_reply", "prepare"]);
+export const AI_NOTE = "Uses AI from your monthly writing budget.";
+
+export const BUSY_LABEL: Partial<Record<CardAction, string>> = {
+  approve: "Approving…",
+  write_reply: "Writing a reply…",
+  prepare: "Preparing…",
+  regenerate: "Writing…",
+  save: "Saving…",
+  accept: "Starting…",
+  done: "Saving…",
+};
+
 export type CardSpec = {
   primary: { action: CardAction; label: string };
   secondary: { action: CardAction; label: string }[];

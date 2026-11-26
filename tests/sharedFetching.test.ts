@@ -9,6 +9,7 @@ import { and, eq } from "drizzle-orm";
 
 import db from "@/db";
 import * as s from "@/db/schema";
+import { spendAs } from "@/lib/billing/spend";
 import { runScout } from "@/services/scout/runScout";
 import { ensureFreshPosts } from "@/services/x/sharedFetch";
 
@@ -117,9 +118,9 @@ test("4: workers on separate requests don't fetch the same account twice", async
   x.delayMs = 400;
   const direct = await Promise.all(
     [1, 2, 3].map(() =>
-      ensureFreshPosts(
-        { platformUserId: other, handle: "h" },
-        { firstLimit: 20, nextLimit: 10, notBefore: new Date(Date.now() - 7 * 86_400_000) },
+      // Day 47.1: paid X reads are charged to a user
+      spendAs(profiles[0].id, () =>
+        ensureFreshPosts({ platformUserId: other, handle: "h" }, { firstLimit: 20, nextLimit: 10, notBefore: new Date(Date.now() - 7 * 86_400_000) }),
       ),
     ),
   );

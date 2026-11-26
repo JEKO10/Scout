@@ -7,6 +7,7 @@ import { addLeadActivity, findSavedLeadByAuthor } from "@/db/queries/crm";
 import { getLeadCandidates, insertLeads, markCandidatesLeadChecked, type NewLead } from "@/db/queries/leads";
 import type { Profile, ScoutCandidate } from "@/db/schema";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
+import { MAX_OUTPUT_TOKENS, outputOrNull } from "@/lib/ai/limits";
 import { effectiveLimits } from "@/lib/billing/plans";
 import { type LeadProfile, leadScore, recencyPoints } from "@/lib/leads/types";
 import { recordAiUsage } from "@/services/ai/usage";
@@ -68,15 +69,17 @@ export async function classifyLeads(profile: Profile, scoutRunId: string): Promi
   });
   if (candidates.length === 0) return { checked: 0, leads: 0, high: 0 };
 
-  const response = await getOpenAI().responses.parse({
+  const response = await getOpenAI(profile.id).responses.parse({
     model: AI_MODELS.scoring,
     instructions: INSTRUCTIONS,
     input: buildInput(icp, candidates),
     reasoning: { effort: "low" },
+    max_output_tokens: MAX_OUTPUT_TOKENS.leadClassify,
     text: { format: zodTextFormat(judgmentSchema, "lead_judgments") },
   });
   await recordAiUsage({ profileId: profile.id, operation: "lead_classification", scoutRunId }, response);
-  const judgments = response.output_parsed?.judgments ?? [];
+  // Cut off: no judgments, so no lead is saved from half an answer
+  const judgments = outputOrNull(response, "lead_classification")?.judgments ?? [];
 
   const byId = new Map(candidates.map((candidate) => [candidate.id, candidate]));
   const checked: string[] = [];

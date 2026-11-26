@@ -7,6 +7,20 @@
 // the allowance lasts the whole month (see services/billing/budget.ts).
 
 export type UsageLimits = {
+  /**
+   * Day 47.1: hard ceiling on everything one user can make Scout spend at
+   * OpenAI and X in a calendar month (UTC), all operations combined, USD.
+   * Every paid call reserves its worst case against it before it is sent
+   * (services/billing/spend.ts); it overrides every allowance below.
+   */
+  monthlyApiCapUsd: number;
+  /**
+   * Day 47.1: paid reads of the user's own post history (Settings/onboarding
+   * sync and the X history import) per month; 0 = not included.
+   */
+  maxOwnPostSyncsPerMonth: number;
+  /** Day 47.1: own posts one Scout Brain analysis sends to the model (input cost) */
+  maxBrainAnalysisPosts: number;
   /** X post resources read per calendar month (UTC), quoted posts included */
   monthlyXPostReads: number;
   /** Estimated OpenAI spend on opportunity scoring per month, USD */
@@ -80,7 +94,15 @@ export type UsageLimits = {
   /** Writing budget automatic preparation never touches: kept for what the user asks for, USD */
   reservedManualWritingUsd: number;
   /** Day 38: AI edits and regenerations per UTC day (each also needs writing budget) */
-  maxInboxRevisionsPerDay: number;  /**
+  maxInboxRevisionsPerDay: number;
+  /**
+   * Day 47: Scout Brain builds (analysis from posts or cold start) per UTC
+   * month. One AI call each, up to ~$0.56 at the output cap; they had no limit.
+   */
+  maxBrainBuildsPerMonth: number;
+  /** Day 47: Brain eval (a development tool, not a sold feature) full runs of 20 test posts per month; 0 = not included (internal only) */
+  maxBrainEvalRunsPerMonth: number;
+  /**
    * Day 40 X publishing (PROPOSED, not approved; off until X_PUBLISHING_ENABLED):
    * the user's own approved posts Scout may publish per window (UTC day, week
    * from Monday, or month), and a hard monthly ceiling on what X charges for
@@ -120,14 +142,17 @@ export const PLANS: Record<
     growthCollection: GrowthCollectionSettings;
   }
 > = {
-  // Max direct cost ~$1.20/month: 100 reads ($0.50) + $0.50 scoring + $0.20 replies
+  // Day 47.2 (approved): at most $0.50/month of OpenAI + X, all operations combined (monthlyApiCapUsd)
   free: {
     label: "Free",
     monthlyPriceUsd: 0,
     limits: {
-      monthlyXPostReads: 100,
-      monthlyScoringUsd: 0.5,
-      monthlyReplyUsd: 0.2,
+      maxBrainAnalysisPosts: 40,
+      maxOwnPostSyncsPerMonth: 0,
+      monthlyApiCapUsd: 0.5,
+      monthlyXPostReads: 50,
+      monthlyScoringUsd: 0.15,
+      monthlyReplyUsd: 0.1,
       maxActiveWatchlist: 3,
       maxCandidatesPerRun: 20,
       dailyPacing: true,
@@ -142,11 +167,13 @@ export const PLANS: Record<
       maxAutomationRunsPerMonth: 25,
       maxInitialImportPosts: 25,
       autoPrepareWindow: "month",
-      maxAutoPosts: 2,
+      maxAutoPosts: 0,
       maxAutoReplySets: 0,
-      maxAutoPrepareUsdPerMonth: 0.05,
-      reservedManualWritingUsd: 0.15,
+      maxAutoPrepareUsdPerMonth: 0,
+      reservedManualWritingUsd: 0.1,
       maxInboxRevisionsPerDay: 10,
+      maxBrainBuildsPerMonth: 1,
+      maxBrainEvalRunsPerMonth: 0,
       publishWindow: "month",
       maxPublishedPosts: 0,
       maxPublishingUsdPerMonth: 0,
@@ -156,14 +183,17 @@ export const PLANS: Record<
     // Manual refresh only
     growthCollection: { autoEveryHours: null },
   },
-  // Max ~$6/month: 600 reads ($3) + $2.50 scoring + $0.50 replies
+  // Day 47.2 (approved): at most $4/month of OpenAI + X combined; allowances below share it
   starter: {
     label: "Starter",
     monthlyPriceUsd: 12,
     limits: {
-      monthlyXPostReads: 600,
-      monthlyScoringUsd: 2.5,
-      monthlyReplyUsd: 0.5,
+      maxBrainAnalysisPosts: 100,
+      maxOwnPostSyncsPerMonth: 1,
+      monthlyApiCapUsd: 4,
+      monthlyXPostReads: 350,
+      monthlyScoringUsd: 1,
+      monthlyReplyUsd: 0.4,
       maxActiveWatchlist: 8,
       maxCandidatesPerRun: 40,
       dailyPacing: true,
@@ -180,25 +210,30 @@ export const PLANS: Record<
       autoPrepareWindow: "week",
       maxAutoPosts: 3,
       maxAutoReplySets: 3,
-      maxAutoPrepareUsdPerMonth: 0.3,
+      maxAutoPrepareUsdPerMonth: 0.2,
       reservedManualWritingUsd: 0.2,
       maxInboxRevisionsPerDay: 25,
+      maxBrainBuildsPerMonth: 2,
+      maxBrainEvalRunsPerMonth: 0,
       publishWindow: "week",
       maxPublishedPosts: 3,
-      maxPublishingUsdPerMonth: 0.5,
+      maxPublishingUsdPerMonth: 0.3,
     },
     autoScan: { intervalsMinutes: [720, 1440], maxAutoRunsPerDay: 2 },
     // Weekly: ~4 collections x 20 posts = ~86 of the 600 monthly reads
     growthCollection: { autoEveryHours: 168 },
   },
-  // Max ~$15.50/month: 1,500 reads ($7.50) + $5 scoring + $3 replies
+  // Day 47.2 (approved): at most $10/month of OpenAI + X combined; allowances below share it
   pro: {
     label: "Pro",
     monthlyPriceUsd: 24,
     limits: {
-      monthlyXPostReads: 1_500,
-      monthlyScoringUsd: 5,
-      monthlyReplyUsd: 3,
+      maxBrainAnalysisPosts: 100,
+      maxOwnPostSyncsPerMonth: 2,
+      monthlyApiCapUsd: 10,
+      monthlyXPostReads: 900,
+      monthlyScoringUsd: 2.5,
+      monthlyReplyUsd: 1.2,
       maxActiveWatchlist: 15,
       maxCandidatesPerRun: 60,
       dailyPacing: true,
@@ -215,12 +250,14 @@ export const PLANS: Record<
       autoPrepareWindow: "day",
       maxAutoPosts: 1,
       maxAutoReplySets: 2,
-      maxAutoPrepareUsdPerMonth: 1.8,
-      reservedManualWritingUsd: 1.2,
+      maxAutoPrepareUsdPerMonth: 0.6,
+      reservedManualWritingUsd: 0.6,
       maxInboxRevisionsPerDay: 50,
+      maxBrainBuildsPerMonth: 3,
+      maxBrainEvalRunsPerMonth: 0,
       publishWindow: "day",
       maxPublishedPosts: 1,
-      maxPublishingUsdPerMonth: 1.5,
+      maxPublishingUsdPerMonth: 0.75,
     },
     // 15 accounts x 4 scans = at most ~60 X requests a day
     autoScan: { intervalsMinutes: [360, 720, 1440], maxAutoRunsPerDay: 4 },
@@ -232,6 +269,9 @@ export const PLANS: Record<
     label: "Internal",
     monthlyPriceUsd: 0,
     limits: {
+      maxBrainAnalysisPosts: 100,
+      maxOwnPostSyncsPerMonth: 30,
+      monthlyApiCapUsd: 60,
       monthlyXPostReads: 20_000,
       monthlyScoringUsd: 50,
       monthlyReplyUsd: 20,
@@ -254,6 +294,8 @@ export const PLANS: Record<
       maxAutoPrepareUsdPerMonth: 5,
       reservedManualWritingUsd: 15,
       maxInboxRevisionsPerDay: 200,
+      maxBrainBuildsPerMonth: 50,
+      maxBrainEvalRunsPerMonth: 50,
       publishWindow: "day",
       maxPublishedPosts: 10,
       maxPublishingUsdPerMonth: 10,

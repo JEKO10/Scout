@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  bigint,
   boolean,
   date,
   doublePrecision,
@@ -641,6 +642,12 @@ export const aiUsageTable = pgTable(
     reasoningTokens: integer().notNull(),
     /** Null when the model has no configured price */
     costUsd: doublePrecision(),
+    /**
+     * Day 47.1: the same estimate in integer micro-USD (1e-6 USD), what sums
+     * and limits use. Backfilled as round(costUsd * 1e6); costUsd is kept for
+     * rollback and written alongside.
+     */
+    costMicros: bigint({ mode: "number" }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index().on(t.profileId, t.createdAt.desc()), index().on(t.scoutRunId)],
@@ -1872,8 +1879,10 @@ export const inboxAutoBudgetsTable = pgTable(
       .references(() => profilesTable.id, { onDelete: "cascade" }),
     /** First day of the month */
     month: date({ mode: "string" }).notNull(),
-    /** Settled costs plus open reservations, USD */
+    /** Settled costs plus open reservations, USD (Day 47.1: derived from committedMicros, kept for rollback) */
     committedUsd: doublePrecision().notNull().default(0),
+    /** Day 47.1: the same, integer micro-USD; the cap is checked against this */
+    committedMicros: bigint({ mode: "number" }).notNull().default(0),
     ...timestamps,
   },
   (t) => [unique().on(t.profileId, t.month)],
@@ -1951,6 +1960,8 @@ export const xPublishBudgetsTable = pgTable(
       .references(() => profilesTable.id, { onDelete: "cascade" }),
     month: date({ mode: "string" }).notNull(),
     committedUsd: doublePrecision().notNull().default(0),
+    /** Day 47.1: integer micro-USD; the cap is checked against this */
+    committedMicros: bigint({ mode: "number" }).notNull().default(0),
     ...timestamps,
   },
   (t) => [unique().on(t.profileId, t.month)],
@@ -2014,3 +2025,74 @@ export const accountDeletionsTable = pgTable(
 );
 
 export type AccountDeletion = typeof accountDeletionsTable.$inferSelect;
+
+// ---- Day 47.1 Cost & concurrency hardening ---------------------------------
+
+/**
+ * One AI generation in flight for a user: (operation, target) can be held by
+ * one request at a time across tabs and server instances. `owner` is a
+ * random id per request; a holder whose lease expired (crash, timeout) is
+ * replaced, and its late result is discarded because it no longer owns the
+ * row. Released (deleted) when the generation ends; a new request after
+ * that, a regeneration included, acquires it again.
+ */
+export const aiGenerationLeasesTable = pgTable(
+  "ai_generation_leases",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    profileId: uuid()
+      .notNull()
+      .references(() => profilesTable.id, { onDelete: "cascade" }),
+    /** e.g. "reply_generation", "content_generation", "brain_creation" */
+    operation: text().notNull(),
+    /** What is generated: an opportunity, draft or Inbox item id, or "brain" */
+    target: text().notNull(),
+    owner: uuid().notNull(),
+    lockedUntil: timestamp({ withTimezone: true }).notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique().on(t.profileId, t.operation, t.target)],
+);
+
+/**
+ * Day 47.1: everything one user made Scout spend at OpenAI and X in a
+ * calendar month (UTC), as integer micro-USD. Every paid call reserves its
+ * worst case here before it is sent (atomically, against the plan's overall
+ * monthly cap) and is settled to its estimated actual cost afterwards;
+ * outcomes Scout can't check keep the reservation.
+ */
+export const apiSpendMonthsTable = pgTable(
+  "api_spend_months",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    profileId: uuid()
+      .notNull()
+      .references(() => profilesTable.id, { onDelete: "cascade" }),
+    /** First day of the month */
+    month: date({ mode: "string" }).notNull(),
+    /** Settled costs plus open reservations */
+    committedMicros: bigint({ mode: "number" }).notNull().default(0),
+    /** Paid calls reserved (attempts, retries included) */
+    calls: integer().notNull().default(0),
+    /** Calls refused because they could pass the cap */
+    refused: integer().notNull().default(0),
+    /** Paid own-post syncs claimed this month (plan's maxOwnPostSyncsPerMonth) */
+    ownPostSyncs: integer().notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [unique().on(t.profileId, t.month)],
+);
+
+/**
+ * Day 47.1: Scout's OpenAI spending per UTC day across all users and
+ * instances, integer micro-USD, against OPENAI_DAILY_USD_LIMIT. Reserved
+ * per request before it is sent (worst case), settled from the usage the
+ * response reports.
+ */
+export const aiDailySpendTable = pgTable("ai_daily_spend", {
+  day: date({ mode: "string" }).primaryKey(),
+  committedMicros: bigint({ mode: "number" }).notNull().default(0),
+  calls: integer().notNull().default(0),
+  refused: integer().notNull().default(0),
+  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});

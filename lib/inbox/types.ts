@@ -83,6 +83,8 @@ export type InboxItem = {
   text: string;
   /** One sentence: why Scout put it here */
   why: string;
+  /** Day 44: up to two short facts behind it, from stored data only ("One of your core topics: …") */
+  signals?: string[];
   /** Reply / conversation / lead: the post it's about */
   context?: { author: string | null; text: string; url: string | null };
   /** The Scout page with the details (built by Scout, never from AI output) */

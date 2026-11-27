@@ -8423,6 +8423,346 @@ a.stat-card:hover {
   margin-top: 18px;
 }
 
+/* ---- Day 49 Home: Daily Briefing ------------------------------------------------ */
+
+.brief {
+  margin: 8px 0 30px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
+  box-shadow: var(--shadow-card);
+  padding: 26px 28px 22px;
+}
+
+.brief-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 18px 32px;
+  align-items: start;
+}
+
+.brief-head:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.brief-eyebrow {
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.brief-title {
+  margin-top: 6px;
+  color: var(--ink);
+  font-size: clamp(1.5rem, 3vw, 2.05rem);
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.18;
+}
+
+.brief-title-sub {
+  color: var(--muted-ink);
+  font-weight: 650;
+}
+
+.brief-lede {
+  margin-top: 8px;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.brief-scan {
+  margin-top: 4px;
+  color: var(--muted-ink);
+  font-size: 14px;
+}
+
+.brief-progress {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: 14px 16px;
+}
+
+.brief-progress-label {
+  color: var(--muted-ink);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.brief-progress-count {
+  margin-top: 4px;
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.brief-bar {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.brief-bar span {
+  height: 6px;
+  flex: 1;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.brief-bar span[data-filled] {
+  background: var(--blue);
+}
+
+.brief-progress-note {
+  margin-top: 10px;
+  color: var(--muted-ink);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.brief-list {
+  display: flex;
+  flex-direction: column;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.brief-item {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 4px 18px;
+  align-items: start;
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+}
+
+.brief-item:last-child {
+  padding-bottom: 2px;
+}
+
+.brief-num {
+  color: var(--blue);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  line-height: 1.5;
+}
+
+.brief-item:not([data-status="pending"]) .brief-num,
+.brief-item:not([data-status="pending"]) .brief-item-title {
+  color: var(--muted-ink);
+}
+
+.brief-item-title {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.brief-context {
+  margin-top: 3px;
+  color: var(--muted-ink);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.brief-why {
+  margin-top: 6px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.brief-why span {
+  font-weight: 650;
+}
+
+.brief-source {
+  margin-top: 6px;
+  color: var(--muted-ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.brief-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.brief-status {
+  border-radius: 999px;
+  background: var(--secondary);
+  color: var(--muted-ink);
+  font-size: 12px;
+  font-weight: 650;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+
+.brief-status[data-status="pending"] {
+  background: var(--blue-light);
+  color: #1e40af;
+}
+
+.brief-status[data-status="approved"],
+.brief-status[data-status="saved"],
+.brief-status[data-status="done"],
+.brief-status[data-status="started"] {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.brief-cta {
+  white-space: nowrap;
+}
+
+.brief-status[data-status="published"] {
+  background: var(--navy);
+  color: #ffffff;
+}
+
+/* Phones only (see the media query below) */
+.brief-more {
+  display: none;
+}
+
+.brief-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.inbox-list-title {
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* One slot per card: the briefing's anchor target; empty when the card left */
+.inbox-slot {
+  scroll-margin-top: 84px;
+}
+
+.inbox-slot:empty {
+  display: none;
+}
+
+.inbox-slot[data-priority]::before {
+  display: block;
+  margin: 0 0 8px 4px;
+  color: var(--blue);
+  content: attr(data-priority);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.inbox-slot:target > .inbox-card {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--blue-light), var(--shadow-card);
+}
+
+@media (max-width: 900px) {
+  .brief-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .brief {
+    margin-top: 0;
+    border-radius: 16px;
+    padding: 20px 16px 16px;
+  }
+
+  .brief-progress {
+    padding: 10px 12px;
+  }
+
+  /* Phones: the definition stays on larger screens; the count and bar are enough here */
+  .brief-progress-note {
+    display: none;
+  }
+
+  /* Phones: the first priority still waiting leads, the rest open on request */
+  .brief-list[data-collapsible]:not([data-expanded]) > .brief-item:not([data-lead]) {
+    display: none;
+  }
+
+  .brief-item[data-lead] {
+    margin: 0 -8px;
+    border: 1px solid #c7d7fe;
+    border-radius: 14px;
+    background: var(--blue-light);
+    padding: 14px 8px;
+  }
+
+  .brief-item[data-lead] .brief-item-title {
+    font-size: 17px;
+  }
+
+  .brief-item[data-lead] .brief-status[data-status="pending"] {
+    background: var(--card);
+  }
+
+  .brief-item[data-lead] + .brief-item {
+    border-top: 0;
+  }
+
+  .brief-more {
+    display: block;
+    width: 100%;
+    margin-top: 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--ink);
+    cursor: pointer;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 10px 12px;
+  }
+
+  .brief-more:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+  }
+
+  .brief-list {
+    margin-top: 14px;
+  }
+
+  .brief-item {
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 4px 10px;
+    padding: 14px 0;
+  }
+
+  .brief-side {
+    grid-column: 2;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+  }
+}
+
 .inbox-foot {
   display: flex;
   flex-wrap: wrap;

@@ -77,6 +77,8 @@ export type InboxItem = {
   score: number;
   /** For sorting ties: newer first */
   at: string;
+  /** Day 49: when Scout found or prepared it (conversations, leads, posts); "new today" is counted from this */
+  foundAt?: string;
   /** "Post ready", "Reply ready"… */
   label: string;
   /** The prepared result (draft, reply) or what the card is about */

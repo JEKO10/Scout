@@ -1888,6 +1888,32 @@ export const inboxAutoBudgetsTable = pgTable(
   (t) => [unique().on(t.profileId, t.month)],
 );
 
+// ---- Day 49 Daily Briefing -----------------------------------------------------
+
+/**
+ * Which Home items were "today's priorities" for one user on one local day.
+ * Only the item keys (and their type): the content stays where it came
+ * from, and progress is read from inbox_decisions. One row per user and
+ * day (the primary key), so concurrent tabs can't make two baselines.
+ * Rows older than two weeks are deleted when a new day's row is made.
+ */
+export const dailyBriefingsTable = pgTable(
+  "daily_briefings",
+  {
+    profileId: uuid()
+      .notNull()
+      .references(() => profilesTable.id, { onDelete: "cascade" }),
+    /** The user's local calendar day, YYYY-MM-DD */
+    day: date({ mode: "string" }).notNull(),
+    /** In display order; at most three. Only ever grows during the day. */
+    items: jsonb().$type<{ key: string; type: InboxItemType }[]>().notNull().default(sql`'[]'::jsonb`),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.profileId, t.day] })],
+);
+
+export type DailyBriefingRow = typeof dailyBriefingsTable.$inferSelect;
+
 // ---- Day 40 X publishing -----------------------------------------------------
 
 /**

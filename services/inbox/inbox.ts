@@ -243,7 +243,8 @@ export async function loadInbox(profile: Profile, now = new Date()) {
     ...assembleInbox(sources, hidden, prefs, now, handledToday, coreTopics).map((item) => ({ ...item, meta: metaFor(item) })),
     ...(await publishItems(profile, now, local.tz)),
   ].sort(compareItems);
-  return { items, summary: summarizeInbox(items), greeting: greeting(local.time), prefs };
+  // Day 49: the user's local day, for the Daily Briefing (same time zone and fallback as above)
+  return { items, summary: summarizeInbox(items), greeting: greeting(local.time), prefs, local: { tz: local.tz, date: local.date, midnight } };
 }
 
 /**

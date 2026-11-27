@@ -127,6 +127,7 @@ export function assembleInbox(
       rank: RANK.lead,
       score: lead.score,
       at: lead.createdAt.toISOString(),
+      foundAt: lead.createdAt.toISOString(),
       label: "Possible customer",
       text: lead.content,
       why: short(lead.reason, 160),
@@ -158,6 +159,7 @@ export function assembleInbox(
       score: c.adjusted,
       // The conversation's own age, not when Scout found it
       at: (c.postedAt ?? c.createdAt).toISOString(),
+      foundAt: c.createdAt.toISOString(),
       context: { author: c.authorHandle, text: c.content, url: c.postUrl },
       href: `/opportunities/${c.id}`,
       externalUrl: c.postUrl,
@@ -195,6 +197,7 @@ export function assembleInbox(
       rank: RANK.post,
       score: 0,
       at: post.createdAt.toISOString(),
+      foundAt: post.createdAt.toISOString(),
       label: "Post ready",
       text: post.text,
       why: post.why,

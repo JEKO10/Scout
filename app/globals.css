@@ -2108,6 +2108,56 @@ textarea {
   color: #c42b1c;
 }
 
+/* Day 50: Settings "What Scout has learned" */
+.learned-group li .learned-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 10px;
+}
+
+.learned-grid[data-paused] {
+  opacity: 0.6;
+}
+
+.learned-correct {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.learned-correct input {
+  flex: 1 1 220px;
+  min-width: 0;
+  border: 1px solid var(--line, #ddd);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.learned-reset {
+  margin-top: 16px;
+}
+
+@media (max-width: 640px) {
+  .profile-form .learned-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .learned-group li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .learned-group li .learned-actions {
+    justify-content: flex-start;
+    gap: 4px 16px;
+  }
+}
+
 .opportunity-learning {
   color: var(--muted-ink);
   font-size: 11px;

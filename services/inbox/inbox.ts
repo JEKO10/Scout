@@ -13,6 +13,7 @@ import {
   claimPreparationSlot,
   claimProfilePreparation,
   closeAutomationItemsFor,
+  discoveryTopicName,
   dueAutomationItems,
   dueFollowUps,
   finishPreparation,
@@ -24,7 +25,6 @@ import {
   getRevision,
   hasOriginal,
   insertRevision,
-  learningSignals,
   preparedDrafts,
   profilesToPrepare,
   proposedExperiments,
@@ -55,7 +55,7 @@ import { isValidTimeZone, zonedParts, zonedTimeToUtc } from "@/lib/content/calen
 import { type ContentGoal, MAX_POST_CHARS, xIntentUrl } from "@/lib/content/types";
 import { formatRelative } from "@/lib/format";
 import { assembleInbox, compareItems, greeting, type InboxSources, RANK, summarizeInbox, taskNeeds } from "@/lib/inbox/assemble";
-import { type InboxSignal, learnPreferences, preferenceGuidance } from "@/lib/inbox/learning";
+import { preferenceGuidance } from "@/lib/inbox/learning";
 import {
   DECLINE_REASONS,
   INBOX_MAX_AGE_HOURS,
@@ -80,6 +80,8 @@ import { BUDGET_MESSAGES, getUsageBudget } from "@/services/billing/budget";
 import { choosePostBasis } from "@/services/content/postBasis";
 import { createDraft, RULES, userContext } from "@/services/content/studio";
 import { finishFollowUp, saveLeadToCrm } from "@/services/leads/crm";
+import { detectEditPatterns } from "@/services/memory/editPatterns";
+import { appliedPreferences, type PersonalizationProfile } from "@/services/personalization/personalization";
 import { generateReplies } from "@/services/replies/generateReply";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
 import { approveForPublishing, getPublishingState, publishingAvailable, toPublicationCard } from "@/services/x/publishing";
@@ -131,22 +133,12 @@ async function localNow(profileId: string, now: Date) {
   return { tz, ...zonedParts(now, tz) };
 }
 
-export async function loadPreferences(profile: Pick<Profile, "id" | "inboxLearningResetAt">): Promise<InboxPreferences> {
-  const { decisions, revisions } = await learningSignals(profile.id, profile.inboxLearningResetAt);
-  const signals: InboxSignal[] = [
-    ...decisions.map((d) => ({
-      kind: "decision" as const,
-      itemType: d.itemType,
-      decision: d.decision,
-      reason: d.reason,
-      topic: d.meta?.topic ?? null,
-      goal: d.meta?.goal ?? null,
-      originalLength: d.meta?.originalLength ?? null,
-      finalLength: d.meta?.finalLength ?? null,
-    })),
-    ...revisions.map((r) => ({ kind: "revision" as const, instruction: r.instruction, outcome: r.outcome })),
-  ];
-  return learnPreferences(signals);
+/**
+ * What the Inbox applies from learning (Day 50: one shared source, see
+ * services/personalization; nothing when the user turned personalization off).
+ */
+export async function loadPreferences(profile: PersonalizationProfile): Promise<InboxPreferences> {
+  return appliedPreferences(profile);
 }
 
 function isHidden(decision: InboxDecisionRow, now: Date): boolean {
@@ -391,7 +383,8 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
           }
           return { outcome: "Approved. It's in Content, ready for you to post.", copyText: text, openUrl: xIntentUrl(text) };
         },
-        { meta: { topic: draft.topic, goal: draft.goal, originalLength: original.length, finalLength: text.length, edited: original !== text } },
+        // Day 50: what the user changed, as pattern names only (never the text)
+        { meta: { topic: draft.topic, goal: draft.goal, originalLength: original.length, finalLength: text.length, edited: original !== text, patterns: detectEditPatterns(original, text) } },
       );
     }
     return decideOnce(
@@ -443,7 +436,15 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
             openUrl: replyIntentUrl(opportunity.platformPostId, reply.content) ?? opportunity.postUrl,
           };
         },
-        { meta: { ...meta, originalLength: reply.originalContent.length, finalLength: reply.content.length, edited: reply.originalContent !== reply.content } },
+        {
+          meta: {
+            ...meta,
+            originalLength: reply.originalContent.length,
+            finalLength: reply.content.length,
+            edited: reply.originalContent !== reply.content,
+            patterns: detectEditPatterns(reply.originalContent, reply.content),
+          },
+        },
       );
     }
     const hasReply = Boolean(await currentReply(profile.id, id));
@@ -471,18 +472,34 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
   if (kind === "lead") {
     const lead = await getLead(profile.id, id);
     if (!lead) return { ok: false, message: "This lead is gone." };
+    // Day 50: the lead's segment (the Discovery topic it came from), for learning; no personal data
+    const meta = { topic: lead.discoveryTopicId ? await discoveryTopicName(profile.id, lead.discoveryTopicId) : null };
     if (action === "save") {
-      return decideOnce(profile, key, "lead", "saved", async () => {
-        const saved = await saveLeadToCrm(profile, id, true);
-        if (!saved.ok) return { error: saved.message };
-        await closeAutomationItemsFor(profile.id, [id], "reviewed", now);
-        return { outcome: "Saved to your CRM." };
-      });
+      return decideOnce(
+        profile,
+        key,
+        "lead",
+        "saved",
+        async () => {
+          const saved = await saveLeadToCrm(profile, id, true);
+          if (!saved.ok) return { error: saved.message };
+          await closeAutomationItemsFor(profile.id, [id], "reviewed", now);
+          return { outcome: "Saved to your CRM." };
+        },
+        { meta },
+      );
     }
-    return decideOnce(profile, key, "lead", "dismissed", async () => {
-      await closeAutomationItemsFor(profile.id, [id], "dismissed", now);
-      return { outcome: "Dismissed." };
-    });
+    return decideOnce(
+      profile,
+      key,
+      "lead",
+      "dismissed",
+      async () => {
+        await closeAutomationItemsFor(profile.id, [id], "dismissed", now);
+        return { outcome: "Dismissed." };
+      },
+      { meta },
+    );
   }
 
   if (kind === "experiment") {

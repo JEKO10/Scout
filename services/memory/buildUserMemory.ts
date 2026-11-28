@@ -256,12 +256,28 @@ export function summarizeMemory(
   };
 }
 
-export async function buildUserMemory(profileId: string): Promise<UserMemory> {
+export async function buildUserMemory(
+  profileId: string,
+  options: {
+    since?: Date | null;
+    /** Day 50: leave out what was done at these moments (personalization was off) */
+    exclude?: (at: Date) => boolean;
+  } = {},
+): Promise<UserMemory> {
   const now = new Date();
-  const since = new Date(now.getTime() - WINDOW_DAYS * 86_400_000);
+  const windowStart = new Date(now.getTime() - WINDOW_DAYS * 86_400_000);
+  // Day 50: after a reset, learning reads only what happened since
+  const since = options.since && options.since > windowStart ? options.since : windowStart;
   const [replies, engagement] = await Promise.all([
     getReplyHistory(profileId, since),
     getEngagementHistory(profileId, since),
   ]);
-  return summarizeMemory(replies, engagement, now);
+  const { exclude } = options;
+  if (!exclude) return summarizeMemory(replies, engagement, now);
+  // The last change is when the user acted on it (edited, copied, skipped)
+  return summarizeMemory(
+    replies.filter((row) => !exclude(row.reply.updatedAt)),
+    engagement.filter((row) => !exclude(row.updatedAt)),
+    now,
+  );
 }

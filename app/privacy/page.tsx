@@ -50,8 +50,9 @@ export default function PrivacyPage() {
         <li>
           <strong>What Scout produces and what you do with it:</strong> your Scout Brain, opportunity scores and
           explanations, reply and post drafts, earlier versions of drafts you edited or regenerated, your decisions on
-          prepared items (approve, decline and the optional reason, snooze), what Scout learned from them, your
-          content plan and schedule, and when you opened X&apos;s composer from Scout.
+          prepared items (approve, decline and the optional reason, snooze), the kinds of changes you made before
+          approving a draft (for example &quot;removed hashtags&quot;; stored as categories, not as text), what Scout learned
+          from them, your content plan and schedule, and when you opened X&apos;s composer from Scout.
         </li>
         <li>
           <strong>Connected X account (optional):</strong> you can connect your X account through X&apos;s own
@@ -116,7 +117,10 @@ export default function PrivacyPage() {
       <p>
         To score posts, draft and edit replies and posts, and prepare suggestions, Scout sends the relevant parts of
         your profile, your Scout Brain and settings, the posts involved (your own and those from accounts and topics
-        you follow) and, when you ask for an edit, the current draft and your instruction to OpenAI&apos;s API. Where automatic preparation
+        you follow) and, when you ask for an edit, the current draft and your instruction to OpenAI&apos;s API. When you ask
+        for a draft, Scout also includes a short summary of what it learned about your writing (for example &quot;keep it
+        short&quot;) and, for replies, a few of your recent edits as examples, so the draft sounds like you. Learning
+        itself happens in Scout&apos;s own code, not with AI. While learning is turned off, neither is included. Where automatic preparation
         is available and you turn it on, Scout does this on its own within your plan&apos;s limits. AI output can be
         wrong: you review and approve what is published.
       </p>
@@ -195,7 +199,11 @@ export default function PrivacyPage() {
 
       <h2>Your choices</h2>
       <ul>
-        <li>Review and edit your Scout Brain, answers, preferences and what Scout learned in Settings.</li>
+        <li>
+          Review and edit your Scout Brain, answers, preferences and what Scout learned in Settings. There you can
+          remove anything Scout learned or replace it with your own rule or preference, reset it, or turn learning from your decisions
+          off; what you do while it&apos;s off is never used for learning.
+        </li>
         <li>
           Remove monitored accounts, disconnect Slack or turn off automatic scans (and automatic preparation, where
           available) at any time.

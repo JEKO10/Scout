@@ -70,6 +70,8 @@ export const SERVER_EVENTS = [
   "x_post_published",
   // Day 48: a new private beta request was stored (no email, no profile)
   "beta_request_created",
+  // Day 50: personalization switched on/off (the switch only, never preferences)
+  "personalization_toggled",
 ] as const;
 
 export type ClientEvent = (typeof CLIENT_EVENTS)[number];

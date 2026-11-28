@@ -2,8 +2,7 @@
 
 import { useState, useTransition } from "react";
 
-import { resetInboxLearningAction, setAutoPrepareAction } from "@/actions/inbox";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { setAutoPrepareAction } from "@/actions/inbox";
 
 export type InboxSettingsData = {
   /** INBOX_AUTO_PREPARE_ENABLED: off until approved for this deployment */
@@ -15,14 +14,11 @@ export type InboxSettingsData = {
   window: "day" | "week" | "month";
   /** Most automatic preparation may spend in a month, USD */
   monthlyCapUsd: number;
-  learned: string[];
 };
 
-/** Settings: automatic preparation (opt-in) and what Scout learned from the Inbox (resettable) */
+/** Settings: automatic preparation (opt-in). What Scout learned lives in LearnedPreferences (Day 50). */
 export function InboxSettings({ data }: { data: InboxSettingsData }) {
   const [enabled, setEnabled] = useState(data.enabled);
-  const [confirmReset, setConfirmReset] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   return (
@@ -60,33 +56,7 @@ export function InboxSettings({ data }: { data: InboxSettingsData }) {
             </span>
           </label>
         </fieldset>
-        <p className="memory-note">
-          <strong>What Scout learned</strong>
-          <br />
-          {data.learned.length ? data.learned.join(" ") : "Nothing yet. Scout learns from what you approve, edit and decline."}
-        </p>
-        {data.learned.length > 0 && (
-          <button type="button" className="secondary-button" onClick={() => setConfirmReset(true)} disabled={pending}>
-            Reset what Scout learned
-          </button>
-        )}
-        <div aria-live="polite">{message && <p className="form-message" data-status="success">{message}</p>}</div>
       </div>
-      <ConfirmDialog
-        open={confirmReset}
-        title="Reset what Scout learned?"
-        confirmLabel="Reset"
-        onCancel={() => setConfirmReset(false)}
-        onConfirm={() => {
-          setConfirmReset(false);
-          startTransition(async () => {
-            await resetInboxLearningAction();
-            setMessage("Done. Scout starts learning again from now.");
-          });
-        }}
-      >
-        <p>Scout forgets the preferences it learned from your Home decisions. Your Scout Brain and reply rules don&apos;t change.</p>
-      </ConfirmDialog>
     </section>
   );
 }

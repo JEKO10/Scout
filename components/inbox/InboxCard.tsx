@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useRef, useState, useTransition } from "reac
 import { inboxActAction, inboxDecideRevisionAction, inboxDeclineReasonAction, inboxReviseAction } from "@/actions/inbox";
 import { recordReplyIntentAction } from "@/actions/replyIntents";
 import { AI_ACTIONS, AI_NOTE, BUSY_LABEL, type CardAction, type CardSpec, cardSpec } from "@/lib/inbox/cards";
-import { DECLINE_LABEL, DECLINE_REASONS, type InboxItem } from "@/lib/inbox/types";
+import { declineLabel, declineReasonsFor, type InboxItem } from "@/lib/inbox/types";
 
 import { InboxEditor } from "./InboxEditor";
 import { PublishCard } from "./PublishCard";
@@ -96,7 +96,7 @@ function WorkCard({ item }: { item: InboxItem }) {
     if (action === "regenerate") return regenerate();
     // Day 44: a decline or dismiss leaves at once; it comes back with the error if the server refuses
     const optimistic = action === "decline" || action === "dismiss";
-    if (optimistic) setMode(item.type !== "lead" && item.type !== "recommendation" ? "feedback" : "gone");
+    if (optimistic) setMode(item.type !== "recommendation" ? "feedback" : "gone");
     setBusy(action);
     startTransition(async () => {
       const call = inboxActAction(item.key, action);
@@ -108,8 +108,8 @@ function WorkCard({ item }: { item: InboxItem }) {
         return setError(result.message);
       }
       if (optimistic) {
-        // Leads and ideas have no "why" question: the list refreshes behind the scenes
-        if (item.type === "lead" || item.type === "recommendation") router.refresh();
+        // Ideas have no "why" question: the list refreshes behind the scenes
+        if (item.type === "recommendation") router.refresh();
         return;
       }
       // The page re-renders: the new draft(s) arrive as cards to approve
@@ -179,7 +179,7 @@ function WorkCard({ item }: { item: InboxItem }) {
       <article className="inbox-card inbox-card-compact" aria-live="polite">
         <p className="inbox-done-line">Removed. Why wasn&apos;t this useful? <span className="inbox-optional">(optional)</span></p>
         <div className="inbox-chips">
-          {DECLINE_REASONS.map((reason) => (
+          {declineReasonsFor(item.type).map((reason) => (
             <button
               key={reason}
               type="button"
@@ -189,7 +189,7 @@ function WorkCard({ item }: { item: InboxItem }) {
                 close();
               }}
             >
-              {DECLINE_LABEL[reason]}
+              {declineLabel(item.type, reason)}
             </button>
           ))}
           <button type="button" className="inbox-chip inbox-chip-quiet" onClick={close}>

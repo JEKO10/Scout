@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 
 import db from "@/db";
 import {
@@ -8,6 +8,7 @@ import {
   aiUsageTable,
   automationItemsTable,
   contentDraftsTable,
+  discoveryTopicsTable,
   growthExperimentsTable,
   inboxAutoBudgetsTable,
   type InboxDecisionRow,
@@ -21,6 +22,7 @@ import {
   profilesTable,
 } from "@/db/schema";
 import type { DeclineReason, InboxDecision, InboxItemType, RevisionKind } from "@/lib/inbox/types";
+import { MAX_LEARNING_PAUSES } from "@/lib/personalization/pauses";
 
 // Day 38 Approval Inbox. Every query is scoped by profileId; sources only
 // read what Scout modules already stored (nothing here calls X or AI).
@@ -46,11 +48,22 @@ export async function freshOpportunities(profileId: string, now: Date, hours: nu
     .limit(limit);
 }
 
+/** Day 50: a lead's segment name (the user's own Discovery topic) */
+export async function discoveryTopicName(profileId: string, id: string): Promise<string | null> {
+  const [row] = await db
+    .select({ name: discoveryTopicsTable.name })
+    .from(discoveryTopicsTable)
+    .where(and(eq(discoveryTopicsTable.id, id), eq(discoveryTopicsTable.profileId, profileId)));
+  return row?.name ?? null;
+}
+
 /** New high-intent leads not in the CRM yet */
 export async function freshLeads(profileId: string, now: Date, hours: number, limit = 10) {
   return db
-    .select()
+    // Day 50: with the Discovery topic it came from (its segment), for learned lead preferences
+    .select({ ...getTableColumns(leadsTable), segment: discoveryTopicsTable.name })
     .from(leadsTable)
+    .leftJoin(discoveryTopicsTable, and(eq(discoveryTopicsTable.id, leadsTable.discoveryTopicId), eq(discoveryTopicsTable.profileId, profileId)))
     .where(
       and(
         eq(leadsTable.profileId, profileId),
@@ -314,7 +327,7 @@ export async function learningSignals(profileId: string, since: Date | null, lim
       .orderBy(desc(inboxDecisionsTable.createdAt))
       .limit(limit),
     db
-      .select({ instruction: inboxRevisionsTable.instruction, outcome: inboxRevisionsTable.outcome })
+      .select({ instruction: inboxRevisionsTable.instruction, outcome: inboxRevisionsTable.outcome, createdAt: inboxRevisionsTable.createdAt })
       .from(inboxRevisionsTable)
       .where(
         and(
@@ -394,8 +407,48 @@ export async function setAutoPrepare(profileId: string, enabled: boolean): Promi
   await db.update(profilesTable).set({ autoPrepareEnabled: enabled }).where(eq(profilesTable.id, profileId));
 }
 
+/**
+ * Day 50: forgets everything learned from behavior (Inbox and replies):
+ * learning restarts from now. The user's own rules, preferences, Brain and
+ * content are untouched; conclusions they removed stay removed.
+ */
 export async function resetInboxLearning(profileId: string, now = new Date()): Promise<void> {
-  await db.update(profilesTable).set({ inboxLearningResetAt: now }).where(eq(profilesTable.id, profileId));
+  await db.update(profilesTable).set({ inboxLearningResetAt: now, learningProfile: null }).where(eq(profilesTable.id, profileId));
+}
+
+/**
+ * Day 50: personalization on or off (explicit rules apply either way). Off
+ * opens a pause period, on closes it; one statement each, and a repeated
+ * switch to the same state changes nothing.
+ */
+export async function setPersonalization(profileId: string, enabled: boolean, now = new Date()): Promise<void> {
+  const at = now.toISOString();
+  if (!enabled) {
+    await db
+      .update(profilesTable)
+      .set({
+        personalizationEnabled: false,
+        // Newest MAX_LEARNING_PAUSES kept
+        learningPauses: sql`(select coalesce(jsonb_agg(p order by ord), '[]'::jsonb) from jsonb_array_elements(${profilesTable.learningPauses} || jsonb_build_array(jsonb_build_object('from', ${at}::text, 'to', null))) with ordinality as t(p, ord) where ord > jsonb_array_length(${profilesTable.learningPauses}) + 1 - ${MAX_LEARNING_PAUSES})`,
+      })
+      .where(and(eq(profilesTable.id, profileId), eq(profilesTable.personalizationEnabled, true)));
+    return;
+  }
+  await db
+    .update(profilesTable)
+    .set({
+      personalizationEnabled: true,
+      learningPauses: sql`(select coalesce(jsonb_agg(case when p->'to' = 'null'::jsonb then jsonb_set(p, '{to}', to_jsonb(${at}::text)) else p end order by ord), '[]'::jsonb) from jsonb_array_elements(${profilesTable.learningPauses}) with ordinality as t(p, ord))`,
+    })
+    .where(and(eq(profilesTable.id, profileId), eq(profilesTable.personalizationEnabled, false)));
+}
+
+/** Day 50: a learned conclusion the user removed; one statement, so concurrent removals all stick */
+export async function rejectLearnedKey(profileId: string, key: string): Promise<void> {
+  await db
+    .update(profilesTable)
+    .set({ learnedRejectedKeys: sql`array_append(array_remove(${profilesTable.learnedRejectedKeys}, ${key}), ${key})` })
+    .where(eq(profilesTable.id, profileId));
 }
 
 /** Drafts written since a moment, archived (declined) ones included: what not to repeat */

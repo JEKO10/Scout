@@ -14,6 +14,7 @@ import { NotificationSettings } from "@/components/NotificationSettings";
 import { OpportunitySensitivityForm } from "@/components/OpportunitySensitivityForm";
 import { ProfileForm } from "@/components/ProfileForm";
 import { ReplyPreferencesForm } from "@/components/ReplyPreferencesForm";
+import { LearnedPreferences } from "@/components/settings/LearnedPreferences";
 import { XConnectionSettings } from "@/components/XConnectionSettings";
 import { getWorkspaceData } from "@/db/queries/opportunities";
 import { countActiveWatchlist } from "@/db/queries/watchlist";
@@ -24,8 +25,9 @@ import { detectPreferenceConflicts, normalizeReplyPreferences } from "@/lib/scou
 import { SCOPE_LABEL } from "@/lib/x/permissions";
 import { getBillingOverview } from "@/services/billing/account";
 import { BUDGET_MESSAGES, getUsageBudget, maxActiveWatchlist, scanBlockedBy } from "@/services/billing/budget";
-import { autoPrepareAvailable, loadPreferences } from "@/services/inbox/inbox";
+import { autoPrepareAvailable } from "@/services/inbox/inbox";
 import { getNotificationOverview } from "@/services/notifications/overview";
+import { learnedForSettings } from "@/services/personalization/settings";
 import { getAutoScoutStatus } from "@/services/scheduler/autoScoutStatus";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
 import { getXConnectionOverview } from "@/services/x/oauthConnection";
@@ -71,7 +73,7 @@ async function AccountContent({ params }: { params: Params }) {
 
 async function ScoutSettings() {
   const { profile } = await requireProfile();
-  const [data, autoScout, notifications, billing, budget, activeAccounts, xConnection, inboxPrefs, publishing] = await Promise.all([
+  const [data, autoScout, notifications, billing, budget, activeAccounts, xConnection, learned, publishing] = await Promise.all([
     getWorkspaceData(profile.id),
     getAutoScoutStatus(profile),
     getNotificationOverview(profile.id),
@@ -79,7 +81,7 @@ async function ScoutSettings() {
     getUsageBudget(profile),
     countActiveWatchlist(profile.id),
     getXConnectionOverview(profile),
-    loadPreferences(profile),
+    learnedForSettings(profile),
     getPublishingState(profile),
   ]);
 
@@ -137,9 +139,9 @@ async function ScoutSettings() {
           replies: budget.limits.maxAutoReplySets,
           window: budget.limits.autoPrepareWindow,
           monthlyCapUsd: budget.limits.maxAutoPrepareUsdPerMonth,
-          learned: inboxPrefs.evidence,
         }}
       />
+      <LearnedPreferences data={{ enabled: profile.personalizationEnabled, items: learned }} />
       <XConnectionSettings
         data={{
           enabled: xConnection.enabled,

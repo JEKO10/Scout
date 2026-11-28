@@ -53,7 +53,7 @@ export function shouldRelearn(memory: UserMemory, current: LearningProfile | nul
 
 export function learnFromHistory(
   memory: UserMemory,
-  current: LearningProfile | null,
+  current: Pick<LearningProfile, "rejectedKeys"> | null,
   now: Date,
 ): LearningProfile {
   const rejectedKeys = current?.rejectedKeys ?? [];

@@ -1,6 +1,7 @@
 // Day 38: turns stored Scout data into the Inbox, deterministically. Pure:
 // the service loads the rows, this decides what shows, in what order, once.
 
+import { POINTS } from "./learning";
 import { INBOX_CAPS, type InboxItem, type InboxPreferences, type InboxSummary, URGENT } from "./types";
 
 export type InboxSources = {
@@ -28,6 +29,8 @@ export type InboxSources = {
     score: number;
     reason: string;
     createdAt: Date;
+    /** Day 50: the Discovery topic it came from (its segment), for learned lead preferences */
+    segment?: string | null;
   }[];
   posts: { id: string; text: string; why: string; topic: string | null; createdAt: Date }[];
   reminders: {
@@ -82,14 +85,20 @@ export function conversationSignals(
   c: { topic: string | null; score: number | null },
   coreTopics: ReadonlySet<string>,
   avoided: boolean,
+  /** Day 50: the user keeps approving this topic */
+  favored = false,
 ): string[] {
   const signals: string[] = [];
   const topic = c.topic?.trim();
   if (topic && coreTopics.has(topic.toLowerCase())) signals.push(`One of your core topics: ${topic}`);
   if ((c.score ?? 0) >= STRONG_SCORE && !avoided) signals.push("Strong match for your Scout Brain");
   if (avoided) signals.push("Shown lower: you declined this topic before");
+  if (favored) signals.push("Shown higher: you often approve this topic");
   return signals.slice(0, 2);
 }
+
+/** Of the conversations on Home, at most this many may owe their place to a learned favorite topic */
+export const MAX_FAVORED_CONVERSATIONS = 2;
 
 /**
  * Builds the cards: one per underlying event (a lead and the opportunity
@@ -99,7 +108,8 @@ export function conversationSignals(
 export function assembleInbox(
   sources: InboxSources,
   hidden: Set<string>,
-  prefs: Pick<InboxPreferences, "avoidTopics">,
+  /** Day 50: learned nudges (bounded). Missing points for an avoided topic: the consistent penalty. */
+  prefs: Pick<InboxPreferences, "avoidTopics"> & Partial<Pick<InboxPreferences, "topicPoints" | "segmentPoints">>,
   now: Date,
   /** Work of that kind the user already approved today: its reminder is done in spirit */
   handledToday: ReadonlySet<"post" | "reply"> = new Set(),
@@ -109,10 +119,19 @@ export function assembleInbox(
   const items: InboxItem[] = [];
   const shownEntities = new Set<string>();
   const avoid = new Set(prefs.avoidTopics.map((topic) => topic.toLowerCase()));
+  const topicPoints = (topic: string | null) => {
+    const key = topic?.trim().toLowerCase();
+    if (!key) return 0;
+    return prefs.topicPoints?.[key] ?? (avoid.has(key) ? POINTS.avoidedTopic.consistent : 0);
+  };
+  const segmentPoints = (segment: string | null | undefined) => (segment ? (prefs.segmentPoints?.[segment.trim().toLowerCase()] ?? 0) : 0);
 
-  // Leads first: a lead and its conversation are the same event
+  // Leads first: a lead and its conversation are the same event. Day 50: learned segment nudges reorder, bounded.
+  const leads = [...sources.leads].sort(
+    (a, b) => b.score + segmentPoints(b.segment) - (a.score + segmentPoints(a.segment)) || b.createdAt.getTime() - a.createdAt.getTime() || a.id.localeCompare(b.id),
+  );
   const leadPosts = new Set<string>();
-  for (const lead of sources.leads) {
+  for (const lead of leads) {
     const key = `lead:${lead.id}`;
     if (hidden.has(key)) continue;
     if (lead.opportunityId && hidden.has(`opportunity:${lead.opportunityId}`)) continue;
@@ -125,28 +144,45 @@ export function assembleInbox(
       key,
       type: "lead",
       rank: RANK.lead,
-      score: lead.score,
+      // Day 50: the order Home shows (bounded nudge); the stored lead score never changes
+      score: lead.score + segmentPoints(lead.segment),
       at: lead.createdAt.toISOString(),
       foundAt: lead.createdAt.toISOString(),
       label: "Possible customer",
       text: lead.content,
       why: short(lead.reason, 160),
-      signals: ["Scout rated the buying intent high"],
+      signals: [
+        "Scout rated the buying intent high",
+        ...(segmentPoints(lead.segment) > 0
+          ? [`Shown higher: you often save leads from "${lead.segment}"`]
+          : segmentPoints(lead.segment) < 0
+            ? [`Shown lower: you marked leads from "${lead.segment}" not a fit`]
+            : []),
+      ],
       context: { author: lead.authorHandle, text: lead.content, url: lead.postUrl },
       href: `/crm/${lead.id}`,
       externalUrl: lead.postUrl,
     });
   }
 
-  // Conversations: the best fresh ones; learned "not relevant" topics sink
-  const conversations = sources.conversations
+  // Conversations: the best fresh ones; learned topics nudge the order (bounded), the stored score stays
+  const ranked = sources.conversations
     .filter((c) => !hidden.has(`opportunity:${c.id}`) && !leadPosts.has(c.platformPostId) && !leadPosts.has(`opportunity:${c.id}`))
     .map((c) => {
-      const avoided = Boolean(c.topic && avoid.has(c.topic.toLowerCase()));
-      return { ...c, avoided, adjusted: (c.score ?? 0) - (avoided ? 25 : 0) };
+      const points = topicPoints(c.topic);
+      return { ...c, avoided: points < 0, favored: points > 0, adjusted: (c.score ?? 0) + points };
     })
-    .sort((a, b) => b.adjusted - a.adjusted || b.createdAt.getTime() - a.createdAt.getTime() || a.id.localeCompare(b.id))
-    .slice(0, INBOX_CAPS.conversations);
+    .sort((a, b) => b.adjusted - a.adjusted || b.createdAt.getTime() - a.createdAt.getTime() || a.id.localeCompare(b.id));
+  // Day 50: variety. A learned favorite fills at most two of the slots while other good conversations wait
+  const conversations: typeof ranked = [];
+  for (const pass of [MAX_FAVORED_CONVERSATIONS, Infinity]) {
+    for (const c of ranked) {
+      if (conversations.length >= INBOX_CAPS.conversations || conversations.includes(c)) continue;
+      if (c.favored && conversations.filter((x) => x.favored).length >= pass) continue;
+      conversations.push(c);
+    }
+  }
+  conversations.sort((a, b) => b.adjusted - a.adjusted || b.createdAt.getTime() - a.createdAt.getTime() || a.id.localeCompare(b.id));
   let replies = 0;
   for (const c of conversations) {
     const ageHours = (now.getTime() - (c.postedAt ?? c.createdAt).getTime()) / 3_600_000;
@@ -164,7 +200,7 @@ export function assembleInbox(
       href: `/opportunities/${c.id}`,
       externalUrl: c.postUrl,
       replyToPostId: c.platformPostId,
-      signals: conversationSignals(c, coreTopics, c.avoided),
+      signals: conversationSignals(c, coreTopics, c.avoided, c.favored),
     };
     // Why it matters: the scoring's own stored reason, never a prediction
     const reason = short(c.reason ?? "It fits what you talk about.", 160);

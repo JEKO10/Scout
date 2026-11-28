@@ -42,7 +42,7 @@ export async function buildReplyContext(
   profileId: string,
   opportunity: Pick<Opportunity, "content" | "authorHandle" | "suggestedAngle">,
 ): Promise<ReplyContext | null> {
-  const [profile, { memory, learning }] = await Promise.all([
+  const [profile, { memory, learning, editExamples }] = await Promise.all([
     getProfileById(profileId),
     refreshLearning(profileId),
   ]);
@@ -74,7 +74,8 @@ export async function buildReplyContext(
     examples,
     newCreator: pool.length === 0,
     emoji: [drawEmoji(), drawEmoji()],
-    memory: formatMemoryForReply(memory, opportunity),
+    // Day 50: edits to imitate follow personalization (off, paused periods, reset); the rest guards against repetition
+    memory: formatMemoryForReply({ ...memory, editExamples }, opportunity),
     learning: formatLearningForReply(learning),
     rules: profile?.replyRules ?? [],
   };

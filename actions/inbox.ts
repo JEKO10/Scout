@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import OpenAI from "openai";
 import { z } from "zod";
 
-import { resetInboxLearning, setAutoPrepare } from "@/db/queries/inbox";
+import { setAutoPrepare } from "@/db/queries/inbox";
 import { requireProfile } from "@/lib/auth/session";
 import {
   actOnItem,
@@ -92,13 +92,6 @@ export async function inboxWritePostAction(): Promise<InboxResult<{ draftId: str
 export async function setAutoPrepareAction(enabled: boolean): Promise<InboxResult> {
   const { profile } = await requireProfile();
   await setAutoPrepare(profile.id, enabled === true);
-  refresh();
-  return { ok: true };
-}
-
-export async function resetInboxLearningAction(): Promise<InboxResult> {
-  const { profile } = await requireProfile();
-  await resetInboxLearning(profile.id);
   refresh();
   return { ok: true };
 }

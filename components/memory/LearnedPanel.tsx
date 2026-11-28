@@ -8,9 +8,12 @@ import { ThatsWrongButton, UpdateLearningButton } from "./LearningControls";
 export function LearnedPanel({
   learning,
   interactionCount,
+  paused = false,
 }: {
   learning: LearningProfile | null;
   interactionCount: number;
+  /** Day 50: personalization is off in Settings */
+  paused?: boolean;
 }) {
   const sinceUpdate = interactionCount - (learning?.interactionsAtUpdate ?? 0);
 
@@ -19,16 +22,23 @@ export function LearnedPanel({
       <header>
         <div>
           <p className="eyebrow">
-            {learning
+            {paused
+              ? "Paused in Settings"
+              : learning
               ? `Updated ${formatRelative(new Date(learning.updatedAt))} · ${sinceUpdate} new interactions since (auto-updates every ${RELEARN_EVERY})`
               : "Nothing learned yet"}
           </p>
           <h2 id="learned-title">What Scout has learned</h2>
         </div>
-        <UpdateLearningButton />
+        {!paused && <UpdateLearningButton />}
       </header>
 
-      {learning ? (
+      {paused ? (
+        <p className="memory-note">
+          Personalization is off, so Scout isn&apos;t using or updating what it learned, and what you do now won&apos;t be learned from later. Your own rules below still apply. Turn it back on
+          in Settings, under “What Scout has learned”.
+        </p>
+      ) : learning ? (
         <div className="learned-grid">
           <LearnedGroup
             title="Writing"

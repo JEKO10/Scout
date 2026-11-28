@@ -30,6 +30,7 @@ import { PLAN_IDS, type UsageLimits } from "../lib/billing/plans";
 import type { ContentReview, IdeaSuggestion } from "../lib/content/types";
 import type { DeclineReason, InboxDecision, InboxItemType, RevisionKind } from "../lib/inbox/types";
 import type { LeadProfile, LeadScoreBreakdown } from "../lib/leads/types";
+import type { LearningPause } from "../lib/personalization/pauses";
 import { REPLY_STYLES } from "../lib/replies/styles";
 import type { LearningProfile } from "../lib/scout/learning";
 import type { PrefilterReason } from "../lib/scout/prefilter";
@@ -150,8 +151,15 @@ export const profilesTable = pgTable("profiles", {
   autoPrepareEnabled: boolean().notNull().default(false),
   /** The scheduler's last preparation for this profile (claim + spacing) */
   inboxPreparedAt: timestamp({ withTimezone: true }),
-  /** Inbox learning ignores signals from before this (the user reset it) */
+  /** Learning ignores signals from before this (the user reset what Scout learned; Day 50: all learning, not only the Inbox) */
   inboxLearningResetAt: timestamp({ withTimezone: true }),
+  // Day 50 Personalization 2.0
+  /** Off: Scout neither uses nor updates what it learned from behavior (explicit rules still apply) */
+  personalizationEnabled: boolean().notNull().default(true),
+  /** Learned conclusions the user removed ("that's wrong"): never learned again until a reset */
+  learnedRejectedKeys: text().array().notNull().default(sql`'{}'::text[]`),
+  /** Periods personalization was off: what happened then is never learned from, also after it's back on */
+  learningPauses: jsonb().$type<LearningPause[]>().notNull().default(sql`'[]'::jsonb`),
   /** Day 40.1: the user asked to delete their account; nothing is processed for it any more */
   deletionRequestedAt: timestamp({ withTimezone: true }),
   ...timestamps,
@@ -1803,7 +1811,15 @@ export const inboxDecisionsTable = pgTable(
     reason: text().$type<DeclineReason>(),
     snoozedUntil: timestamp({ withTimezone: true }),
     /** Learning facts only (topic, goal, lengths); never secrets */
-    meta: jsonb().$type<{ topic?: string | null; goal?: string | null; originalLength?: number; finalLength?: number; edited?: boolean }>(),
+    meta: jsonb().$type<{
+      topic?: string | null;
+      goal?: string | null;
+      originalLength?: number;
+      finalLength?: number;
+      edited?: boolean;
+      /** Day 50: what the user changed before approving, as pattern names (never the text) */
+      patterns?: string[];
+    }>(),
     ...timestamps,
   },
   (t) => [unique().on(t.profileId, t.itemKey), index().on(t.profileId, t.createdAt.desc())],

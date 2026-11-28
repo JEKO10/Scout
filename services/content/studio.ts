@@ -40,6 +40,7 @@ import { acquireLease, assertStillHeld, BUSY_MESSAGE, type GenerationLease, LEAS
 import { recordAiUsage } from "@/services/ai/usage";
 import { track } from "@/services/analytics/track";
 import { getUsageBudget } from "@/services/billing/budget";
+import { writingGuidance } from "@/services/personalization/personalization";
 import { hasTextBeyondLinks } from "@/services/scout-brain/prompt";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
 import { pickRelevantPosts } from "@/services/scout-brain/retrieval";
@@ -336,7 +337,8 @@ async function createDraftLeased(
   const trend = input.data.trendId ? await getTrend(profile.id, input.data.trendId) : undefined;
   if (input.data.trendId && !trend) return { ok: false, message: "Trend not found." };
 
-  const result = await writePosts(profile, input.data, trend, options.guidance, options.auto);
+  // Day 50: what Scout learned applies to drafts the user asks for too (free: read from stored decisions)
+  const result = await writePosts(profile, input.data, trend, options.guidance ?? (await writingGuidance(profile)), options.auto);
   const posts = result ? cleanPosts(result.posts, input.data.format) : [];
   if (!result || posts.length === 0) return { ok: false, message: "Couldn't write it this time. Try again." };
   await assertStillHeld(lease);
@@ -371,6 +373,7 @@ async function regenerateDraftLeased(profile: Profile, draftId: string, lease: G
     profile,
     { goal: draft.goal, format: draft.format, tone: draft.tone, length: draft.length, topic: draft.topic ?? undefined, idea: draft.idea ?? undefined },
     trend,
+    await writingGuidance(profile),
   );
   const posts = result ? cleanPosts(result.posts, draft.format) : [];
   if (posts.length === 0) return { ok: false, message: "Couldn't rewrite it this time." };

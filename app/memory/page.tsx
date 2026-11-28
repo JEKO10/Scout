@@ -38,7 +38,7 @@ async function Memory() {
   const { profile } = await requireProfile();
   if (!profile.onboardingCompleted) redirect("/onboarding");
   // Same entry point the engines use: re-learns when ~10 new interactions piled up
-  const { memory, learning } = await refreshLearning(profile.id);
+  const { memory, learning, paused } = await refreshLearning(profile.id);
   const { counts } = memory;
 
   return (
@@ -57,7 +57,7 @@ async function Memory() {
         </div>
       </section>
 
-      <LearnedPanel learning={learning} interactionCount={memory.interactionCount} />
+      <LearnedPanel learning={learning} interactionCount={memory.interactionCount} paused={paused} />
 
       <MemorySection title="Your rules" eyebrow="Written by you · used in every reply">
         <ReplyRules rules={profile.replyRules} />

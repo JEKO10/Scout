@@ -10,6 +10,7 @@ import {
   importedPostsTable,
   leadsTable,
   opportunitiesTable,
+  peerPostStatsTable,
   postsTable,
   scoutCandidatesTable,
   trendsTable,
@@ -35,6 +36,8 @@ export type RemovalCounts = {
   /** The user's own posts */
   ownPosts?: number;
   peerBios?: number;
+  /** Day 51: derived numbers of removed competitor posts */
+  peerStats?: number;
   trendTexts?: number;
 };
 
@@ -107,6 +110,17 @@ export async function removeXContent(
         .returning({ id: growthPeersTable.id })
     ).length;
   }
+  // Day 51: derived numbers of removed competitor posts go too, so they're never shown as a "top post"
+  counts.peerStats = (
+    await db
+      .delete(peerPostStatsTable)
+      .where(
+        sql`(${postIds.length ? inArray(peerPostStatsTable.platformPostId, postIds) : sql`false`} or ${
+          authorIds.length ? inArray(peerPostStatsTable.peerId, db.select({ id: growthPeersTable.id }).from(growthPeersTable).where(inArray(growthPeersTable.platformUserId, authorIds))) : sql`false`
+        })`,
+      )
+      .returning({ id: peerPostStatsTable.platformPostId })
+  ).length;
   counts.trendTexts = await clearTrendTexts(candidates.map((row) => row.id));
   return counts;
 }

@@ -26,15 +26,20 @@ export function CreateContent({
   defaultGoal,
   trend,
   plan = null,
+  initialTopic = "",
+  fromCompetitors = false,
 }: {
   defaultGoal: ContentGoal;
   trend: { id: string; label: string } | null;
   /** Started from a calendar day: the new draft goes on that day (09:00) */
   plan?: { date: string; timeZone: string } | null;
+  /** Day 51: a topic carried over from Competitor Intelligence (the topic only, never a competitor's post) */
+  initialTopic?: string;
+  fromCompetitors?: boolean;
 }) {
   const router = useRouter();
   const [goal, setGoal] = useState<ContentGoal>(defaultGoal);
-  const [topic, setTopic] = useState("");
+  const [topic, setTopic] = useState(initialTopic);
   const [format, setFormat] = useState<ContentFormat>("post");
   const [tone, setTone] = useState<ContentTone>("conversational");
   const [length, setLength] = useState<ContentLength>("medium");
@@ -73,6 +78,12 @@ export function CreateContent({
         <p className="memory-note">
           For your calendar: the draft is planned for <strong>{plan.date}</strong> at 09:00 ({plan.timeZone}). You can change the time
           after.
+        </p>
+      )}
+      {fromCompetitors && (
+        <p className="memory-note">
+          From Competitor Intelligence{initialTopic ? <> : <strong>{initialTopic}</strong></> : null}. Scout writes your own post from your Scout Brain;
+          it never copies or imitates another account&apos;s posts. Nothing is written until you click.
         </p>
       )}
       {trend && (

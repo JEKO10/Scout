@@ -8984,3 +8984,217 @@ a.stat-card:hover {
   gap: 10px;
   margin-top: 4px;
 }
+
+/* Day 51: Competitor Intelligence */
+.ci-page .dash-card {
+  margin-top: 20px;
+}
+
+.ci-summary {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.ci-preliminary {
+  border-radius: 10px;
+  background: #fff7e6;
+  padding: 8px 12px;
+  color: #8a5a00;
+  font-size: 13px;
+}
+
+.ci-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.ci-jump a,
+.ci-tab {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  padding: 6px 12px;
+  color: var(--ink);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.ci-jump a:hover,
+.ci-tab:hover {
+  border-color: var(--blue);
+}
+
+.ci-tab[aria-current="page"] {
+  border-color: var(--blue);
+  background: var(--blue-light);
+  color: var(--accent-foreground);
+  font-weight: 600;
+}
+
+.ci-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 14px;
+}
+
+.ci-actions,
+.ci-competitors,
+.ci-posts,
+.ci-patterns,
+.ci-gaps,
+.ci-examples {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+}
+
+.ci-action,
+.ci-competitor,
+.ci-post,
+.ci-pattern,
+.ci-gaps li {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  padding: 14px 16px;
+}
+
+.ci-action h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 620;
+}
+
+.ci-action p,
+.ci-post-text {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
+.ci-next {
+  justify-self: start;
+  margin-top: 4px;
+}
+
+.ci-competitors {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+}
+
+.ci-competitor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ci-competitor .strategy-pill[data-freshness="recent"] {
+  background: #e8f8ee;
+  color: #157a3d;
+}
+
+.ci-competitor .strategy-pill[data-freshness="older"],
+.ci-competitor .strategy-pill[data-freshness="insufficient"],
+.ci-competitor .strategy-pill[data-freshness="none"] {
+  background: var(--surface);
+  color: var(--muted-ink);
+}
+
+.ci-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.ci-facts dt {
+  color: var(--muted-ink);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ci-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.ci-post-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.ci-post-text {
+  white-space: pre-line;
+}
+
+.ci-post-metrics {
+  color: var(--muted-ink);
+  font-size: 12px;
+}
+
+.ci-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 14px;
+}
+
+.ci-bar-row span {
+  color: var(--muted-ink);
+  font-size: 13px;
+}
+
+.ci-bar {
+  overflow: hidden;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.ci-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--blue);
+}
+
+.ci-pattern[data-avoided] {
+  opacity: 0.65;
+}
+
+.ci-examples li {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .ci-action,
+  .ci-competitor,
+  .ci-post,
+  .ci-pattern,
+  .ci-gaps li {
+    padding: 12px;
+  }
+
+  .ci-next {
+    justify-self: stretch;
+    text-align: center;
+  }
+}

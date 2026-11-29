@@ -1,0 +1,1 @@
+ALTER TABLE "peer_post_stats" ADD COLUMN "formats" text[];

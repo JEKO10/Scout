@@ -577,6 +577,11 @@ async function Strategy({ searchParams }: { searchParams: PageProps<"/strategy">
           <h2 id="peers-title">Peer intelligence</h2>
           <span className="strategy-pill">{PEER_MODE_LABEL[peerMode]}</span>
         </div>
+        <p>
+          <Link href="/competitors" className="text-link">
+            Open Competitor Intelligence: top posts, formats, topics and gaps →
+          </Link>
+        </p>
         <p className="memory-note">
           Accounts you&apos;d like to learn from. Scout compares each account&apos;s posts with its own other posts (never raw numbers
           across accounts) and turns patterns into ideas to test. {peerMode === "selected"

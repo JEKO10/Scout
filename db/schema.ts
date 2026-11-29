@@ -1642,6 +1642,8 @@ export const peerPostStatsTable = pgTable(
     hookType: text().notNull(),
     /** The user's topic labels found in the post (at the time it was read) */
     topics: text().array().notNull().default(sql`'{}'::text[]`),
+    /** Day 51: content formats by deterministic rules (lib/competitors/formats); null: recorded before Day 51, unknown */
+    formats: text().array(),
     likes: integer(),
     replies: integer(),
     reposts: integer(),

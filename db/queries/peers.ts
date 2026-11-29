@@ -12,6 +12,7 @@ import {
   watchlistAccountsTable,
   xPostsTable,
 } from "@/db/schema";
+import { classifyFormats } from "@/lib/competitors/formats";
 import { hookType, lengthBucket } from "@/lib/growth/analyze";
 import type { PeerStat } from "@/lib/strategy/peers";
 import { PEER_STATS_RETENTION_DAYS } from "@/lib/strategy/types";
@@ -135,6 +136,8 @@ export async function ingestPeerStats(peers: Pick<GrowthPeer, "id" | "platformUs
         lengthBucket: lengthBucket(post.content),
         hookType: hookType(post.content),
         topics: matchTopics(post.content, topics),
+        // Day 51: deterministic formats, so patterns hold after the post text expires
+        formats: classifyFormats(post.content),
         likes: post.metrics?.likes ?? null,
         replies: post.metrics?.replies ?? null,
         reposts: post.metrics?.reposts ?? null,
@@ -153,6 +156,7 @@ export async function ingestPeerStats(peers: Pick<GrowthPeer, "id" | "platformUs
         replies: sql`coalesce(excluded."replies", ${t.replies})`,
         reposts: sql`coalesce(excluded."reposts", ${t.reposts})`,
         impressions: sql`coalesce(excluded."impressions", ${t.impressions})`,
+        formats: sql`excluded."formats"`,
       },
     });
   return rows.length;

@@ -79,6 +79,7 @@ const explore = [
   { href: "/trends", label: "Trend Scout", icon: "trend" },
   { href: "/calendar", label: "Calendar", icon: "calendar" },
   { href: "/strategy", label: "Growth Strategy", icon: "flag" },
+  { href: "/competitors", label: "Competitors", icon: "eye" },
   { href: "/automations", label: "Automations", icon: "bolt" },
   { href: "/memory", label: "Memory", icon: "brain" },
   // Day 47.1: a development tool, shown only to plans that include it (Internal)

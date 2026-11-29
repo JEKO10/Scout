@@ -13,11 +13,14 @@ import { getDrafts, getTrendsForContent } from "@/db/queries/content";
 import { getTrend } from "@/db/queries/trends";
 import type { Profile } from "@/db/schema";
 import { requireProfile } from "@/lib/auth/session";
+import { handoffTopic } from "@/lib/competitors/handoff";
 import { isValidTimeZone } from "@/lib/content/calendar";
 import { CONTENT_REPLY_GENERATIONS_HINT } from "@/lib/content/hints";
 import { type ContentGoal, DRAFT_STATUSES,type DraftStatus } from "@/lib/content/types";
 import { formatRelative } from "@/lib/format";
 import { STATUS_LABEL } from "@/lib/trends/labels";
+import { explicitPreferences } from "@/services/personalization/personalization";
+import { userTopics } from "@/services/strategy/peers";
 
 export const metadata: Metadata = { title: "Content Studio" };
 
@@ -53,6 +56,10 @@ async function Studio({ searchParams }: { searchParams: PageProps<"/studio">["se
   const planDate = /^\d{4}-\d{2}-\d{2}$/.test(one(params.plan)) ? one(params.plan) : null;
   const plan = planDate ? { date: planDate, timeZone: isValidTimeZone(one(params.tz)) ? one(params.tz) : "UTC" } : null;
   const q = one(params.q).trim().slice(0, 80);
+  // Day 51: a topic handed over from Competitor Intelligence. Untrusted URL input:
+  // kept only when it names one of the user's own topics, prefilled only, nothing generated
+  const fromCompetitors = one(params.from) === "competitors";
+  const initialTopic = fromCompetitors ? handoffTopic(params.topic, [...userTopics(profile), ...explicitPreferences(profile).want]) : "";
   const status = (DRAFT_STATUSES as readonly string[]).includes(one(params.status)) ? (one(params.status) as DraftStatus) : undefined;
 
   const [drafts, trends] = await Promise.all([getDrafts(profile.id, { q: q || undefined, status }), getTrendsForContent(profile.id)]);
@@ -76,7 +83,7 @@ async function Studio({ searchParams }: { searchParams: PageProps<"/studio">["se
 
       <div className="discovery-layout">
         <div>
-          <CreateContent defaultGoal={defaultGoal(profile)} trend={trend ? { id: trend.id, label: trend.label } : null} plan={plan} />
+          <CreateContent defaultGoal={defaultGoal(profile)} trend={trend ? { id: trend.id, label: trend.label } : null} plan={plan} initialTopic={initialTopic} fromCompetitors={fromCompetitors} />
           <InfoHint text="About costs">{CONTENT_REPLY_GENERATIONS_HINT}</InfoHint>
 
           {trends.length > 0 && (

@@ -3,6 +3,7 @@ import {
   type AnyPgColumn,
   bigint,
   boolean,
+  check,
   date,
   doublePrecision,
   index,
@@ -26,6 +27,8 @@ import type {
   StoredVoiceBrain,
 } from "../lib/ai/schemas/scoutBrain";
 import type { AutomationAction, AutomationActionResult, AutomationConditions } from "../lib/automations/types";
+import type { AgentBrief, AgentTaskStatus, AgentTaskType } from "../lib/autopilot/tasks";
+import type { SpecialistRole } from "../lib/autopilot/team";
 import type { AutopilotGoal, AutopilotPlanStatus, AutopilotStep, AutopilotTemplate } from "../lib/autopilot/types";
 import { PLAN_IDS, type UsageLimits } from "../lib/billing/plans";
 import type { ContentReview, IdeaSuggestion } from "../lib/content/types";
@@ -2223,3 +2226,53 @@ export const autopilotPlansTable = pgTable(
 );
 
 export type AutopilotPlan = typeof autopilotPlansTable.$inferSelect;
+
+// ---- Day 54 Agent Execution ------------------------------------------------------
+
+/**
+ * One specialist task the user explicitly approved, run once: the audit
+ * record, the idempotency guard and the result. requestId is minted when the
+ * user opens the task's preview: a double click, a browser retry or a
+ * repeated request finds this row instead of running again; the partial
+ * unique index lets only one run per source at a time (two tabs). Stores
+ * pointers and Scout's own short brief, never third-party post text or tokens.
+ */
+export const agentTasksTable = pgTable(
+  "agent_tasks",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    profileId: uuid()
+      .notNull()
+      .references(() => profilesTable.id, { onDelete: "cascade" }),
+    type: text().$type<AgentTaskType>().notNull(),
+    /** The Scout Team role it belongs to */
+    role: text().$type<SpecialistRole>().notNull(),
+    /** The plan it was started from, if any (kept when the plan goes) */
+    planId: uuid().references(() => autopilotPlansTable.id, { onDelete: "set null" }),
+    /** What it ran on, validated server-side: "trend:<uuid>", "topic:<label>", "lead:<uuid>", "plan:<uuid>" */
+    sourceKey: text().notNull(),
+    /** One per user approval (from the preview the user confirmed) */
+    requestId: uuid().notNull(),
+    status: text().$type<AgentTaskStatus>().notNull().default("running"),
+    /** It could use the AI budget (Prepare Content) */
+    paid: boolean().notNull().default(false),
+    /** Prepare Content: the draft Content Studio created (null once the user deletes it) */
+    draftId: uuid().references(() => contentDraftsTable.id, { onDelete: "set null" }),
+    /** Research and lead briefs: Scout's own short text with source references (≤ 8 KB) */
+    result: jsonb().$type<AgentBrief>(),
+    /** Why it didn't finish, in the user's words (never a raw provider error) */
+    error: text(),
+    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp({ withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index().on(t.profileId, t.createdAt.desc()),
+    uniqueIndex("agent_tasks_request").on(t.profileId, t.requestId),
+    uniqueIndex("agent_tasks_one_running").on(t.profileId, t.type, t.sourceKey).where(sql`${t.status} = 'running'`),
+    check("agent_tasks_type", sql`${t.type} in ('prepare_content', 'research_brief', 'lead_brief')`),
+    check("agent_tasks_status", sql`${t.status} in ('running', 'succeeded', 'insufficient', 'failed', 'interrupted')`),
+  ],
+);
+
+export type AgentTask = typeof agentTasksTable.$inferSelect;

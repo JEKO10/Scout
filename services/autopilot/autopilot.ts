@@ -54,6 +54,7 @@ import { studioHref } from "@/lib/competitors/analysis";
 import { isValidTimeZone, zonedParts } from "@/lib/content/calendar";
 import { matchPreference } from "@/lib/scout/replyPreferences";
 import { track } from "@/services/analytics/track";
+import { type AutopilotTasks, loadTasks, taskOptions } from "@/services/autopilot/tasks";
 import { loadCompetitorIntelligence } from "@/services/competitors/intelligence";
 import { loadInbox } from "@/services/inbox/inbox";
 import { explicitPreferences } from "@/services/personalization/personalization";
@@ -120,6 +121,8 @@ export type AutopilotData = {
   history: { id: string; goalLabel: string; customGoal: string | null; status: AutopilotPlanStatus; statusLabel: string; steps: number; at: Date }[];
   /** Day 53: the open plan's Scout Team (derived on every view, never stored) */
   team: TeamView | null;
+  /** Day 54: what the team can run (on the user's approval), recent runs and an opened result */
+  tasks: AutopilotTasks;
   /** The goal the user set in onboarding (context only; Autopilot never changes it) */
   profileGoal: string | null;
 };
@@ -429,9 +432,9 @@ async function teamEvidence(profile: Profile, plan: AutopilotPlan, view: PlanVie
   };
 }
 
-async function loadTeam(profile: Profile, plan: AutopilotPlan, view: PlanView, facts: StepFacts, hasStrategy: boolean, now: Date): Promise<TeamView> {
+async function loadTeam(profile: Profile, plan: AutopilotPlan, view: PlanView, facts: StepFacts, hasStrategy: boolean, now: Date): Promise<{ team: TeamView; evidence: TeamEvidence }> {
   const evidence = await teamEvidence(profile, plan, view, facts, hasStrategy, now);
-  return buildTeam(
+  const team = buildTeam(
     {
       id: view.id,
       status: view.status,
@@ -451,18 +454,29 @@ async function loadTeam(profile: Profile, plan: AutopilotPlan, view: PlanView, f
     },
     evidence,
   );
+  return { team, evidence };
 }
 
 /** The Autopilot page: from the database only, whatever the user's budget */
-export async function loadAutopilot(profile: Profile, { viewId, now = new Date() }: { viewId?: string; now?: Date } = {}): Promise<AutopilotData> {
-  const [open, history] = await Promise.all([getOpenPlan(profile.id), getPlanHistory(profile.id)]);
+export async function loadAutopilot(
+  profile: Profile,
+  { viewId, taskId, now = new Date() }: { viewId?: string; taskId?: string; now?: Date } = {},
+): Promise<AutopilotData> {
+  const [open, history, taskData] = await Promise.all([getOpenPlan(profile.id), getPlanHistory(profile.id), loadTasks(profile, taskId, now)]);
   const viewed = viewId ? history.find((p) => p.id === viewId) : undefined;
   const [described, viewing] = await Promise.all([open ? describePlanWithFacts(profile, open, now) : null, viewed ? describePlan(profile, viewed, now) : null]);
-  const team = open && described ? await loadTeam(profile, open, described.view, described.facts, described.hasStrategy, now) : null;
+  const loaded = open && described ? await loadTeam(profile, open, described.view, described.facts, described.hasStrategy, now) : null;
+  const team = loaded?.team ?? null;
+  // Day 54: offered only; nothing runs without the user's confirmation
+  const options =
+    open && described && loaded
+      ? await taskOptions(profile, { id: open.id, status: open.status, steps: described.view.steps, rawSteps: open.steps }, loaded.evidence.trends, now)
+      : {};
   return {
     plan: described?.view ?? null,
     viewing,
     team,
+    tasks: { options, ...taskData },
     history: history.map((p) => ({
       id: p.id,
       goalLabel: GOAL_LABEL[p.goal],

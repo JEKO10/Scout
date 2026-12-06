@@ -1,6 +1,8 @@
 import Link from "next/link";
 
-import { READINESS_LABEL, type SpecialistStage, type TeamView } from "@/lib/autopilot/team";
+import { TaskLauncher } from "@/components/autopilot/TaskLauncher";
+import { READINESS_LABEL, type SpecialistRole, type SpecialistStage, type TeamView } from "@/lib/autopilot/team";
+import type { TaskOption } from "@/services/autopilot/tasks";
 
 // Day 53 "Your Scout Team": the plan seen through Scout's specialist roles.
 // Server-rendered from derived state: no client code, no polling, nothing
@@ -19,7 +21,7 @@ function Go({ href, label, external, primary = false }: { href: string; label: s
   );
 }
 
-function Stage({ stage, roleNames }: { stage: SpecialistStage; roleNames: Map<string, string> }) {
+function Stage({ stage, roleNames, option }: { stage: SpecialistStage; roleNames: Map<string, string>; option?: TaskOption }) {
   const uses = stage.dependsOn.map((role) => roleNames.get(role)).filter(Boolean);
   const showAction = stage.action && (stage.status === "ready" || stage.status === "waiting_for_user" || stage.status === "unavailable");
   return (
@@ -48,11 +50,12 @@ function Stage({ stage, roleNames }: { stage: SpecialistStage; roleNames: Map<st
           <Go href={stage.action.href} label={stage.action.label} external={stage.action.external} />
         </div>
       )}
+      {option && <div className="team-stage-action">{<TaskLauncher option={option} />}</div>}
     </li>
   );
 }
 
-export function ScoutTeam({ team }: { team: TeamView }) {
+export function ScoutTeam({ team, options = {} }: { team: TeamView; options?: Partial<Record<SpecialistRole, TaskOption>> }) {
   const roleNames = new Map(team.stages.map((s) => [s.role, s.label]));
   const next = team.chief.next;
   return (
@@ -71,12 +74,12 @@ export function ScoutTeam({ team }: { team: TeamView }) {
       </div>
       <ul className="team-stages">
         {team.stages.map((stage) => (
-          <Stage key={stage.id} stage={stage} roleNames={roleNames} />
+          <Stage key={stage.id} stage={stage} roleNames={roleNames} option={options[stage.role]} />
         ))}
       </ul>
       <p className="ap-muted ap-small">
         These specialists are roles over Scout&apos;s existing tools, not separate AIs working in the background. Nothing runs, posts or replies on
-        its own: each one shows what Scout already has and opens the page where you decide.
+        its own: a task runs only when you confirm it in its preview, once, and never starts another.
       </p>
     </section>
   );

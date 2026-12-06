@@ -11,6 +11,12 @@ import { loadAutopilot } from "@/services/autopilot/autopilot";
 
 export const metadata: Metadata = { title: "Autopilot" };
 
+// Day 54: a task's Server Action runs at most this long (TASK_MAX_SECONDS in
+// lib/autopilot/tasks.ts; a literal because Next reads it statically). A
+// stale running task is only settled well after it, so recovery never
+// overlaps a request that's still in flight.
+export const maxDuration = 180;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function AutopilotPage({ searchParams }: PageProps<"/autopilot">) {
@@ -30,7 +36,9 @@ async function Autopilot({ searchParams }: { searchParams: PageProps<"/autopilot
   const params = await searchParams;
   // A past plan to open: only an id shape; the service only finds the user's own
   const viewId = typeof params.plan === "string" && UUID.test(params.plan) ? params.plan : undefined;
-  const data = await loadAutopilot(profile, { viewId }).catch((error: unknown) => {
+  // Day 54: a task result to open (only an id shape; the service finds only the user's own)
+  const taskId = typeof params.task === "string" && UUID.test(params.task) ? params.task : undefined;
+  const data = await loadAutopilot(profile, { viewId, taskId }).catch((error: unknown) => {
     if (!isMissingSchemaError(error)) throw error;
     console.error(missingSchemaMessage("Autopilot", "autopilot"));
     return null;

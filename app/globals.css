@@ -9675,3 +9675,109 @@ a.stat-card:hover {
   color: var(--muted-ink);
   font-size: 13px;
 }
+
+/* Day 54: specialist tasks */
+.task-preview {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--blue);
+  border-radius: 12px;
+  background: var(--card);
+  padding: 12px 14px;
+  font-size: 14px;
+}
+
+.task-preview-title {
+  font-weight: 620;
+}
+
+.task-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 10px;
+  margin: 0;
+}
+
+.task-facts dt {
+  color: var(--muted-ink);
+  font-size: 13px;
+}
+
+.task-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.task-facts select {
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 4px 8px;
+}
+
+.task-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.task-confirm input {
+  margin-top: 3px;
+}
+
+.task-buttons,
+.task-stage-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 8px;
+}
+
+.task-brief {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.task-brief h4 {
+  font-size: 14px;
+  font-weight: 620;
+}
+
+.task-brief ul {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+  padding-left: 18px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.task-next {
+  border-radius: 10px;
+  background: var(--blue-light);
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+@media (max-width: 480px) {
+  .task-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ap-status[data-status="failed"],
+.ap-status[data-status="interrupted"] {
+  background: #fdecec;
+  color: #991b1b;
+}
+
+.ap-status[data-status="insufficient"],
+.ap-status[data-status="running"] {
+  background: #fff4e0;
+  color: #92400e;
+}

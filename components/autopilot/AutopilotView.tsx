@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { AutopilotButton, GoalPicker } from "@/components/autopilot/AutopilotControls";
 import { ScoutTeam } from "@/components/autopilot/ScoutTeam";
+import { TaskResults } from "@/components/autopilot/TaskResults";
 import { TitleWithHint } from "@/components/InfoHint";
 import { stepGuidance } from "@/lib/autopilot/team";
 import { STEP_STATUS_LABEL } from "@/lib/autopilot/types";
@@ -156,6 +157,8 @@ export function AutopilotView({ data }: { data: AutopilotData }) {
         </div>
       </section>
 
+      <TaskResults tasks={data.tasks} />
+
       {plan && (
         <section className="dash-card ap-plan" aria-labelledby="ap-plan-title">
           <PlanHeader plan={plan} />
@@ -193,7 +196,7 @@ export function AutopilotView({ data }: { data: AutopilotData }) {
             <p className="ap-note">Every step is done or set aside. Finish the plan, or refresh it with today&apos;s data.</p>
           )}
 
-          {team && <ScoutTeam team={team} />}
+          {team && <ScoutTeam team={team} options={data.tasks.options} />}
 
           <h3 className="ap-timeline-title">All steps</h3>
           <Timeline plan={plan} guidance={guidance} />

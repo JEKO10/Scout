@@ -54,12 +54,17 @@ export async function topicPreferencesFor(profile: Profile): Promise<TopicPrefer
   return { want: explicit.want, avoid: explicit.avoid, learnedPoints: applied.topicPoints };
 }
 
-export async function loadCompetitorIntelligence(profile: Profile, now = new Date()): Promise<CompetitorIntelligence> {
+export async function loadCompetitorIntelligence(
+  profile: Profile,
+  now = new Date(),
+  /** Day 52: false reads the stored stats only (no write at all), for read-only callers like Autopilot */
+  { ingest = true }: { ingest?: boolean } = {},
+): Promise<CompetitorIntelligence> {
   const peers = await listPeers(profile.id);
   const topics = userTopics(profile);
   const lowerTopics = new Map(topics.map((t) => [t.toLowerCase(), t]));
   // Copies posts Scout already read (scans, refreshes) into stats: database only, no X call
-  if (peers.length) await ingestPeerStats(peers, topics, now);
+  if (ingest && peers.length) await ingestPeerStats(peers, topics, now);
   const [rows, conversationRows, prefs] = await Promise.all([
     peers.length ? competitorPostRows(profile.id, now) : Promise.resolve([]),
     recentConversationTexts(profile.id, CONVERSATION_DAYS, now),

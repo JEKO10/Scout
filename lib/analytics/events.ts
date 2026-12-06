@@ -72,6 +72,9 @@ export const SERVER_EVENTS = [
   "beta_request_created",
   // Day 50: personalization switched on/off (the switch only, never preferences)
   "personalization_toggled",
+  // Day 52 Autopilot (goal key, counts and actions only; never the custom goal's words)
+  "autopilot_plan_built",
+  "autopilot_plan_action",
 ] as const;
 
 export type ClientEvent = (typeof CLIENT_EVENTS)[number];

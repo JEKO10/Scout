@@ -69,6 +69,9 @@ export const INBOX_CAPS = {
   recommendations: 1,
 } as const;
 
+/** Day 52: the same caps, widened by Autopilot when it picks a plan's steps (Home keeps INBOX_CAPS) */
+export type InboxCaps = { [K in keyof typeof INBOX_CAPS]: number };
+
 /** Older than this, an item no longer shows (it's kept where it came from) */
 export const INBOX_MAX_AGE_HOURS = {
   conversation: 48,

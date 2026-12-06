@@ -10,6 +10,7 @@ import { WritePostButton } from "@/components/inbox/WritePostButton";
 import { isMissingSchemaError } from "@/db/schemaErrors";
 import { requireProfile } from "@/lib/auth/session";
 import { cardAnchor } from "@/lib/briefing/briefing";
+import { openPlanSummary } from "@/services/autopilot/autopilot";
 import { loadDailyBriefing } from "@/services/briefing/dailyBriefing";
 import { loadInbox } from "@/services/inbox/inbox";
 
@@ -70,6 +71,11 @@ async function Home({ searchParams }: { searchParams: PageProps<"/dashboard">["s
   const { items } = inbox;
   // Day 49: today's priorities, from the same items (no AI, no X); each points at its card below
   const briefing = await loadDailyBriefing(profile, inbox);
+  // Day 52: a link to the user's Autopilot plan, if one is open (the briefing itself is unchanged)
+  const autopilot = await openPlanSummary(profile.id).catch((error: unknown) => {
+    if (isMissingSchemaError(error)) return null;
+    throw error;
+  });
   // The number it has in the briefing (01–03), on the cards still waiting
   const priorityOf = new Map(briefing.priorities.flatMap((p, i) => (p.status === "pending" ? [[p.key, i] as const] : [])));
   const dateLabel = new Intl.DateTimeFormat("en", { weekday: "long", month: "long", day: "numeric", timeZone: inbox.local.tz }).format(new Date());
@@ -107,6 +113,12 @@ async function Home({ searchParams }: { searchParams: PageProps<"/dashboard">["s
 
       <footer className="inbox-foot">
         {items.length > 0 && !items.some((i) => i.type === "post") && <WritePostButton quiet />}
+        {autopilot && (
+          <Link href="/autopilot" className="text-link">
+            {autopilot.status === "active" ? "Your Autopilot plan" : autopilot.status === "paused" ? "Your paused Autopilot plan" : "Your Autopilot plan (not started)"}: {autopilot.goalLabel}{" "}
+            <span aria-hidden="true">→</span>
+          </Link>
+        )}
         <Link href="/dashboard/overview" className="text-link">
           See everything <span aria-hidden="true">→</span>
         </Link>

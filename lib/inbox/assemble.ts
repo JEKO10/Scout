@@ -2,7 +2,7 @@
 // the service loads the rows, this decides what shows, in what order, once.
 
 import { POINTS } from "./learning";
-import { INBOX_CAPS, type InboxItem, type InboxPreferences, type InboxSummary, URGENT } from "./types";
+import { INBOX_CAPS, type InboxCaps, type InboxItem, type InboxPreferences, type InboxSummary, URGENT } from "./types";
 
 export type InboxSources = {
   conversations: {
@@ -115,6 +115,8 @@ export function assembleInbox(
   handledToday: ReadonlySet<"post" | "reply"> = new Set(),
   /** Day 44: the user's Brain topics and expertise, lowercased, for "why" */
   coreTopics: ReadonlySet<string> = new Set(),
+  /** Day 52: Autopilot reads a wider selection in the same order; Home always uses INBOX_CAPS */
+  caps: InboxCaps = INBOX_CAPS,
 ): InboxItem[] {
   const items: InboxItem[] = [];
   const shownEntities = new Set<string>();
@@ -135,7 +137,7 @@ export function assembleInbox(
     const key = `lead:${lead.id}`;
     if (hidden.has(key)) continue;
     if (lead.opportunityId && hidden.has(`opportunity:${lead.opportunityId}`)) continue;
-    if (items.filter((i) => i.type === "lead").length >= INBOX_CAPS.leads) break;
+    if (items.filter((i) => i.type === "lead").length >= caps.leads) break;
     leadPosts.add(lead.platformPostId);
     if (lead.opportunityId) leadPosts.add(`opportunity:${lead.opportunityId}`);
     shownEntities.add(lead.id);
@@ -177,7 +179,7 @@ export function assembleInbox(
   const conversations: typeof ranked = [];
   for (const pass of [MAX_FAVORED_CONVERSATIONS, Infinity]) {
     for (const c of ranked) {
-      if (conversations.length >= INBOX_CAPS.conversations || conversations.includes(c)) continue;
+      if (conversations.length >= caps.conversations || conversations.includes(c)) continue;
       if (c.favored && conversations.filter((x) => x.favored).length >= pass) continue;
       conversations.push(c);
     }
@@ -187,7 +189,7 @@ export function assembleInbox(
   for (const c of conversations) {
     const ageHours = (now.getTime() - (c.postedAt ?? c.createdAt).getTime()) / 3_600_000;
     const urgent = (c.score ?? 0) >= URGENT.score && ageHours <= URGENT.hours;
-    const withReply = c.reply && replies < INBOX_CAPS.replies;
+    const withReply = c.reply && replies < caps.replies;
     if (withReply) replies++;
     shownEntities.add(c.id);
     const base = {
@@ -225,7 +227,7 @@ export function assembleInbox(
     );
   }
 
-  const posts = sources.posts.filter((p) => !hidden.has(`draft:${p.id}`)).slice(0, INBOX_CAPS.posts);
+  const posts = sources.posts.filter((p) => !hidden.has(`draft:${p.id}`)).slice(0, caps.posts);
   for (const post of posts) {
     items.push({
       key: `draft:${post.id}`,
@@ -254,7 +256,7 @@ export function assembleInbox(
     const missing = (reminder.needs ?? []).filter((need) => !ready[need]);
     if (reminder.needs?.length && missing.length === 0) continue;
     const prepare = missing.filter((need) => canPrepare[need]);
-    if (reminders >= INBOX_CAPS.reminders) break;
+    if (reminders >= caps.reminders) break;
     reminders++;
     shownEntities.add(reminder.entityId);
     items.push({
@@ -272,7 +274,7 @@ export function assembleInbox(
     });
   }
 
-  for (const rec of sources.recommendations.filter((r) => !hidden.has(r.key)).slice(0, INBOX_CAPS.recommendations)) {
+  for (const rec of sources.recommendations.filter((r) => !hidden.has(r.key)).slice(0, caps.recommendations)) {
     items.push({
       key: rec.key,
       type: "recommendation",

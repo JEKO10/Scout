@@ -41,6 +41,13 @@ const icons: Record<string, ReactNode> = {
     </>
   ),
   trend: <path d="m3 17 6-6 4 4 8-8M15 7h6v6" />,
+  route: (
+    <>
+      <circle cx="6" cy="19" r="2" />
+      <circle cx="18" cy="5" r="2" />
+      <path d="M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H16" />
+    </>
+  ),
   pen: <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4" />,
   calendar: (
     <>
@@ -65,6 +72,8 @@ const icons: Record<string, ReactNode> = {
 // away under "Explore tools" (all routes unchanged)
 const primary = [
   { href: "/dashboard", label: "Home", icon: "home" },
+  // Day 52: approval-first growth plans
+  { href: "/autopilot", label: "Autopilot", icon: "route" },
   { href: "/studio", label: "Content", icon: "pen" },
   { href: "/growth", label: "Growth", icon: "chart" },
 ];

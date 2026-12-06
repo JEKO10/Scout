@@ -26,6 +26,7 @@ import type {
   StoredVoiceBrain,
 } from "../lib/ai/schemas/scoutBrain";
 import type { AutomationAction, AutomationActionResult, AutomationConditions } from "../lib/automations/types";
+import type { AutopilotGoal, AutopilotPlanStatus, AutopilotStep, AutopilotTemplate } from "../lib/autopilot/types";
 import { PLAN_IDS, type UsageLimits } from "../lib/billing/plans";
 import type { ContentReview, IdeaSuggestion } from "../lib/content/types";
 import type { DeclineReason, InboxDecision, InboxItemType, RevisionKind } from "../lib/inbox/types";
@@ -2180,3 +2181,45 @@ export const publicRateLimitsTable = pgTable(
 );
 
 export type BetaRequest = typeof betaRequestsTable.$inferSelect;
+
+// ---- Day 52 Autopilot ----------------------------------------------------------
+
+/**
+ * One growth plan: a goal and an ordered list of steps, each pointing at an
+ * existing Scout record (by its Home key) or a Scout page. Only pointers and
+ * the user's own decisions on the plan are stored (skipped, marked done):
+ * never third-party post text. Where a step stands is read from its source
+ * on every view. At most one open plan (draft, active or paused) per user,
+ * by the partial unique index, so concurrent clicks can't make two.
+ */
+export const autopilotPlansTable = pgTable(
+  "autopilot_plans",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    profileId: uuid()
+      .notNull()
+      .references(() => profilesTable.id, { onDelete: "cascade" }),
+    /** lib/autopilot/types AUTOPILOT_GOALS */
+    goal: text().$type<AutopilotGoal>().notNull(),
+    /** The user's own words for a custom goal (validated, ≤ 140 characters); shown, never sent to AI */
+    customGoal: text(),
+    /** The workflow template the steps came from */
+    template: text().$type<AutopilotTemplate>().notNull(),
+    status: text().$type<AutopilotPlanStatus>().notNull().default("draft"),
+    steps: jsonb().$type<AutopilotStep[]>().notNull().default(sql`'[]'::jsonb`),
+    /** Brain topics the custom goal names (matched deterministically), for ordering */
+    focusTopics: text().array().notNull().default(sql`'{}'::text[]`),
+    /** Bumped on every change: updates are compare-and-set on it */
+    version: integer().notNull().default(1),
+    activatedAt: timestamp({ withTimezone: true }),
+    completedAt: timestamp({ withTimezone: true }),
+    archivedAt: timestamp({ withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index().on(t.profileId, t.createdAt.desc()),
+    uniqueIndex("autopilot_plans_one_open").on(t.profileId).where(sql`${t.status} in ('draft', 'active', 'paused')`),
+  ],
+);
+
+export type AutopilotPlan = typeof autopilotPlansTable.$inferSelect;

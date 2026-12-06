@@ -59,6 +59,7 @@ import { preferenceGuidance } from "@/lib/inbox/learning";
 import {
   DECLINE_REASONS,
   INBOX_MAX_AGE_HOURS,
+  type InboxCaps,
   type InboxDecision,
   type InboxItem,
   type InboxItemType,
@@ -146,7 +147,7 @@ function isHidden(decision: InboxDecisionRow, now: Date): boolean {
 }
 
 /** Everything the Inbox shows, from stored data. No AI, no X. */
-export async function loadInbox(profile: Profile, now = new Date()) {
+export async function loadInbox(profile: Profile, now = new Date(), caps?: InboxCaps) {
   const local = await localNow(profile.id, now);
   const [opportunities, leads, drafts, autoItems, followUps, tasks, experiments, prefs] = await Promise.all([
     freshOpportunities(profile.id, now, INBOX_MAX_AGE_HOURS.conversation),
@@ -232,7 +233,7 @@ export async function loadInbox(profile: Profile, now = new Date()) {
     [...(brain?.interests.topics.map((t) => t.label) ?? []), ...(brain?.interests.expertise?.map((e) => e.area) ?? [])].map((t) => t.trim().toLowerCase()).filter(Boolean),
   );
   const items = [
-    ...assembleInbox(sources, hidden, prefs, now, handledToday, coreTopics).map((item) => ({ ...item, meta: metaFor(item) })),
+    ...assembleInbox(sources, hidden, prefs, now, handledToday, coreTopics, caps).map((item) => ({ ...item, meta: metaFor(item) })),
     ...(await publishItems(profile, now, local.tz)),
   ].sort(compareItems);
   // Day 49: the user's local day, for the Daily Briefing (same time zone and fallback as above)

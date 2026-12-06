@@ -1,8 +1,19 @@
 import "server-only";
 
-import { countPeers, draftsCreatedSince, getOpenPlan, getPlan, getPlanHistory, insertDraftPlan, leadTotals, stepSources, updatePlan } from "@/db/queries/autopilot";
+import {
+  countPeers,
+  draftsCreatedSince,
+  getOpenPlan,
+  getPlan,
+  getPlanHistory,
+  insertDraftPlan,
+  latestSnapshotAt,
+  leadTotals,
+  stepSources,
+  updatePlan,
+} from "@/db/queries/autopilot";
 import { getBriefing, publishedKeys } from "@/db/queries/briefings";
-import { getProfileTimeZone } from "@/db/queries/content";
+import { getProfileTimeZone, getTrendsForContent } from "@/db/queries/content";
 import { getDecisions } from "@/db/queries/inbox";
 import { getActiveStrategy } from "@/db/queries/strategy";
 import { countActiveWatchlist } from "@/db/queries/watchlist";
@@ -22,6 +33,7 @@ import {
   stepState,
   TRANSITIONS,
 } from "@/lib/autopilot/plan";
+import { buildTeam, roleOf, type StepRole, type TeamEvidence, type TeamView } from "@/lib/autopilot/team";
 import {
   type AutopilotGoal,
   type AutopilotPlanStatus,
@@ -40,9 +52,11 @@ import {
 import { cardAnchor } from "@/lib/briefing/briefing";
 import { studioHref } from "@/lib/competitors/analysis";
 import { isValidTimeZone, zonedParts } from "@/lib/content/calendar";
+import { matchPreference } from "@/lib/scout/replyPreferences";
 import { track } from "@/services/analytics/track";
 import { loadCompetitorIntelligence } from "@/services/competitors/intelligence";
 import { loadInbox } from "@/services/inbox/inbox";
+import { explicitPreferences } from "@/services/personalization/personalization";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
 import { userTopics } from "@/services/strategy/peers";
 import { getXConnectionOverview } from "@/services/x/oauthConnection";
@@ -58,6 +72,8 @@ export type AutopilotResult<T = object> = ({ ok: true } & T) | { ok: false; mess
 export type StepView = {
   id: string;
   kind: StepKind;
+  /** Day 53: the Scout Team role that owns it */
+  role: StepRole;
   title: string;
   reason: string;
   facts: string[];
@@ -102,6 +118,8 @@ export type AutopilotData = {
   /** A completed or archived plan the user opened from history */
   viewing: PlanView | null;
   history: { id: string; goalLabel: string; customGoal: string | null; status: AutopilotPlanStatus; statusLabel: string; steps: number; at: Date }[];
+  /** Day 53: the open plan's Scout Team (derived on every view, never stored) */
+  team: TeamView | null;
   /** The goal the user set in onboarding (context only; Autopilot never changes it) */
   profileGoal: string | null;
 };
@@ -289,6 +307,10 @@ function present(step: AutopilotStep, facts: StepFacts, status: StepStatus, hasS
 
 /** A plan as the page shows it: every status read fresh from its source */
 async function describePlan(profile: Profile, plan: AutopilotPlan, now: Date): Promise<PlanView> {
+  return (await describePlanWithFacts(profile, plan, now)).view;
+}
+
+async function describePlanWithFacts(profile: Profile, plan: AutopilotPlan, now: Date): Promise<{ view: PlanView; facts: StepFacts; hasStrategy: boolean }> {
   const [facts, strategy, day] = await Promise.all([factsFor(profile, plan, now), getActiveStrategy(profile.id), localDate(profile.id, now)]);
   // Daily Briefing: read only (never created or changed from here)
   const briefing = await getBriefing(profile.id, day);
@@ -301,6 +323,7 @@ async function describePlan(profile: Profile, plan: AutopilotPlan, now: Date): P
     return {
       id: step.id,
       kind: step.kind,
+      role: roleOf(step),
       ...present(step, facts, state.status, Boolean(strategy)),
       reason: step.reason,
       facts: step.facts,
@@ -315,7 +338,7 @@ async function describePlan(profile: Profile, plan: AutopilotPlan, now: Date): P
     };
   });
   const progress = planProgress(steps.map((s) => s.status));
-  return {
+  const view: PlanView = {
     id: plan.id,
     goal: plan.goal,
     goalLabel: GOAL_LABEL[plan.goal],
@@ -332,16 +355,114 @@ async function describePlan(profile: Profile, plan: AutopilotPlan, now: Date): P
     next: plan.status === "active" ? steps.filter((s) => isOpen(s.status)).slice(0, NEXT_ACTIONS) : [],
     canComplete: (plan.status === "active" || plan.status === "paused") && !steps.some((s) => isOpen(s.status)),
   };
+  return { view, facts, hasStrategy: Boolean(strategy) };
+}
+
+// ---- Day 53 Scout Team -------------------------------------------------------------
+
+/** How many stored trends the Trend Specialist considers (Trend Scout's own order) */
+const TEAM_TRENDS = 10;
+const LEAD_FORWARD = new Set(["researching", "contacted", "replied", "qualified", "won"]);
+
+/**
+ * What the specialists need beyond the plan's own facts: stored records of
+ * this user only, read without AI, X, ingestion or writes. The trends
+ * respect the user's own words: avoided topics left out, wanted ones first
+ * (learned preferences already ordered the plan's records through Home).
+ */
+async function teamEvidence(profile: Profile, plan: AutopilotPlan, view: PlanView, facts: StepFacts, hasStrategy: boolean, now: Date): Promise<TeamEvidence> {
+  const usesTrends = view.template === "audience_growth" || view.template === "authority_building";
+  const [trendRows, snapshotAt] = await Promise.all([usesTrends ? getTrendsForContent(profile.id, TEAM_TRENDS) : Promise.resolve([]), latestSnapshotAt(profile.id)]);
+
+  const explicit = explicitPreferences(profile);
+  const about = (t: (typeof trendRows)[number]) => [t.label, ...t.terms].join(" ");
+  const trends = trendRows
+    .filter((t) => !matchPreference(about(t), explicit.avoid))
+    .map((t, index) => ({ t, index, wanted: Boolean(matchPreference(about(t), explicit.want)) }))
+    .sort((a, b) => Number(b.wanted) - Number(a.wanted) || a.index - b.index)
+    .slice(0, 3)
+    .map(({ t }) => ({ id: t.id, label: t.label, saved: t.saved, opportunityScore: t.opportunityScore, lastPostAt: t.lastPostAt }));
+
+  const brain = resolveScoutBrain(profile);
+  const audience = brain?.goals.targetAudience.map((a) => a.label) ?? (profile.targetAudience ? [profile.targetAudience] : []);
+
+  // The Writing stage's draft: the plan's post step, else one the user created for its Studio step
+  let draft: TeamEvidence["draft"] = null;
+  for (const step of plan.steps) {
+    if (step.skippedAt) continue;
+    if (step.kind === "post") {
+      const d = facts.drafts.get(idOf(step.ref));
+      if (!d || d.archivedAt) continue;
+      const state = facts.published.has(step.ref ?? "") ? "published" : d.status === "ready" ? "approved" : "open";
+      draft = { format: d.format ?? "post", state, href: `/studio/${idOf(step.ref)}` };
+      break;
+    }
+    if (step.kind === "studio") {
+      const made = facts.newDrafts.find((d) => d.createdAt >= new Date(step.addedAt) && d.id);
+      if (made) {
+        draft = { format: made.format ?? "post", state: "created", href: `/studio/${made.id}` };
+        break;
+      }
+    }
+  }
+
+  const leadIds = plan.steps.filter((s) => s.kind === "lead" && !s.skippedAt).map((s) => idOf(s.ref));
+  const expIds = plan.steps.filter((s) => s.kind === "experiment" && !s.skippedAt).map((s) => idOf(s.ref));
+  const postKeys = plan.steps.filter((s) => s.kind === "post" && !s.skippedAt).map((s) => s.ref ?? "");
+  return {
+    now,
+    topics: userTopics(profile),
+    audience,
+    brainBasis: brain?.basis ?? null,
+    hasStrategy,
+    trends,
+    draft,
+    outcomes: {
+      published: postKeys.filter((key) => facts.published.has(key)).length,
+      crm: leadIds.filter((id) => {
+        const lead = facts.leads.get(id);
+        return Boolean(lead && (lead.saved || LEAD_FORWARD.has(lead.status)));
+      }).length,
+      experiments: expIds.filter((id) => ["active", "completed"].includes(facts.experiments.get(id)?.status ?? "")).length,
+    },
+    latestSnapshotAt: snapshotAt,
+  };
+}
+
+async function loadTeam(profile: Profile, plan: AutopilotPlan, view: PlanView, facts: StepFacts, hasStrategy: boolean, now: Date): Promise<TeamView> {
+  const evidence = await teamEvidence(profile, plan, view, facts, hasStrategy, now);
+  return buildTeam(
+    {
+      id: view.id,
+      status: view.status,
+      template: view.template,
+      steps: view.steps.map((s) => ({
+        id: s.id,
+        kind: s.kind,
+        role: s.role,
+        title: s.title,
+        status: s.status,
+        detail: s.detail,
+        via: s.via,
+        href: s.href,
+        actionLabel: s.actionLabel,
+        external: s.external,
+      })),
+    },
+    evidence,
+  );
 }
 
 /** The Autopilot page: from the database only, whatever the user's budget */
 export async function loadAutopilot(profile: Profile, { viewId, now = new Date() }: { viewId?: string; now?: Date } = {}): Promise<AutopilotData> {
   const [open, history] = await Promise.all([getOpenPlan(profile.id), getPlanHistory(profile.id)]);
   const viewed = viewId ? history.find((p) => p.id === viewId) : undefined;
-  const [plan, viewing] = await Promise.all([open ? describePlan(profile, open, now) : null, viewed ? describePlan(profile, viewed, now) : null]);
+  const [described, viewing] = await Promise.all([open ? describePlanWithFacts(profile, open, now) : null, viewed ? describePlan(profile, viewed, now) : null]);
+  const team = open && described ? await loadTeam(profile, open, described.view, described.facts, described.hasStrategy, now) : null;
   return {
-    plan,
+    plan: described?.view ?? null,
     viewing,
+    team,
     history: history.map((p) => ({
       id: p.id,
       goalLabel: GOAL_LABEL[p.goal],

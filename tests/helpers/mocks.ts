@@ -689,7 +689,7 @@ export function installMocks() {
 }
 
 /** Day 47.1: what the mocked model returns for a Scout Brain build */
-const MOCK_BRAIN = {
+export const MOCK_BRAIN = {
   voice: {
     summary: "Short, direct posts about building SaaS.",
     languages: ["English"],

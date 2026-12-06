@@ -1,7 +1,9 @@
 import Link from "next/link";
 
 import { AutopilotButton, GoalPicker } from "@/components/autopilot/AutopilotControls";
+import { ScoutTeam } from "@/components/autopilot/ScoutTeam";
 import { TitleWithHint } from "@/components/InfoHint";
+import { stepGuidance } from "@/lib/autopilot/team";
 import { STEP_STATUS_LABEL } from "@/lib/autopilot/types";
 import type { AutopilotData, PlanView, StepView } from "@/services/autopilot/autopilot";
 
@@ -51,7 +53,9 @@ function Progress({ plan }: { plan: PlanView }) {
   );
 }
 
-function Timeline({ plan, readOnly = false }: { plan: PlanView; readOnly?: boolean }) {
+type Guidance = ReturnType<typeof stepGuidance>;
+
+function Timeline({ plan, readOnly = false, guidance = new Map() }: { plan: PlanView; readOnly?: boolean; guidance?: Guidance }) {
   return (
     <ol className="ap-steps">
       {plan.steps.map((step, i) => (
@@ -68,6 +72,9 @@ function Timeline({ plan, readOnly = false }: { plan: PlanView; readOnly?: boole
             </div>
             {step.detail && <p className="ap-detail">{step.detail}</p>}
             {step.status !== "unavailable" && step.kind !== "competitor_topic" && <p className="ap-reason">{step.reason}</p>}
+            {guidance.get(step.id)?.waitingOn && isOpenStatus(step.status) && (
+              <p className="ap-waiting">Waits on {guidance.get(step.id)?.waitingOn}; not something to do yet.</p>
+            )}
             {step.facts.length > 0 && step.status !== "unavailable" && (
               <ul className="ap-facts">
                 {step.facts.map((fact) => (
@@ -77,7 +84,7 @@ function Timeline({ plan, readOnly = false }: { plan: PlanView; readOnly?: boole
             )}
             {!readOnly && (
               <div className="ap-step-actions">
-                {(step.status === "pending" || step.status === "ready" || step.status === "unavailable") && <StepLink step={step} />}
+                {(step.status === "pending" || step.status === "ready" || step.status === "unavailable") && !guidance.get(step.id)?.waitingOn && <StepLink step={step} />}
                 {step.homeHref && (
                   <Link href={step.homeHref} className="text-link">
                     In today&apos;s briefing on Home
@@ -121,9 +128,15 @@ function PlanHeader({ plan }: { plan: PlanView }) {
   );
 }
 
+const isOpenStatus = (status: StepView["status"]) => status === "pending" || status === "ready";
+
 export function AutopilotView({ data }: { data: AutopilotData }) {
   const { plan, viewing } = data;
-  const first = plan?.next[0];
+  // Day 53: the Chief of Staff's pick is the recommended next action; the lists keep the plan's order
+  const team = data.team && plan && data.team.planId === plan.id ? data.team : null;
+  const guidance = stepGuidance(team);
+  const recommendedId = team ? (team.chief.next?.stepId ?? null) : (plan?.next[0]?.id ?? null);
+  const first = plan?.steps.find((s) => s.id === recommendedId);
 
   return (
     <main className="workspace shell enter-content ap-page">
@@ -157,16 +170,22 @@ export function AutopilotView({ data }: { data: AutopilotData }) {
               <h3 id="ap-next-title">Next actions</h3>
               {first && (
                 <p className="ap-muted">
-                  Recommended first: {first.reason.replace(/\.$/, "")}.
+                  In your plan&apos;s order. Why the recommended one: {first.reason}
                 </p>
               )}
               <ul>
-                {plan.next.map((step, i) => (
-                  <li key={step.id}>
-                    <span>{step.title}</span>
-                    <StepLink step={step} primary={i === 0} />
-                  </li>
-                ))}
+                {plan.next.map((step) => {
+                  const g = guidance.get(step.id);
+                  return (
+                    <li key={step.id} data-recommended={step.id === recommendedId || undefined}>
+                      <span>
+                        {step.title}
+                        {step.id === recommendedId && <span className="ap-badge">Recommended next action</span>}
+                      </span>
+                      {g?.waitingOn ? <span className="ap-muted ap-waiting-inline">Waits on {g.waitingOn}</span> : <StepLink step={step} primary={step.id === recommendedId} />}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
@@ -174,8 +193,10 @@ export function AutopilotView({ data }: { data: AutopilotData }) {
             <p className="ap-note">Every step is done or set aside. Finish the plan, or refresh it with today&apos;s data.</p>
           )}
 
+          {team && <ScoutTeam team={team} />}
+
           <h3 className="ap-timeline-title">All steps</h3>
-          <Timeline plan={plan} />
+          <Timeline plan={plan} guidance={guidance} />
           <p className="ap-muted ap-small">
             Approving a draft or reply isn&apos;t posting it: a step says &quot;Published on X&quot; only when X confirmed the post. Steps you
             mark done yourself aren&apos;t checked by Scout, and finishing a plan means its steps are done or set aside, not that the goal was

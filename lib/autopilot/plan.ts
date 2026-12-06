@@ -248,10 +248,10 @@ export type StepFacts = {
     string,
     { status: string; contentRemovedAt: Date | null; authorHandle: string | null; replyApproved: boolean; replyPosted: boolean; replyReady: boolean }
   >;
-  drafts: Map<string, { title: string; status: string; archivedAt: Date | null; publishedConfirmedAt: Date | null }>;
+  drafts: Map<string, { title: string; status: string; archivedAt: Date | null; publishedConfirmedAt: Date | null; format?: "post" | "thread" }>;
   experiments: Map<string, { title: string; status: string }>;
   /** Content Studio drafts created since the plan's first step (topic, when) */
-  newDrafts: { topic: string | null; createdAt: Date }[];
+  newDrafts: { id?: string; topic: string | null; format?: "post" | "thread"; createdAt: Date }[];
   setup: { hasBrain: boolean; xConnected: boolean; watchlist: number; latestLeadAt: Date | null; peers: number };
   /** Competitor recommendation ids supported by today's data; null: not loaded (no open competitor step) */
   competitorRecs: Set<string> | null;

@@ -2,12 +2,14 @@
 // test file, plus a restore of the global X usage counter they touch.
 import { randomUUID } from "node:crypto";
 
-import { eq, inArray, isNotNull } from "drizzle-orm";
+import { eq, inArray, isNotNull, notLike } from "drizzle-orm";
 
 import db from "@/db";
 import { getXUsageToday } from "@/db/queries/xApiUsage";
 import * as s from "@/db/schema";
 import type { UsageLimits } from "@/lib/billing/plans";
+
+import { MOCK_BRAIN } from "./mocks";
 
 const created: string[] = [];
 /** X user IDs the tests watched: their shared cache rows are deleted too */
@@ -26,10 +28,24 @@ export async function rememberXUsage() {
  * a Neon test branch. Never the production database.
  */
 async function assertNoRealScheduledWork() {
-  if (process.env.SCOUT_TESTS_ISOLATED_DB === "true") return;
-  throw new Error(
-    "Refusing to run: tests need an isolated database. Set TEST_DATABASE_URL to a Neon test branch.",
-  );
+  if (process.env.SCOUT_TESTS_ISOLATED_DB !== "true") {
+    throw new Error(
+      "Refusing to run: tests need an isolated database. Set TEST_DATABASE_URL to a Neon test branch.",
+    );
+  }
+  // Day 53: a branch copied from production may still hold a real user's X connection; the scheduler
+  // tests would then act on it (real tokens, the shared daily caps). Tests only make "test-" users.
+  const [real] = await db
+    .select({ id: s.xConnectionsTable.id })
+    .from(s.xConnectionsTable)
+    .innerJoin(s.profilesTable, eq(s.profilesTable.id, s.xConnectionsTable.profileId))
+    .where(notLike(s.profilesTable.userId, "test-%"))
+    .limit(1);
+  if (real) {
+    throw new Error(
+      "Refusing to run: the test database holds a non-test user's X connection (production-derived data?). Use a clean test branch.",
+    );
+  }
 }
 
 /**
@@ -55,9 +71,12 @@ export const TEST_LIMITS: Partial<UsageLimits> = {
   maxBrainAnalysisPosts: 100,
 };
 
-/** A profile with a Scout Brain, so scoring runs (against the mocked OpenAI). */
-export async function newProfile(overrides: Partial<UsageLimits> = {}) {
-  const brain = await sourceBrain();
+/**
+ * A profile with a Scout Brain, so scoring runs (against the mocked OpenAI).
+ * synthetic: the fixed test Brain, never copied from a stored profile.
+ */
+export async function newProfile(overrides: Partial<UsageLimits> = {}, { synthetic = false }: { synthetic?: boolean } = {}) {
+  const brain = synthetic ? syntheticBrain() : await sourceBrain();
   const [p] = await db
     .insert(s.profilesTable)
     .values({
@@ -159,6 +178,16 @@ export async function cleanup() {
   }
 }
 
+/**
+ * Day 53: a valid Scout Brain made only of test data (the mocked model's
+ * answer), so tests don't need any stored profile. Built from onboarding,
+ * no posts, no holdouts.
+ */
+export function syntheticBrain() {
+  const stored = <T>(data: T) => ({ data, edits: {}, analyzedAt: "2026-11-01T00:00:00.000Z", postCount: 0, holdoutPostIds: [], model: "test-synthetic", basis: "onboarding" as const });
+  return { voice: stored(MOCK_BRAIN.voice), interests: stored(MOCK_BRAIN.interests), goals: stored(MOCK_BRAIN.goals) };
+}
+
 let brainSource: { voice: unknown; interests: unknown; goals: unknown } | undefined;
 
 /** A real, valid Scout Brain copied from a profile in the dev database. */
@@ -169,7 +198,8 @@ async function sourceBrain() {
       .from(s.profilesTable)
       .where(isNotNull(s.profilesTable.voiceBrain))
       .limit(1);
-    if (!row) throw new Error("Tests need one profile with a Scout Brain in the database.");
+    // Day 53: an empty test database works too: the synthetic Brain stands in
+    if (!row) return (brainSource = syntheticBrain());
     // Day 47.1: without the source's build fingerprint, so a test profile's first build is never "unchanged"
     const voice = row.voiceBrain ? { ...row.voiceBrain } : null;
     if (voice) delete voice.inputHash;

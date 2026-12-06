@@ -4,6 +4,7 @@ import { and, count, desc, eq, gte, inArray, max, sql } from "drizzle-orm";
 
 import db from "@/db";
 import {
+  accountMetricSnapshotsTable,
   type AutopilotPlan,
   autopilotPlansTable,
   contentDraftsTable,
@@ -113,6 +114,7 @@ export async function stepSources(profileId: string, ids: { leads: string[]; con
             status: contentDraftsTable.status,
             archivedAt: contentDraftsTable.archivedAt,
             publishedConfirmedAt: contentDraftsTable.publishedConfirmedAt,
+            format: contentDraftsTable.format,
           })
           .from(contentDraftsTable)
           .where(and(eq(contentDraftsTable.profileId, profileId), inArray(contentDraftsTable.id, ids.drafts)))
@@ -130,7 +132,7 @@ export async function stepSources(profileId: string, ids: { leads: string[]; con
 /** Drafts the user created since then (any source), for "you created a post" */
 export async function draftsCreatedSince(profileId: string, since: Date) {
   return db
-    .select({ topic: contentDraftsTable.topic, createdAt: contentDraftsTable.createdAt })
+    .select({ id: contentDraftsTable.id, topic: contentDraftsTable.topic, format: contentDraftsTable.format, createdAt: contentDraftsTable.createdAt })
     .from(contentDraftsTable)
     .where(and(eq(contentDraftsTable.profileId, profileId), eq(contentDraftsTable.origin, "studio"), gte(contentDraftsTable.createdAt, since)))
     .orderBy(desc(contentDraftsTable.createdAt))
@@ -146,4 +148,13 @@ export async function leadTotals(profileId: string): Promise<{ total: number; la
 export async function countPeers(profileId: string): Promise<number> {
   const [row] = await db.select({ value: count() }).from(growthPeersTable).where(eq(growthPeersTable.profileId, profileId));
   return row?.value ?? 0;
+}
+
+/** Day 53: when Growth Intelligence last read the user's public account numbers (null: never) */
+export async function latestSnapshotAt(profileId: string): Promise<Date | null> {
+  const [row] = await db
+    .select({ at: max(accountMetricSnapshotsTable.capturedAt) })
+    .from(accountMetricSnapshotsTable)
+    .where(eq(accountMetricSnapshotsTable.profileId, profileId));
+  return row?.at ? new Date(row.at) : null;
 }

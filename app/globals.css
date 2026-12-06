@@ -9581,3 +9581,97 @@ a.stat-card:hover {
 .ap-goals {
   margin-top: 14px;
 }
+
+/* Day 53: Your Scout Team */
+.team-chief {
+  margin-top: 10px;
+  border: 1px solid var(--blue);
+  border-radius: 14px;
+  background: var(--blue-light);
+  padding: 14px 16px;
+}
+
+.team-chief-message {
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+
+.team-stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+  margin-top: 10px;
+  list-style: none;
+  padding: 0;
+}
+
+.team-stage {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  padding: 14px 16px;
+}
+
+.team-stage[data-status="blocked"],
+.team-stage[data-status="unavailable"] {
+  background: var(--surface);
+}
+
+.team-stage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.team-stage-head h4 {
+  font-size: 15px;
+  font-weight: 620;
+}
+
+.team-objective {
+  color: var(--muted-ink);
+  font-size: 13px;
+}
+
+.team-summary {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.team-small {
+  font-size: 13px;
+}
+
+.team-stage-action {
+  margin-top: 6px;
+}
+
+.ap-status[data-status="waiting_for_user"] {
+  background: #fff4e0;
+  color: #92400e;
+}
+
+.ap-badge {
+  margin-left: 8px;
+  border-radius: 999px;
+  background: var(--blue-light);
+  padding: 2px 8px;
+  color: var(--accent-foreground);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ap-waiting,
+.ap-waiting-inline {
+  color: var(--muted-ink);
+  font-size: 13px;
+}

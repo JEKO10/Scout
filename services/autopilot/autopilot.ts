@@ -460,9 +460,9 @@ async function loadTeam(profile: Profile, plan: AutopilotPlan, view: PlanView, f
 /** The Autopilot page: from the database only, whatever the user's budget */
 export async function loadAutopilot(
   profile: Profile,
-  { viewId, taskId, now = new Date() }: { viewId?: string; taskId?: string; now?: Date } = {},
+  { viewId, taskId, historyLimit, now = new Date() }: { viewId?: string; taskId?: string; historyLimit?: number; now?: Date } = {},
 ): Promise<AutopilotData> {
-  const [open, history, taskData] = await Promise.all([getOpenPlan(profile.id), getPlanHistory(profile.id), loadTasks(profile, taskId, now)]);
+  const [open, history, taskData] = await Promise.all([getOpenPlan(profile.id), getPlanHistory(profile.id), loadTasks(profile, taskId, now, historyLimit)]);
   const viewed = viewId ? history.find((p) => p.id === viewId) : undefined;
   const [described, viewing] = await Promise.all([open ? describePlanWithFacts(profile, open, now) : null, viewed ? describePlan(profile, viewed, now) : null]);
   const loaded = open && described ? await loadTeam(profile, open, described.view, described.facts, described.hasStrategy, now) : null;

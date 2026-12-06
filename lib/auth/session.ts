@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { cache } from "react";
 
 import { getDeletionByUserId } from "@/db/queries/accountDeletions";
-import { getOrCreateProfile } from "@/db/queries/profiles";
+import { getOrCreateProfile, getProfileByUserId } from "@/db/queries/profiles";
 import { isMissingSchemaError } from "@/db/schemaErrors";
 import { auth } from "@/lib/auth/server";
 import { track } from "@/services/analytics/track";
@@ -49,3 +49,16 @@ export const requireProfile = cache(async () => {
   }
   return { user, profile };
 });
+
+/**
+ * Day 55: the signed-in user's existing profile, read only, for polling
+ * endpoints: never creates a profile, never records an event, never
+ * redirects. Null when signed out, without a profile, or being deleted.
+ */
+export async function getProfileReadOnly() {
+  const user = await getOptionalUser();
+  if (!user) return null;
+  if (await deletionStarted(user.id)) return null;
+  const profile = await getProfileByUserId(user.id);
+  return profile && !profile.deletionRequestedAt ? profile : null;
+}

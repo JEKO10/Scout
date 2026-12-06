@@ -3,10 +3,10 @@ import "server-only";
 import { z } from "zod";
 
 import {
+  availableLeadHandles,
   claimTask,
   conversationTopics,
   draftFromRun,
-  existingTrendIds,
   finishTask,
   getLeadForBrief,
   getTask,
@@ -14,9 +14,10 @@ import {
   getTaskHistory,
   latestTaskFor,
   leadIntentTotals,
+  planSummaries,
   resolveUncertain,
   staleRunning,
-  unavailableLeadIds,
+  trendLabels,
 } from "@/db/queries/agentTasks";
 import { getPlan } from "@/db/queries/autopilot";
 import { getTrendsForContent } from "@/db/queries/content";
@@ -30,15 +31,21 @@ import {
   type AgentTaskType,
   BRIEF_MAX_BYTES,
   CONTENT_GOAL_FOR,
+  isTerminalDisplay,
   leadBrief,
   parseSourceKey,
   researchBrief,
   sourceKey,
   STALE_RUNNING_SECONDS,
   TASK,
+  TASK_DISPLAY_LABEL,
+  TASK_HISTORY_LIMIT,
+  TASK_HISTORY_MAX,
   TASK_SOURCES,
-  TASK_STATUS_LABEL,
+  taskCostNote,
+  type TaskDisplay,
   type TaskSource,
+  taskStatusNote,
   visibleBrief,
 } from "@/lib/autopilot/tasks";
 import type { SpecialistRole } from "@/lib/autopilot/team";
@@ -63,10 +70,24 @@ export type TaskView = {
   type: AgentTaskType;
   label: string;
   role: SpecialistRole;
+  /** The stored status (a running task past the stale limit reads as interrupted) */
   status: AgentTaskStatus;
+  /** Day 55: what the user is shown, its label and one line on what it means */
+  display: TaskDisplay;
   statusLabel: string;
+  statusNote: string;
   planId: string | null;
+  /** The plan it ran for, while it exists: its goal and where it opens */
+  plan: { label: string; href: string } | null;
   sourceKey: string;
+  /** What it ran on, in words; a deleted or removed source is never named */
+  sourceLabel: string;
+  sourceAvailable: boolean;
+  /** Paid (an AI request through Content Studio) or $0 */
+  paid: boolean;
+  costNote: string;
+  /** The Scout page this result belongs to (the draft, Content Studio, the lead) */
+  module: { label: string; href: string } | null;
   createdAt: Date;
   /** Prepare Content: the draft, while it exists */
   draftHref: string | null;
@@ -76,7 +97,7 @@ export type TaskView = {
   /** A lead brief whose lead is gone or removed from X: not shown */
   briefHidden: boolean;
   error: string | null;
-  /** Explicit retry is offered (failed, interrupted, insufficient) */
+  /** Explicit retry is offered (failed, interrupted, insufficient), only while its source is available */
   canRetry: boolean;
   /**
    * Prepare Content whose outcome is unknown (interrupted, no draft found):
@@ -329,36 +350,99 @@ async function execute(
  * lead is gone or removed from X isn't shown.
  */
 async function describe(profile: Profile, tasks: AgentTask[], now: Date): Promise<TaskView[]> {
-  const trendIds = tasks.flatMap((t) => t.result?.sections.flatMap((s) => s.items.flatMap((i) => (i.ref?.type === "trend" && i.ref.id ? [i.ref.id] : []))) ?? []);
-  const leadIds = tasks.filter((t) => t.type === "lead_brief").flatMap((t) => {
-    const s = parseSourceKey(t.sourceKey);
-    return s?.kind === "lead" ? [s.id] : [];
-  });
-  const [trendsLeft, leadsGone] = await Promise.all([existingTrendIds(profile.id, [...new Set(trendIds)]), unavailableLeadIds(profile.id, [...new Set(leadIds)])]);
+  const sources = new Map(tasks.map((t) => [t.id, parseSourceKey(t.sourceKey)]));
+  const trendIds = new Set<string>();
+  const leadIds = new Set<string>();
+  for (const t of tasks) {
+    const src = sources.get(t.id);
+    if (src?.kind === "trend") trendIds.add(src.id);
+    if (src?.kind === "lead") leadIds.add(src.id);
+    for (const section of t.result?.sections ?? []) for (const item of section.items) if (item.ref?.type === "trend" && item.ref.id) trendIds.add(item.ref.id);
+  }
+  const planIds = [...new Set(tasks.flatMap((t) => (t.planId ? [t.planId] : [])))];
+  const [trends, leads, plans] = await Promise.all([
+    trendLabels(profile.id, [...trendIds]),
+    availableLeadHandles(profile.id, [...leadIds]),
+    planSummaries(profile.id, planIds),
+  ]);
+  const goneTrends = new Set([...trendIds].filter((id) => !trends.has(id)));
+
   return tasks.map((t) => {
     const status: AgentTaskStatus = stale(t, now) ? "interrupted" : t.status;
-    const src = parseSourceKey(t.sourceKey);
-    const leadGone = src?.kind === "lead" && leadsGone.has(src.id);
-    const brief = t.result ? visibleBrief(t.result, { trends: new Set(trendIds.filter((id) => !trendsLeft.has(id))), leadGone }) : null;
+    const src = sources.get(t.id) ?? null;
+    const leadGone = src?.kind === "lead" && !leads.has(src.id);
+    const plan = t.planId ? plans.get(t.planId) : undefined;
+    const sourceAvailable =
+      src?.kind === "trend" ? trends.has(src.id) : src?.kind === "lead" ? !leadGone : src?.kind === "plan" ? plans.has(src.id) : Boolean(src);
+    const brief = t.result ? visibleBrief(t.result, { trends: goneTrends, leadGone }) : null;
+    const briefHidden = Boolean(t.result) && !brief;
+    const uncertain = isUncertain({ type: t.type, status, draftId: t.draftId });
+    // Closed by the user after an unknown outcome: still unknown, but nothing left to resolve
+    const resolved = t.type === "prepare_content" && status === "failed" && t.error === RESOLVED;
+    // A lead task whose lead is gone shows nothing of it, whatever its status
+    const display: TaskDisplay =
+      status === "running" ? "running" : briefHidden || (t.type === "lead_brief" && leadGone) ? "unavailable" : uncertain || resolved ? "uncertain" : status;
+    const draftHref = t.draftId ? `/studio/${t.draftId}` : null;
     return {
       id: t.id,
       type: t.type,
       label: TASK[t.type].label,
       role: t.role,
       status,
-      statusLabel: TASK_STATUS_LABEL[status],
+      display,
+      statusLabel: TASK_DISPLAY_LABEL[display],
+      statusNote: taskStatusNote(t.type, display),
       planId: t.planId,
+      plan: plan && t.planId ? { label: plan.customGoal ?? GOAL_LABEL[plan.goal], href: OPEN_STATUSES.includes(plan.status) ? "/autopilot" : `/autopilot?plan=${t.planId}` } : null,
       sourceKey: t.sourceKey,
+      sourceLabel: sourceLabelOf(src, { trends, leads, plan: plan ? (plan.customGoal ?? GOAL_LABEL[plan.goal]) : null }),
+      sourceAvailable,
+      paid: t.paid,
+      costNote: taskCostNote(t.type, display),
+      module:
+        t.type === "prepare_content"
+          ? draftHref
+            ? { label: "Open draft", href: draftHref }
+            : { label: "Open Content Studio", href: "/studio" }
+          : t.type === "lead_brief" && src?.kind === "lead" && !leadGone
+            ? { label: "Open lead", href: `/crm/${src.id}` }
+            : null,
       createdAt: t.createdAt,
-      draftHref: t.draftId ? `/studio/${t.draftId}` : null,
+      draftHref,
       draftGone: t.type === "prepare_content" && status === "succeeded" && !t.draftId,
       brief,
-      briefHidden: Boolean(t.result) && !brief,
+      briefHidden,
       error: status === "interrupted" && t.status === "running" ? (t.type === "prepare_content" ? UNCERTAIN : INTERRUPTED) : t.error,
-      canRetry: status === "failed" || status === "interrupted" || status === "insufficient",
-      uncertain: isUncertain({ type: t.type, status, draftId: t.draftId }),
+      canRetry: sourceAvailable && !resolved && display !== "unavailable" && (status === "failed" || status === "interrupted" || status === "insufficient"),
+      uncertain,
     };
   });
+}
+
+/** A task's source in words, from the user's own current records; gone ones aren't named */
+function sourceLabelOf(src: TaskSource | null, known: { trends: Map<string, string>; leads: Map<string, string>; plan: string | null }): string {
+  if (!src) return "Unknown source";
+  switch (src.kind) {
+    case "topic":
+      return `Topic: ${src.label}`;
+    case "trend":
+      return known.trends.has(src.id) ? `Trend: ${known.trends.get(src.id)}` : "A trend that's no longer available";
+    case "lead":
+      return known.leads.has(src.id) ? `Possible customer @${known.leads.get(src.id)}` : "A possible customer who's no longer available";
+    case "plan":
+      return known.plan ? "The whole plan" : "A plan that's no longer available";
+  }
+}
+
+/**
+ * Day 55 live status: one task of this user, as the page shows it. Read
+ * only (no settling, no AI, no X, no events); null when it isn't theirs.
+ */
+export async function taskStatus(profile: Profile, taskId: string, now = new Date()) {
+  const row = await getTask(profile.id, taskId);
+  if (!row) return null;
+  const [view] = await describe(profile, [row], now);
+  return { id: view.id, display: view.display, statusLabel: view.statusLabel, terminal: isTerminalDisplay(view.display) };
 }
 
 export type TaskOption = {
@@ -375,7 +459,13 @@ export type TaskOption = {
   unavailable: string | null;
 };
 
-export type AutopilotTasks = { options: Partial<Record<SpecialistRole, TaskOption>>; history: TaskView[]; selected: TaskView | null };
+export type AutopilotTasks = {
+  options: Partial<Record<SpecialistRole, TaskOption>>;
+  history: TaskView[];
+  selected: TaskView | null;
+  /** The next "Show more" page size, or null when everything (up to the bound) is shown */
+  historyMore: number | null;
+};
 
 const PAID_COST =
   "Uses your monthly writing budget: one Content Studio request. The exact cost isn't known in advance. Before sending it, Scout reserves the request's worst case and refuses when that would pass your monthly cap or Scout's daily AI cap.";
@@ -435,9 +525,20 @@ export async function taskOptions(
 }
 
 /** Task history and one opened result, for the Autopilot page (read only, $0) */
-export async function loadTasks(profile: Profile, taskId: string | undefined, now = new Date()): Promise<Pick<AutopilotTasks, "history" | "selected">> {
-  const [history, opened] = await Promise.all([getTaskHistory(profile.id), taskId ? getTask(profile.id, taskId) : Promise.resolve(undefined)]);
-  const rows = opened && !history.some((h) => h.id === opened.id) ? [opened, ...history] : history;
-  const views = await describe(profile, rows, now);
-  return { history: views.filter((v) => history.some((h) => h.id === v.id)), selected: opened ? (views.find((v) => v.id === opened.id) ?? null) : null };
+export async function loadTasks(
+  profile: Profile,
+  taskId: string | undefined,
+  now = new Date(),
+  limit = TASK_HISTORY_LIMIT,
+): Promise<Pick<AutopilotTasks, "history" | "selected" | "historyMore">> {
+  // One more than shown, to know whether "Show more" has anything to show (bounded by historyLimit)
+  const [rows, opened] = await Promise.all([getTaskHistory(profile.id, limit + 1), taskId ? getTask(profile.id, taskId) : Promise.resolve(undefined)]);
+  const history = rows.slice(0, limit);
+  const all = opened && !history.some((h) => h.id === opened.id) ? [opened, ...history] : history;
+  const views = await describe(profile, all, now);
+  return {
+    history: views.filter((v) => history.some((h) => h.id === v.id)),
+    selected: opened ? (views.find((v) => v.id === opened.id) ?? null) : null,
+    historyMore: rows.length > limit ? Math.min(limit + TASK_HISTORY_LIMIT, TASK_HISTORY_MAX) : null,
+  };
 }

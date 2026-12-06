@@ -9743,7 +9743,7 @@ a.stat-card:hover {
   margin-top: 10px;
 }
 
-.task-brief h4 {
+.task-brief h3 {
   font-size: 14px;
   font-weight: 620;
 }
@@ -9780,4 +9780,67 @@ a.stat-card:hover {
 .ap-status[data-status="running"] {
   background: #fff4e0;
   color: #92400e;
+}
+
+/* Day 55: outcome language, live status and task history */
+.ap-status[data-status="uncertain"] {
+  background: #fff4e0;
+  color: #92400e;
+  outline: 1px dashed #d97706;
+  outline-offset: -1px;
+}
+
+.ap-status[data-status="unavailable"] {
+  background: var(--surface, #f1f3f6);
+  color: var(--muted-ink);
+}
+
+.task-status-note {
+  margin-top: 6px;
+  font-size: 14px;
+}
+
+.task-meta {
+  margin-top: 10px;
+  font-size: 14px;
+}
+
+.task-history ul {
+  display: grid;
+  gap: 12px;
+}
+
+.task-history li {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.task-history li[data-current] {
+  border-left: 3px solid var(--blue);
+  padding-left: 8px;
+}
+
+.task-history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.task-history-source {
+  font-size: 13px;
+}
+
+.task-stage-row .secondary-button,
+.task-stage-row .primary-button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+.task-history > .text-link {
+  display: inline-block;
+  margin-top: 12px;
 }

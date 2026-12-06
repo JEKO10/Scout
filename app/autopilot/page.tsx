@@ -7,6 +7,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { AutopilotView } from "@/components/autopilot/AutopilotView";
 import { isMissingSchemaError, missingSchemaMessage } from "@/db/schemaErrors";
 import { requireProfile } from "@/lib/auth/session";
+import { historyLimit } from "@/lib/autopilot/tasks";
 import { loadAutopilot } from "@/services/autopilot/autopilot";
 
 export const metadata: Metadata = { title: "Autopilot" };
@@ -38,7 +39,8 @@ async function Autopilot({ searchParams }: { searchParams: PageProps<"/autopilot
   const viewId = typeof params.plan === "string" && UUID.test(params.plan) ? params.plan : undefined;
   // Day 54: a task result to open (only an id shape; the service finds only the user's own)
   const taskId = typeof params.task === "string" && UUID.test(params.task) ? params.task : undefined;
-  const data = await loadAutopilot(profile, { viewId, taskId }).catch((error: unknown) => {
+  // Day 55: how many recent tasks to show (bounded: 10 to 50)
+  const data = await loadAutopilot(profile, { viewId, taskId, historyLimit: historyLimit(params.history) }).catch((error: unknown) => {
     if (!isMissingSchemaError(error)) throw error;
     console.error(missingSchemaMessage("Autopilot", "autopilot"));
     return null;

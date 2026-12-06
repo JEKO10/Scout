@@ -25,13 +25,67 @@ export type AgentTaskType = (typeof AGENT_TASK_TYPES)[number];
 export const AGENT_TASK_STATUSES = ["running", "succeeded", "insufficient", "failed", "interrupted"] as const;
 export type AgentTaskStatus = (typeof AGENT_TASK_STATUSES)[number];
 
-export const TASK_STATUS_LABEL: Record<AgentTaskStatus, string> = {
+/**
+ * Day 55: what the user is shown, one vocabulary everywhere (result,
+ * history, live status). It refines the stored status: an interrupted
+ * Prepare Content with no draft is "uncertain" (Scout can't confirm whether
+ * the AI request completed), and a result whose source was deleted or
+ * removed from X and can't be shown is "unavailable".
+ */
+export const TASK_DISPLAYS = ["running", "succeeded", "insufficient", "failed", "interrupted", "uncertain", "unavailable"] as const;
+export type TaskDisplay = (typeof TASK_DISPLAYS)[number];
+
+export const TASK_DISPLAY_LABEL: Record<TaskDisplay, string> = {
   running: "Running",
-  succeeded: "Done",
-  insufficient: "Not enough evidence",
-  failed: "Didn't finish",
+  succeeded: "Succeeded",
+  insufficient: "Insufficient evidence",
+  failed: "Failed",
   interrupted: "Interrupted",
+  uncertain: "Outcome uncertain",
+  unavailable: "Source unavailable",
 };
+
+const SUCCEEDED_NOTE: Record<AgentTaskType, string> = {
+  prepare_content: "A draft exists in Content Studio. It isn't approved or posted.",
+  research_brief: "A brief built only from what Scout already stored. It isn't verified external research.",
+  lead_brief: "A brief about a possible customer. It doesn't mean they're a customer or that anything was sent.",
+};
+
+/** One line on what the status means, never more than Scout knows */
+export function taskStatusNote(type: AgentTaskType, display: TaskDisplay): string {
+  switch (display) {
+    case "running":
+      return "Scout accepted this task and is still working on it. This page updates when it ends.";
+    case "succeeded":
+      return SUCCEEDED_NOTE[type];
+    case "insufficient":
+      return "Scout built the brief, but the stored evidence doesn't support a conclusion yet. This isn't a finding.";
+    case "failed":
+      return "It ended without a result.";
+    case "interrupted":
+      return "It didn't finish, and nothing was changed.";
+    case "uncertain":
+      return "Scout can't confirm whether the draft was written. A draft may already exist in Content Studio, and the request may have used your AI writing budget.";
+    case "unavailable":
+      return "What this task was about was deleted or removed from X, so its result isn't shown.";
+  }
+}
+
+/** Live status stops here: anything but running is final for the page */
+export const isTerminalDisplay = (display: TaskDisplay) => display !== "running";
+
+/**
+ * What a task cost, as far as Scout can say. Content Studio's request isn't
+ * tied to a task in the spend ledger, so no amount is shown per task, and a
+ * paid task that may have reached OpenAI is never shown as $0.
+ */
+export function taskCostNote(type: AgentTaskType, display: TaskDisplay): string {
+  if (!TASK[type].paid) return "No AI and no X request: $0 of your budget.";
+  if (display === "running") return "Uses your AI writing budget (one Content Studio request; the exact cost is known only afterwards).";
+  if (display === "succeeded") return "Used your AI writing budget: one Content Studio request. Scout doesn't show a per-task amount.";
+  if (display === "uncertain") return "May have used your AI writing budget even though no draft is shown.";
+  return "May have used your AI writing budget, depending on how far the request got.";
+}
 
 export const TASK: Record<AgentTaskType, { label: string; role: SpecialistRole; purpose: string; result: string; paid: boolean; button: string }> = {
   prepare_content: {
@@ -63,9 +117,11 @@ export const TASK: Record<AgentTaskType, { label: string; role: SpecialistRole; 
 /**
  * The longest a task's request can run: app/autopilot/page.tsx exports it
  * as maxDuration (its Server Actions inherit it), so on Vercel the platform
- * ends the function, and with it any OpenAI request or retry it still had
- * in flight. Content Studio's lease for a new draft is the same 180 s, and
- * a draft is only saved while that lease is held.
+ * ends the function: Scout sends no further OpenAI attempt and saves
+ * nothing after it. That doesn't prove OpenAI stopped processing a request
+ * already sent (its cost stays reserved), hence the manual resolution of an
+ * uncertain outcome. Content Studio's lease for a new draft is the same
+ * 180 s, and a draft is only saved while that lease is held.
  */
 export const TASK_MAX_SECONDS = 180;
 /**
@@ -74,8 +130,19 @@ export const TASK_MAX_SECONDS = 180;
  * another task. Its outcome stays unknown unless its draft is found.
  */
 export const STALE_RUNNING_SECONDS = 300;
-/** Tasks shown in history */
+/** Tasks shown in history, and how far "Show more" goes (bounded: no unbounded reads) */
 export const TASK_HISTORY_LIMIT = 10;
+export const TASK_HISTORY_MAX = 50;
+/** Live status: how often the page checks a running task, and when it gives up (well past the stale limit) */
+export const TASK_POLL_MS = 4_000;
+export const TASK_POLL_HIDDEN_MS = 15_000;
+export const TASK_POLL_MAX_MS = 8 * 60_000;
+
+/** The ?history= value as a bounded page size (10, 20 … 50) */
+export function historyLimit(raw: unknown): number {
+  const n = typeof raw === "string" && /^\d{1,3}$/.test(raw) ? Number(raw) : TASK_HISTORY_LIMIT;
+  return Math.min(TASK_HISTORY_MAX, Math.max(TASK_HISTORY_LIMIT, Math.ceil(n / TASK_HISTORY_LIMIT) * TASK_HISTORY_LIMIT));
+}
 
 /** The plan's goal as a Content Studio goal (no plan: building authority) */
 export const CONTENT_GOAL_FOR: Record<AutopilotTemplate, ContentGoal> = {

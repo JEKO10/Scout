@@ -6,6 +6,8 @@ import db from "@/db";
 import {
   type AgentTask,
   agentTasksTable,
+  type AutopilotPlan,
+  autopilotPlansTable,
   contentDraftsTable,
   leadNotesTable,
   leadsTable,
@@ -69,8 +71,9 @@ export async function latestTaskFor(profileId: string, type: AgentTaskType, sour
   return row;
 }
 
+/** The user's latest tasks, newest first (bounded by the caller's limit) */
 export async function getTaskHistory(profileId: string, limit = TASK_HISTORY_LIMIT): Promise<AgentTask[]> {
-  return db.select().from(t).where(eq(t.profileId, profileId)).orderBy(desc(t.createdAt)).limit(limit);
+  return db.select().from(t).where(eq(t.profileId, profileId)).orderBy(desc(t.createdAt), desc(t.id)).limit(limit);
 }
 
 /**
@@ -177,19 +180,34 @@ export async function leadIntentTotals(profileId: string) {
 }
 
 /** Which of these trends still exist for the user */
-export async function existingTrendIds(profileId: string, ids: string[]): Promise<Set<string>> {
-  if (!ids.length) return new Set();
-  const rows = await db.select({ id: trendsTable.id }).from(trendsTable).where(and(eq(trendsTable.profileId, profileId), inArray(trendsTable.id, ids)));
-  return new Set(rows.map((r) => r.id));
+/** The user's trends that still exist, with their labels */
+export async function trendLabels(profileId: string, ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const rows = await db
+    .select({ id: trendsTable.id, label: trendsTable.label })
+    .from(trendsTable)
+    .where(and(eq(trendsTable.profileId, profileId), inArray(trendsTable.id, ids)));
+  return new Map(rows.map((r) => [r.id, r.label]));
 }
 
-/** Leads that are gone or removed from X (their briefs are hidden) */
-export async function unavailableLeadIds(profileId: string, ids: string[]): Promise<Set<string>> {
-  if (!ids.length) return new Set();
+/** The user's leads that still exist and weren't removed from X, with their handles */
+export async function availableLeadHandles(profileId: string, ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
   const rows = await db
-    .select({ id: leadsTable.id, removed: leadsTable.contentRemovedAt })
+    .select({ id: leadsTable.id, handle: leadsTable.authorHandle })
     .from(leadsTable)
-    .where(and(eq(leadsTable.profileId, profileId), inArray(leadsTable.id, ids)));
-  const ok = new Set(rows.filter((r) => !r.removed).map((r) => r.id));
-  return new Set(ids.filter((id) => !ok.has(id)));
+    .where(and(eq(leadsTable.profileId, profileId), inArray(leadsTable.id, ids), isNull(leadsTable.contentRemovedAt)));
+  return new Map(rows.map((r) => [r.id, r.handle]));
 }
+
+/** The user's plans by id: goal and status, for "from plan" links */
+export async function planSummaries(profileId: string, ids: string[]) {
+  if (!ids.length) return new Map<string, { goal: AutopilotPlan["goal"]; customGoal: string | null; status: AutopilotPlan["status"] }>();
+  const p = autopilotPlansTable;
+  const rows = await db
+    .select({ id: p.id, goal: p.goal, customGoal: p.customGoal, status: p.status })
+    .from(p)
+    .where(and(eq(p.profileId, profileId), inArray(p.id, ids)));
+  return new Map(rows.map(({ id, ...rest }) => [id, rest]));
+}
+

@@ -39,3 +39,41 @@ export function testDatabaseProblem(testUrl: string | undefined, appUrls: (strin
   if (appUrls.some((url) => endpointOf(url) === endpoint)) return "the test database is the application's own database";
   return null;
 }
+
+/**
+ * Day 56: which test URL to use when both names may be set. Two names that
+ * point at different databases is ambiguous: refuse rather than guess.
+ */
+export function pickTestDatabaseUrl(env: { TEST_DATABASE_URL?: string; DATABASE_TEST_URL?: string }): { url: string | undefined; problem: string | null } {
+  const a = env.TEST_DATABASE_URL?.trim() || undefined;
+  const b = env.DATABASE_TEST_URL?.trim() || undefined;
+  if (a && b && a !== b && endpointOf(a) !== endpointOf(b)) {
+    return { url: undefined, problem: "TEST_DATABASE_URL and DATABASE_TEST_URL point at different databases" };
+  }
+  return { url: a ?? b, problem: null };
+}
+
+/**
+ * Day 56: the application URL the shell already set (DATABASE_URL before the
+ * tests replace it) counts as an application database too, unless it is the
+ * test URL itself (a guarded command may pass the test URL that way).
+ */
+export function shellAppUrl(shellDatabaseUrl: string | undefined, testUrl: string | undefined): string | undefined {
+  if (!shellDatabaseUrl || shellDatabaseUrl === testUrl) return undefined;
+  return shellDatabaseUrl;
+}
+
+/**
+ * Day 56: checked once connected, before a test writes anything: the Neon
+ * branch the server reports. Null when fine; otherwise why not. expected:
+ * SCOUT_TEST_DB_BRANCH (optional pin); forbidden: SCOUT_FORBIDDEN_DB_BRANCHES.
+ * Messages never include the branch id.
+ */
+export function branchProblem(branchId: string | null | undefined, { expected, forbidden = [] }: { expected?: string; forbidden?: string[] } = {}): string | null {
+  const id = branchId?.trim().toLowerCase() || null;
+  const list = forbidden.map((b) => b.trim().toLowerCase()).filter(Boolean);
+  if (expected?.trim() && id !== expected.trim().toLowerCase()) return "the connected branch isn't the pinned test branch (SCOUT_TEST_DB_BRANCH)";
+  if (id && list.includes(id)) return "the connected branch is a forbidden branch (SCOUT_FORBIDDEN_DB_BRANCHES)";
+  if (!id && (expected?.trim() || list.length)) return "the connected branch can't be identified";
+  return null;
+}

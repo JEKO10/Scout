@@ -30,7 +30,8 @@ import { buildPlan, loadAutopilot, planAction } from "@/services/autopilot/autop
 import { runTask } from "@/services/autopilot/tasks";
 
 import { cleanup, getProfile, newProfile, rememberXUsage, setOverrides } from "./helpers/db";
-import { ai, installMocks, nextId, x, xOAuth } from "./helpers/mocks";
+import { customerDiscoveryUser, runningTask } from "./helpers/fixtures";
+import { ai, installMocks, x, xOAuth } from "./helpers/mocks";
 import { endpointOf } from "./setup/dbGuard";
 
 const HOUR = 3_600_000;
@@ -151,82 +152,10 @@ test("stored results: facts whose source is gone are hidden; a lead brief whose 
 
 // ---- With the database (synthetic users only) ----------------------------------------
 
-const synthetic = () => newProfile({}, { synthetic: true });
+const synthetic = () => newProfile();
 
-async function opportunity(profileId: string, topic = "SaaS pricing") {
-  const [run] = await db.insert(s.scoutRunsTable).values({ profileId, status: "completed" }).returning();
-  const [row] = await db
-    .insert(s.opportunitiesTable)
-    .values({ scoutRunId: run.id, profileId, platform: "x", platformPostId: nextId(), postUrl: "https://x.com/a/status/1", authorHandle: "buyer", content: "PRIVATE POST TEXT about pricing", score: 85, topic, reason: "r", createdAt: new Date(), postedAt: new Date() })
-    .returning();
-  return row;
-}
-
-async function lead(profileId: string) {
-  const [row] = await db
-    .insert(s.leadsTable)
-    .values({
-      profileId,
-      platform: "x",
-      platformPostId: nextId(),
-      authorPlatformUserId: nextId(),
-      authorHandle: "buyer",
-      postUrl: "https://x.com/buyer/status/1",
-      content: "PRIVATE POST TEXT looking for a tool",
-      postedAt: new Date(),
-      intent: "high",
-      score: 90,
-      scoreBreakdown: { icpFit: 25, intentStrength: 30, problemFit: 15, evidence: 9, recency: 5 },
-      evidence: "PRIVATE QUOTE",
-      reason: "They ask for a tool like yours.",
-      suggestedAction: "Help first.",
-    })
-    .returning();
-  return row;
-}
-
-async function trend(profileId: string, label = "SaaS pricing pages") {
-  const at = new Date(Date.now() - 2 * HOUR);
-  const [row] = await db
-    .insert(s.trendsTable)
-    .values({
-      profileId,
-      key: label.toLowerCase(),
-      label,
-      terms: [],
-      status: "rising",
-      confidence: "medium",
-      score: 50,
-      relevance: 70,
-      scoreBreakdown: { momentum: 10, relevance: 20, engagement: 5, sources: 5, freshness: 10 } as never,
-      momentum: { windowHours: 72, current: 4, previous: 2, growthPct: 100, comparable: true },
-      dailyCounts: [],
-      postCount: 4,
-      authorCount: 3,
-      engagement: 40,
-      representativeCandidateIds: [],
-      firstPostAt: at,
-      lastPostAt: at,
-      opportunityScore: 70,
-    })
-    .returning();
-  return row;
-}
-
-/** A synthetic user with an active Customer Discovery plan over a lead, a conversation and a trend */
-async function setup({ activate = true } = {}) {
-  const me = await synthetic();
-  const uid = nextId();
-  await db.insert(s.watchlistAccountsTable).values({ profileId: me.id, platform: "x", platformUserId: uid, handle: `acct${uid.slice(-6)}`, isActive: true });
-  const l = await lead(me.id);
-  await opportunity(me.id);
-  const t = await trend(me.id);
-  const profile = await getProfile(me.id);
-  const built = await buildPlan(profile, { goal: "find_customers" });
-  assert.ok(built.ok);
-  if (activate) await planAction(profile, built.planId, "activate");
-  return { me, profile: await getProfile(me.id), planId: built.planId, lead: l, trend: t };
-}
+/** Day 56: the shared synthetic fixture (lead, conversation, trend, a Customer Discovery plan) */
+const setup = ({ activate = true } = {}) => customerDiscoveryUser({ activate, leadAuthor: "buyer" });
 
 const tasksOf = (profileId: string) => db.select().from(s.agentTasksTable).where(eq(s.agentTasksTable.profileId, profileId));
 const draftsOf = (profileId: string) => db.select().from(s.contentDraftsTable).where(eq(s.contentDraftsTable.profileId, profileId));
@@ -241,15 +170,7 @@ const ask = (type: string, source: string, planId: string, extra: Record<string,
   ...extra,
 });
 
-/** A running row as a request left it (startedAt seconds ago) */
-async function running(profileId: string, planId: string, sourceKey: string, secondsAgo: number, type: "prepare_content" | "research_brief" = "prepare_content") {
-  const at = new Date(Date.now() - secondsAgo * 1000);
-  const [row] = await db
-    .insert(s.agentTasksTable)
-    .values({ profileId, type, role: type === "prepare_content" ? "writing" : "research", planId, sourceKey, requestId: randomUUID(), paid: type === "prepare_content", status: "running", startedAt: at, createdAt: at })
-    .returning();
-  return row;
-}
+const running = runningTask;
 
 const agedUsage = (profileId: string) => db.update(s.aiUsageTable).set({ createdAt: new Date(Date.now() - HOUR) }).where(eq(s.aiUsageTable.profileId, profileId));
 

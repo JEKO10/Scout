@@ -20,7 +20,7 @@ import { ACTIONS_FOR, AUTOMATION_ACTIONS } from "@/lib/automations/types";
 import { runAutomations } from "@/services/automations/engine";
 import { createAutomation, editAutomation, enableGrowthPlanReminders, loadAutomationsView, removeAutomation, toggleAutomation } from "@/services/automations/manage";
 
-import { cleanup, getProfile, newProfile, rememberXUsage, setOverrides } from "./helpers/db";
+import { cleanup, createdProfileIds, getProfile, newProfile, rememberXUsage, setOverrides } from "./helpers/db";
 import { ai, installMocks, nextId, x } from "./helpers/mocks";
 
 const HOUR = 3_600_000;
@@ -36,9 +36,9 @@ beforeEach(() => {
   delete process.env.AUTOMATIONS_KILL_SWITCH;
 });
 
-/** Runs the engine only for these profiles' automations (other test files' rows are excluded by profile) */
+/** Runs the engine only for this file's synthetic profiles' automations (Day 56: any other enabled automation is never claimed) */
 async function tick(now = new Date()) {
-  return runAutomations({ now, maxAutomations: 200, timeBudgetMs: 60_000 });
+  return runAutomations({ now, maxAutomations: 200, timeBudgetMs: 60_000, onlyProfileIds: createdProfileIds() });
 }
 
 /** Stamped by the database's clock by default, like real events (the cursor uses the same clock) */

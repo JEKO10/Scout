@@ -393,15 +393,21 @@ async function processAutomation(automation: Automation, now: Date, result: Auto
 /**
  * Scheduler step. Off with the kill switch; each automation claimed by one
  * worker; stops at the time budget. A database without the automation
- * tables (migration pending) is reported, not hidden.
+ * tables (migration pending) is reported, not hidden. onlyProfileIds (Day 56,
+ * tests): only these profiles' automations; production passes nothing.
  */
-export async function runAutomations({ now = new Date(), timeBudgetMs = 60_000, maxAutomations = ENGINE.maxAutomations } = {}): Promise<AutomationTickResult> {
+export async function runAutomations({
+  now = new Date(),
+  timeBudgetMs = 60_000,
+  maxAutomations = ENGINE.maxAutomations,
+  onlyProfileIds,
+}: { now?: Date; timeBudgetMs?: number; maxAutomations?: number; onlyProfileIds?: readonly string[] } = {}): Promise<AutomationTickResult> {
   const result: AutomationTickResult = { automations: 0, succeeded: 0, skipped: 0, failed: 0, retried: 0 };
   if (automationsPaused()) return { ...result, paused: true };
   const started = Date.now();
   let candidates: Automation[];
   try {
-    candidates = await nextAutomations(now, maxAutomations);
+    candidates = await nextAutomations(now, maxAutomations, onlyProfileIds);
   } catch (error) {
     if (isMissingSchemaError(error)) {
       console.error("Automation Scout is unavailable: the database is missing migration 'automation_scout'.");

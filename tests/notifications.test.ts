@@ -32,7 +32,7 @@ import {
 } from "@/services/notifications/slackConnection";
 import { runSchedulerTick } from "@/services/scheduler/tick";
 
-import { cleanup, newProfile, rememberXUsage, watch } from "./helpers/db";
+import { cleanup, createdProfileIds, newProfile, rememberXUsage, watch } from "./helpers/db";
 import { addTweets, ai, installMocks, slack, x } from "./helpers/mocks";
 
 before(async () => {
@@ -458,7 +458,7 @@ test("12: an automatic scan notifies; a Slack outage never fails the scan", asyn
   addTweets(user, 2);
   await watch(profile.id, [user]);
 
-  const result = await runSchedulerTick({ cleanup: false });
+  const result = await runSchedulerTick({ cleanup: false, automationProfileIds: createdProfileIds() });
   const mine = result.outcomes.filter((o) => o.profileId === profile.id);
   assert.deepEqual(mine.map((o) => [o.status, o.notified]), [["completed", 2]]);
   assert.deepEqual(
@@ -477,7 +477,7 @@ test("12: an automatic scan notifies; a Slack outage never fails the scan", asyn
   addTweets(user2, 1);
   await watch(other.profile.id, [user2]);
   slack.replies.set("chat.postMessage", Array.from({ length: 5 }, () => ({ status: 500 })));
-  const second = await runSchedulerTick({ cleanup: false });
+  const second = await runSchedulerTick({ cleanup: false, automationProfileIds: createdProfileIds() });
   assert.deepEqual(
     second.outcomes.filter((o) => o.profileId === other.profile.id).map((o) => o.status),
     ["completed"],

@@ -108,12 +108,23 @@ export async function deleteAutomation(profileId: string, id: string): Promise<b
 
 // ---- Engine ------------------------------------------------------------------------
 
-/** Enabled automations nobody is processing, least recently run first */
-export async function nextAutomations(now: Date, limit: number): Promise<Automation[]> {
+/**
+ * Enabled automations nobody is processing, least recently run first.
+ * onlyProfileIds: limits the pass to these profiles' automations (tests pass
+ * their synthetic profiles); omitted, every profile's, as in production.
+ */
+export async function nextAutomations(now: Date, limit: number, onlyProfileIds?: readonly string[]): Promise<Automation[]> {
+  if (onlyProfileIds && onlyProfileIds.length === 0) return [];
   return db
     .select()
     .from(automationsTable)
-    .where(and(eq(automationsTable.enabled, true), or(isNull(automationsTable.lockedUntil), lt(automationsTable.lockedUntil, now))))
+    .where(
+      and(
+        eq(automationsTable.enabled, true),
+        or(isNull(automationsTable.lockedUntil), lt(automationsTable.lockedUntil, now)),
+        onlyProfileIds ? inArray(automationsTable.profileId, [...onlyProfileIds]) : undefined,
+      ),
+    )
     .orderBy(sql`${automationsTable.lastRunAt} asc nulls first`)
     .limit(limit);
 }

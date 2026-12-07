@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, test } from "node:test";
 
-import { eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 
 import db from "@/db";
 import { getDeletionByUserId } from "@/db/queries/accountDeletions";
@@ -47,7 +47,8 @@ import { isPeerRefreshEnabled } from "@/services/strategy/peers";
 import { handleXOAuthCallback } from "@/services/x/oauthConnection";
 import { approveForPublishing, publishingAvailable, runPublishing, schedulePublication } from "@/services/x/publishing";
 
-import { cleanup, getProfile, newProfile, rememberXUsage, trackXUser } from "./helpers/db";
+import { cleanup, deleteOwnComplianceJobs, getProfile, newProfile, rememberXUsage, trackXUser } from "./helpers/db";
+import { beforeEpoch, RETENTION_EPOCH } from "./helpers/fixtures";
 import { ai, installMocks, nextId, x, xOAuth } from "./helpers/mocks";
 
 const DAY = 86_400_000;
@@ -78,8 +79,11 @@ async function run(profileId: string) {
 }
 
 /** One post by `author`, stored for a profile as a candidate, an opportunity and a lead */
-async function storedPost(profileId: string, { postId = nextId(), author = nextId(), ageDays = 1, text = "Looking for a tool to find customers on X" } = {}) {
-  const postedAt = new Date(Date.now() - ageDays * DAY);
+async function storedPost(
+  profileId: string,
+  { postId = nextId(), author = nextId(), ageDays = 1, text = "Looking for a tool to find customers on X", base = new Date() }: { postId?: string; author?: string; ageDays?: number; text?: string; base?: Date } = {},
+) {
+  const postedAt = new Date(base.getTime() - ageDays * DAY);
   const r = await run(profileId);
   const [candidate] = await db
     .insert(s.scoutCandidatesTable)
@@ -162,17 +166,18 @@ test("a suspended or protected author: everything they posted is removed", async
 
 test("retention: third-party text past its window is removed in bounded passes; recent posts stay", async () => {
   const p = await newProfile();
-  const old = await storedPost(p.id, { ageDays: THIRD_PARTY_RETENTION_DAYS.opportunities + 2 });
-  const leadKept = await storedPost(p.id, { ageDays: THIRD_PARTY_RETENTION_DAYS.opportunities + 2 });
-  const fresh = await storedPost(p.id, { ageDays: 1 });
-  await applyRetention();
+  // Day 56: dated before RETENTION_EPOCH and retention run at it, so no other stored row is ever old enough
+  const old = await storedPost(p.id, { ageDays: THIRD_PARTY_RETENTION_DAYS.opportunities + 2, base: RETENTION_EPOCH });
+  const leadKept = await storedPost(p.id, { ageDays: THIRD_PARTY_RETENTION_DAYS.opportunities + 2, base: RETENTION_EPOCH });
+  const fresh = await storedPost(p.id, { ageDays: 1, base: RETENTION_EPOCH });
+  await applyRetention(RETENTION_EPOCH);
   assert.equal((await row(s.opportunitiesTable, old.opportunity.id)).contentRemovedReason, "retention");
   assert.equal((await row(s.scoutCandidatesTable, old.candidate.id)).content, "");
   // Leads keep their text longer (90 days)
   assert.notEqual((await row(s.leadsTable, leadKept.lead.id)).content, "");
   assert.notEqual((await row(s.opportunitiesTable, fresh.opportunity.id)).content, "");
   // Hourly: a tick in the middle of the hour does nothing
-  assert.deepEqual(await runHourlyRetention(new Date("2026-11-20T10:30:00Z")), {});
+  assert.deepEqual(await runHourlyRetention(new Date(RETENTION_EPOCH.getTime() + 28 * 60_000)), {});
 });
 
 test("removed content never reaches the AI or Home, and is shown as removed", async () => {
@@ -194,8 +199,23 @@ test("removed content never reaches the AI or Home, and is shown as removed", as
 
 // ---- X Batch Compliance jobs ----------------------------------------------------------------
 
-/** One scheduler pass with jobs enabled */
-const jobs = async () => (await runComplianceJobs()) as Record<string, string>;
+/** One scheduler pass with jobs enabled, at a given moment */
+const jobs = async (now?: Date) => (await runComplianceJobs(now)) as Record<string, string>;
+const DAY_MS = 24 * 3_600_000;
+/**
+ * Day 56: jobs are global and other files (or earlier runs) may have left
+ * some. Instead of deleting rows this file didn't create, the first pass runs
+ * at a moment when the newest pre-existing job is more than a day old.
+ */
+async function momentWhenDue() {
+  const [latest] = await db.select({ at: s.xComplianceJobsTable.createdAt }).from(s.xComplianceJobsTable).orderBy(desc(s.xComplianceJobsTable.createdAt)).limit(1);
+  return new Date(Math.max(Date.now(), (latest?.at.getTime() ?? 0) + DAY_MS + 1_000));
+}
+/** An hour after this file's newest job: well inside the once-a-day window */
+async function anHourAfterOwnJob(type: "tweets" | "users") {
+  const [own] = await db.select({ at: s.xComplianceJobsTable.createdAt }).from(s.xComplianceJobsTable).where(eq(s.xComplianceJobsTable.type, type)).orderBy(desc(s.xComplianceJobsTable.createdAt)).limit(1);
+  return new Date(own.at.getTime() + 3_600_000);
+}
 
 test("compliance jobs: off by default; on, Scout uploads stored IDs, applies X's answer, once a day", async () => {
   assert.deepEqual(await runComplianceJobs(), { disabled: true });
@@ -211,11 +231,11 @@ test("compliance jobs: off by default; on, Scout uploads stored IDs, applies X's
       JSON.stringify({ id: "not-an-id", error: "invalid_id" }),
       "not json",
     ].join("\n");
-  // Earlier jobs from other files' data don't matter: the newest decides
-  await db.delete(s.xComplianceJobsTable);
-  const first = await jobs();
+  // Earlier jobs (not this file's) are left alone: the pass runs once they're over a day old
+  await deleteOwnComplianceJobs();
+  const first = await jobs(await momentWhenDue());
   assert.equal(first.tweets, "uploaded");
-  const [job] = [...x.compliance.jobs.values()].filter((j) => j.type === "tweets");
+  const [[xJobId, job]] = [...x.compliance.jobs.entries()].filter(([, j]) => j.type === "tweets");
   assert.ok(job.ids.includes(gone.postId) && job.ids.includes(kept.postId), "the stored IDs were uploaded");
 
   // X finishes the job
@@ -224,23 +244,23 @@ test("compliance jobs: off by default; on, Scout uploads stored IDs, applies X's
   assert.equal(second.tweets, "applied");
   assert.equal((await row(s.opportunitiesTable, gone.opportunity.id)).contentRemovedReason, "deleted");
   assert.notEqual((await row(s.opportunitiesTable, kept.opportunity.id)).content, "");
-  const [applied] = await db.select().from(s.xComplianceJobsTable).where(eq(s.xComplianceJobsTable.type, "tweets"));
+  const [applied] = await db.select().from(s.xComplianceJobsTable).where(eq(s.xComplianceJobsTable.xJobId, xJobId));
   assert.equal(applied.results?.invalid, 1);
   assert.equal(applied.downloadUrl, null, "the signed URL isn't kept");
-  assert.equal((await jobs()).tweets, "not due");
+  assert.equal((await jobs(await anHourAfterOwnJob("tweets"))).tweets, "not due");
 });
 
 test("compliance jobs: a failed upload is recorded, not looped", async () => {
   const p = await newProfile();
   await storedPost(p.id);
   process.env.X_COMPLIANCE_JOBS_ENABLED = "true";
-  await db.delete(s.xComplianceJobsTable);
+  await deleteOwnComplianceJobs();
   x.compliance.uploadFails = true;
-  const result = await jobs();
+  const result = await jobs(await momentWhenDue());
   assert.equal(result.tweets, "failed");
-  const [job] = await db.select().from(s.xComplianceJobsTable).where(eq(s.xComplianceJobsTable.type, "tweets"));
+  const [job] = await db.select().from(s.xComplianceJobsTable).where(eq(s.xComplianceJobsTable.type, "tweets")).orderBy(desc(s.xComplianceJobsTable.createdAt)).limit(1);
   assert.equal(job.status, "failed");
-  assert.equal((await jobs()).tweets, "not due", "tried again tomorrow, not every tick");
+  assert.equal((await jobs(await anHourAfterOwnJob("tweets"))).tweets, "not due", "tried again tomorrow, not every tick");
 });
 
 test("compliance events: edits remove the stale copy, location scrubs need nothing, user events go by author", async () => {
@@ -262,9 +282,9 @@ test("compliance events: edits remove the stale copy, location scrubs need nothi
 
 test("analytics events older than the retention are deleted; recent ones stay", async () => {
   const p = await newProfile();
-  const [old] = await db.insert(s.analyticsEventsTable).values({ name: "growth_viewed", profileId: p.id, createdAt: new Date(Date.now() - 500 * DAY) }).returning();
-  const [recent] = await db.insert(s.analyticsEventsTable).values({ name: "growth_viewed", profileId: p.id }).returning();
-  await deleteOldAnalyticsEvents(400, new Date(), 1000);
+  const [old] = await db.insert(s.analyticsEventsTable).values({ name: "growth_viewed", profileId: p.id, createdAt: beforeEpoch(500) }).returning();
+  const [recent] = await db.insert(s.analyticsEventsTable).values({ name: "growth_viewed", profileId: p.id, createdAt: beforeEpoch(1) }).returning();
+  await deleteOldAnalyticsEvents(400, RETENTION_EPOCH, 1000);
   const left = await db.select().from(s.analyticsEventsTable).where(inArray(s.analyticsEventsTable.id, [old.id, recent.id]));
   assert.deepEqual(left.map((e) => e.id), [recent.id]);
 });
@@ -478,7 +498,7 @@ test("peer bios and trend texts: removed with their author or posts, and after t
     .returning();
   const [oldPeer] = await db
     .insert(s.growthPeersTable)
-    .values({ profileId: p.id, platformUserId: nextId(), handle: "oldpeer", bio: "Old bio", source: "manual", lookedUpAt: new Date(Date.now() - 40 * DAY) })
+    .values({ profileId: p.id, platformUserId: nextId(), handle: "oldpeer", bio: "Old bio", source: "manual", lookedUpAt: beforeEpoch(40) })
     .returning();
   const post = await storedPost(p.id, { author });
   const trend = (opts: { lastPostAt: Date; ids: string[] }) =>
@@ -507,7 +527,7 @@ test("peer bios and trend texts: removed with their author or posts, and after t
       })
       .returning();
   const [linked] = await trend({ lastPostAt: new Date(), ids: [post.candidate.id] });
-  const [old] = await trend({ lastPostAt: new Date(Date.now() - 40 * DAY), ids: [] });
+  const [old] = await trend({ lastPostAt: beforeEpoch(40), ids: [] });
 
   const counts = await removeXContent({ authorIds: [author] }, "suspended");
   assert.equal(counts.peerBios, 1);
@@ -520,7 +540,7 @@ test("peer bios and trend texts: removed with their author or posts, and after t
   assert.equal(linkedAfter.insight, null);
   assert.equal(linkedAfter.label, "AI onboarding", "labels and counts stay");
 
-  await applyRetention();
+  await applyRetention(RETENTION_EPOCH);
   assert.equal((await db.select().from(s.growthPeersTable).where(eq(s.growthPeersTable.id, oldPeer.id)))[0].bio, null);
   assert.equal((await db.select().from(s.trendsTable).where(eq(s.trendsTable.id, old.id)))[0].summary, null);
 });

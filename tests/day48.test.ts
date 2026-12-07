@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, test } from "node:test";
 
-import { and, count, eq, inArray, like, sql } from "drizzle-orm";
+import { and, count, eq, gte, inArray, like, sql } from "drizzle-orm";
 
 import { POST as eventsPost } from "@/app/api/events/route";
 import db from "@/db";
@@ -23,6 +23,8 @@ import { BETA_REQUEST_RETENTION_DAYS, RATE_LIMIT_RETENTION_HOURS } from "@/lib/c
 import { FAQ, FEATURES, FINAL_CTA, HERO, NAV_LINKS, PROBLEMS, STEPS, WHY } from "@/lib/site/landing";
 import { clientIpFrom, keyedHash, requestBetaAccess } from "@/services/beta/requestAccess";
 import { runHourlyRetention } from "@/services/scheduler/cleanup";
+
+import { RETENTION_EPOCH } from "./helpers/fixtures";
 
 const DOMAIN = "@day48.scout-test.example";
 const page = readFileSync("app/page.tsx", "utf8");
@@ -41,10 +43,21 @@ function at() {
 const rows = (email: string) => db.select().from(s.betaRequestsTable).where(eq(s.betaRequestsTable.email, email));
 const requests = async () => (await db.select({ n: count() }).from(s.betaRequestsTable).where(like(s.betaRequestsTable.email, `%${DOMAIN}`)))[0].n;
 
+/** Day 56: this file's anonymous events are the ones it caused since it started (a minute of clock slack) */
+const fileStartedAt = new Date(Date.now() - 60_000);
+
 after(async () => {
   await db.delete(s.betaRequestsTable).where(like(s.betaRequestsTable.email, `%${DOMAIN}`));
   if (usedWindows.length) await db.delete(s.publicRateLimitsTable).where(inArray(s.publicRateLimitsTable.windowStart, usedWindows));
-  await db.delete(s.analyticsEventsTable).where(and(eq(s.analyticsEventsTable.name, "beta_request_created"), sql`${s.analyticsEventsTable.profileId} is null`));
+  await db
+    .delete(s.analyticsEventsTable)
+    .where(
+      and(
+        inArray(s.analyticsEventsTable.name, ["beta_request_created", "hero_cta_click"]),
+        sql`${s.analyticsEventsTable.profileId} is null`,
+        gte(s.analyticsEventsTable.createdAt, fileStartedAt),
+      ),
+    );
 });
 
 // ---- Landing page ----------------------------------------------------------------------------
@@ -335,8 +348,9 @@ test("retention: requests older than 12 months and rate-limit counters older tha
   assert.equal((await rows(oldEmail)).length, 0);
   assert.equal((await rows(freshEmail)).length, 1);
 
-  // Wired into the hourly retention pass
-  const result = (await runHourlyRetention(now, { force: true })) as Record<string, unknown>;
+  // Wired into the hourly retention pass. Day 56: run at RETENTION_EPOCH, so the pass's other steps
+  // (third-party text, analytics, account deletions) find nothing outside the tests' data old enough
+  const result = (await runHourlyRetention(RETENTION_EPOCH, { force: true })) as Record<string, unknown>;
   assert.equal(typeof result.betaRequests, "number");
   assert.equal(typeof result.rateLimits, "number");
 });

@@ -29,12 +29,14 @@ import {
   ageRuns,
   candidateIds,
   cleanup,
+  createdProfileIds,
   newProfile,
   rememberXUsage,
   setOverrides,
   trackXUser,
   watch,
 } from "./helpers/db";
+import { beforeEpoch, daysBackToEpoch } from "./helpers/fixtures";
 import { addTweets, installMocks, x } from "./helpers/mocks";
 
 before(async () => {
@@ -63,7 +65,7 @@ async function autoProfile(overrides = {}) {
   return p;
 }
 
-const tick = () => runSchedulerTick({ cleanup: false });
+const tick = () => runSchedulerTick({ cleanup: false, automationProfileIds: createdProfileIds() });
 const profileRow = async (id: string) =>
   (await db.select().from(s.profilesTable).where(eq(s.profilesTable.id, id)))[0];
 const jobsOf = (profileId: string) =>
@@ -280,7 +282,11 @@ test("9: cleanup deletes only expired, unreferenced data", async () => {
   const p = await newProfile();
   await watch(p.id, [user]);
   await db.insert(s.xAccountsTable).values({ platformUserId: user, handle: "h" });
-  const old = new Date(Date.now() - 20 * 86_400_000);
+  // Day 56: these cleanup queries count days back from the database's clock and act on every profile.
+  // Old rows here are dated before RETENTION_EPOCH and the window reaches just past it, so no other
+  // stored row is ever old enough.
+  const old = beforeEpoch(20);
+  const days = daysBackToEpoch();
   const post = (id: string, postedAt = old) => ({
     platformPostId: id, authorPlatformUserId: user, authorHandle: "h", content: "x", url: "u", kind: "post" as const, postedAt,
   });
@@ -300,13 +306,13 @@ test("9: cleanup deletes only expired, unreferenced data", async () => {
     candidate(`${user}r-new`, { rejectedReason: "reply", postedAt: new Date() }),
   ]);
   await db.insert(s.scanJobsTable).values([
-    { profileId: p.id, status: "completed", createdAt: new Date(Date.now() - 40 * 86_400_000) },
-    { profileId: p.id, status: "pending", createdAt: new Date(Date.now() - 40 * 86_400_000) },
+    { profileId: p.id, status: "completed", createdAt: beforeEpoch(40) },
+    { profileId: p.id, status: "pending", createdAt: beforeEpoch(40) },
   ]);
 
-  await deleteExpiredCachedPosts(14, 1000);
-  await deleteOldRejectedCandidates(14, 1000);
-  await deleteOldJobs(30, 1000);
+  await deleteExpiredCachedPosts(days, 1000);
+  await deleteOldRejectedCandidates(days, 1000);
+  await deleteOldJobs(days, 1000);
 
   const cached = (await db.select().from(s.xPostsTable).where(eq(s.xPostsTable.authorPlatformUserId, user))).map((row) => row.platformPostId);
   assert.deepEqual(cached.sort(), [ids.referenced, ids.recent, ids.waiting].sort(), "only the unreferenced expired post went");

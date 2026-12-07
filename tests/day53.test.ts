@@ -274,7 +274,7 @@ test("test database guard: fails closed, rejects production's endpoint and the a
 
 // ---- With the database (synthetic users only) ------------------------------------------
 
-const synthetic = () => newProfile({}, { synthetic: true });
+const synthetic = () => newProfile();
 
 async function opportunity(profileId: string, { score = 85, author = "founder" } = {}) {
   const at = new Date(Date.now() - HOUR);

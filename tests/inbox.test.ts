@@ -39,7 +39,7 @@ import {
 } from "@/services/inbox/inbox";
 import { runSchedulerTick } from "@/services/scheduler/tick";
 
-import { cleanup, getProfile, newProfile, rememberXUsage } from "./helpers/db";
+import { cleanup, createdProfileIds, getProfile, newProfile, rememberXUsage } from "./helpers/db";
 import { ai, installMocks, nextId, x, xOAuth } from "./helpers/mocks";
 
 const HOUR = 3_600_000;
@@ -610,12 +610,12 @@ test("scheduler: the 5-minute cron prepares once, then doesn't spend again on th
   const me = await optedIn("pro");
   await opportunity(me.id, { score: 90 });
   await trend(me.id);
-  const first = await runSchedulerTick({ maxJobs: 0, cleanup: false });
+  const first = await runSchedulerTick({ maxJobs: 0, cleanup: false, automationProfileIds: createdProfileIds() });
   assert.ok(first.inbox && first.inbox.profiles >= 1, "runs without the user opening Scout");
   const afterFirst = generations();
   assert.ok(afterFirst >= 2, "a reply set and a post");
-  const second = await runSchedulerTick({ maxJobs: 0, cleanup: false });
-  const third = await runSchedulerTick({ maxJobs: 0, cleanup: false });
+  const second = await runSchedulerTick({ maxJobs: 0, cleanup: false, automationProfileIds: createdProfileIds() });
+  const third = await runSchedulerTick({ maxJobs: 0, cleanup: false, automationProfileIds: createdProfileIds() });
   assert.equal(generations(), afterFirst, "no AI on the next ticks");
   assert.equal((second.inbox?.profiles ?? 0) + (third.inbox?.profiles ?? 0), 0);
   // Two workers claiming the same profile: one wins

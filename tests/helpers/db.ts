@@ -1,24 +1,103 @@
-// Temporary profiles in the real development database, deleted after each
-// test file, plus a restore of the global X usage counter they touch.
+// Temporary synthetic profiles in the isolated test database, deleted after
+// each test file with everything they own, plus a restore of the global
+// counters tests touch. Day 56: profiles are always synthetic (the fixed
+// test Brain); nothing is ever copied from a stored profile. See
+// tests/README.md.
 import { randomUUID } from "node:crypto";
 
-import { eq, inArray, isNotNull, notLike } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, notInArray, sql } from "drizzle-orm";
 
 import db from "@/db";
-import { getXUsageToday } from "@/db/queries/xApiUsage";
 import * as s from "@/db/schema";
 import type { UsageLimits } from "@/lib/billing/plans";
 
-import { MOCK_BRAIN } from "./mocks";
+import { branchProblem, endpointOf, KNOWN_PRODUCTION_ENDPOINTS } from "../setup/dbGuard";
+import { issuedComplianceJobIds, MOCK_BRAIN } from "./mocks";
 
 const created: string[] = [];
 /** X user IDs the tests watched: their shared cache rows are deleted too */
 const xUsers = new Set<string>();
-let usageBefore: Awaited<ReturnType<typeof getXUsageToday>> | null | undefined;
+
+/**
+ * Day 56: the global daily counters (X requests, Scout's OpenAI ledger) are
+ * keyed by UTC day. Before the file: every row from yesterday on, by key, so
+ * a file that runs across midnight is restored too. After: those rows get
+ * their values back and keys that weren't there are removed.
+ */
+type DailyCounters = { since: string; xUsage: (typeof s.xApiUsageTable.$inferSelect)[]; aiDays: (typeof s.aiDailySpendTable.$inferSelect)[] };
+let countersBefore: DailyCounters | undefined;
+/**
+ * Day 56: anonymous analytics events (no profile) present when the file
+ * started, by id, from a day before its start on. A file's own anonymous
+ * events (landing page, and those a test's account deletion kept without
+ * the profile) are the newer ones not in this set.
+ */
+let anonymousEventsBefore: { since: Date; ids: Set<string> } | undefined;
 
 export async function rememberXUsage() {
   await assertNoRealScheduledWork();
-  usageBefore = (await getXUsageToday()) ?? null;
+  const [{ since, dayAgo }] = (
+    await db.execute<{ since: string; dayAgo: string }>(sql`select ((now() at time zone 'utc')::date - 1)::text as since, (now() - interval '1 day')::text as "dayAgo"`)
+  ).rows;
+  countersBefore = {
+    since,
+    xUsage: await db.select().from(s.xApiUsageTable).where(gte(s.xApiUsageTable.day, since)),
+    aiDays: await db.select().from(s.aiDailySpendTable).where(gte(s.aiDailySpendTable.day, since)),
+  };
+  const anonymous = await db
+    .select({ id: s.analyticsEventsTable.id })
+    .from(s.analyticsEventsTable)
+    .where(and(isNull(s.analyticsEventsTable.profileId), gte(s.analyticsEventsTable.createdAt, new Date(dayAgo))));
+  anonymousEventsBefore = { since: new Date(dayAgo), ids: new Set(anonymous.map((r) => r.id)) };
+}
+
+/**
+ * Day 56: X compliance jobs are global (no owner column). This file's are
+ * the ones whose X job id the mocked X issued in this process; only those
+ * are deleted, never a job that was already there.
+ */
+export async function deleteOwnComplianceJobs() {
+  const own = [...issuedComplianceJobIds];
+  if (own.length) await db.delete(s.xComplianceJobsTable).where(inArray(s.xComplianceJobsTable.xJobId, own));
+}
+
+/**
+ * Day 56: global workers (scheduler, deliveries, publishing, inbox
+ * preparation, growth collection, account-deletion resume, compliance jobs)
+ * pick work from every profile. Tests run them only when nothing outside the
+ * tests' own data is eligible, so a worker can't touch it: this read-only
+ * check refuses to run otherwise. (Automations are scoped by profile instead,
+ * and retention runs at RETENTION_EPOCH; see tests/README.md.)
+ */
+async function assertNoForeignWork() {
+  const foreign = sql`(select id from profiles where "userId" not like 'test-%')`;
+  const fake = "1900000000%";
+  const [counts] = (
+    await db.execute<Record<string, number>>(sql`select
+      (select count(*)::int from x_connections where "profileId" in ${foreign}) as "X connections",
+      (select count(*)::int from profiles where "userId" not like 'test-%' and "autoScanEnabled" and "onboardingCompleted") as "automatic scans",
+      (select count(*)::int from scan_jobs where status in ('pending', 'running') and "profileId" in ${foreign}) as "queued scans",
+      (select count(*)::int from profiles where "userId" not like 'test-%' and "autoPrepareEnabled" and "onboardingCompleted") as "inbox preparation",
+      (select count(*)::int from x_publications where status in ('scheduled', 'publishing') and "profileId" in ${foreign}) as "scheduled posts",
+      (select count(*)::int from notification_deliveries where status in ('pending', 'sending') and "profileId" in ${foreign}) as "pending deliveries",
+      (select count(*)::int from account_deletions where status in ('in_progress', 'needs_attention') and not coalesce((steps->>'dataDeleted')::boolean, false)) as "unfinished account deletions",
+      (select count(*)::int from x_compliance_jobs where status not in ('applied', 'failed')) as "open compliance jobs",
+      (select count(*)::int from opportunities where "profileId" in ${foreign} and ("platformPostId" like ${fake} or "authorPlatformUserId" like ${fake})) +
+      (select count(*)::int from scout_candidates where "profileId" in ${foreign} and ("platformPostId" like ${fake} or "authorPlatformUserId" like ${fake})) +
+      (select count(*)::int from leads where "profileId" in ${foreign} and ("platformPostId" like ${fake} or "authorPlatformUserId" like ${fake})) +
+      (select count(*)::int from watchlist_accounts where "profileId" in ${foreign} and "platformUserId" like ${fake}) +
+      (select count(*)::int from x_accounts where "platformUserId" like ${fake}) +
+      (select count(*)::int from x_posts where "platformPostId" like ${fake} or "authorPlatformUserId" like ${fake}) as "stored X ids in the tests' fake range"`)
+  ).rows;
+  const found = Object.entries(counts).filter(([, n]) => Number(n) > 0).map(([what]) => what);
+  if (found.length) {
+    throw new Error(`Refusing to run: data outside the tests is eligible for a global worker (${found.join(", ")}). Use a test branch without it.`);
+  }
+}
+
+/** The profiles this file created (and hasn't cleaned up): what scoped workers may act on */
+export function createdProfileIds(): readonly string[] {
+  return [...created];
 }
 
 /**
@@ -28,24 +107,37 @@ export async function rememberXUsage() {
  * a Neon test branch. Never the production database.
  */
 async function assertNoRealScheduledWork() {
-  if (process.env.SCOUT_TESTS_ISOLATED_DB !== "true") {
-    throw new Error(
-      "Refusing to run: tests need an isolated database. Set TEST_DATABASE_URL to a Neon test branch.",
-    );
-  }
-  // Day 53: a branch copied from production may still hold a real user's X connection; the scheduler
-  // tests would then act on it (real tokens, the shared daily caps). Tests only make "test-" users.
-  const [real] = await db
-    .select({ id: s.xConnectionsTable.id })
-    .from(s.xConnectionsTable)
-    .innerJoin(s.profilesTable, eq(s.profilesTable.id, s.xConnectionsTable.profileId))
-    .where(notLike(s.profilesTable.userId, "test-%"))
-    .limit(1);
-  if (real) {
-    throw new Error(
-      "Refusing to run: the test database holds a non-test user's X connection (production-derived data?). Use a clean test branch.",
-    );
-  }
+  await assertIsolatedDatabase();
+  // Day 53: a branch copied from production may hold a real user's X connection (real tokens); Day 56
+  // extends this to everything a global worker could pick up
+  await assertNoForeignWork();
+}
+
+let isolation: Promise<void> | undefined;
+/**
+ * Day 56: checked once per file before the first write. The env guard
+ * (tests/setup/env.ts) checked the URL; this checks what the connection
+ * actually reached: the isolated-test flag, the endpoint again (in case a
+ * file imported @/db before ./setup/env) and the Neon branch the server
+ * reports (SCOUT_TEST_DB_BRANCH pin, SCOUT_FORBIDDEN_DB_BRANCHES).
+ */
+export function assertIsolatedDatabase() {
+  isolation ??= (async () => {
+    if (process.env.SCOUT_TESTS_ISOLATED_DB !== "true") {
+      throw new Error("Refusing to run: tests need an isolated database. Set TEST_DATABASE_URL to a Neon test branch.");
+    }
+    const endpoint = endpointOf(process.env.DATABASE_URL);
+    if (!endpoint || KNOWN_PRODUCTION_ENDPOINTS.some((prefix) => endpoint.startsWith(prefix))) {
+      throw new Error("Refusing to run: the database connection isn't the isolated test endpoint.");
+    }
+    const result = await db.execute<{ branch: string | null }>(sql`select current_setting('neon.branch_id', true) as branch`);
+    const problem = branchProblem(result.rows[0]?.branch, {
+      expected: process.env.SCOUT_TEST_DB_BRANCH,
+      forbidden: (process.env.SCOUT_FORBIDDEN_DB_BRANCHES ?? "").split(","),
+    });
+    if (problem) throw new Error(`Refusing to run tests: ${problem}. Use an isolated test branch.`);
+  })();
+  return isolation;
 }
 
 /**
@@ -72,11 +164,12 @@ export const TEST_LIMITS: Partial<UsageLimits> = {
 };
 
 /**
- * A profile with a Scout Brain, so scoring runs (against the mocked OpenAI).
- * synthetic: the fixed test Brain, never copied from a stored profile.
+ * A synthetic profile ("test-" user id) with the fixed test Scout Brain, so
+ * scoring runs against the mocked OpenAI. Never derived from stored data.
  */
-export async function newProfile(overrides: Partial<UsageLimits> = {}, { synthetic = false }: { synthetic?: boolean } = {}) {
-  const brain = synthetic ? syntheticBrain() : await sourceBrain();
+export async function newProfile(overrides: Partial<UsageLimits> = {}) {
+  await assertIsolatedDatabase();
+  const brain = syntheticBrain();
   const [p] = await db
     .insert(s.profilesTable)
     .values({
@@ -161,21 +254,35 @@ export async function cachedPostIds(userId: string) {
 
 export async function cleanup() {
   if (created.length) {
+    // Rows that outlive a profile (no cascade): this file's own, by its profiles' ids
+    await db.delete(s.analyticsEventsTable).where(inArray(s.analyticsEventsTable.profileId, created));
+    await db.delete(s.paddleWebhookEventsTable).where(inArray(s.paddleWebhookEventsTable.profileId, created));
+    await db.delete(s.accountDeletionsTable).where(inArray(s.accountDeletionsTable.profileId, created));
     await db.delete(s.profilesTable).where(inArray(s.profilesTable.id, created));
+    created.length = 0;
+  }
+  await deleteOwnComplianceJobs();
+  if (anonymousEventsBefore) {
+    // Anonymous events newer than the snapshot's window start that weren't in it; files run one at a time
+    const { since, ids } = anonymousEventsBefore;
+    await db
+      .delete(s.analyticsEventsTable)
+      .where(and(isNull(s.analyticsEventsTable.profileId), gte(s.analyticsEventsTable.createdAt, since), ids.size ? notInArray(s.analyticsEventsTable.id, [...ids]) : undefined));
   }
   if (xUsers.size) {
     // Cascades to their cached posts
     await db.delete(s.xAccountsTable).where(inArray(s.xAccountsTable.platformUserId, [...xUsers]));
   }
-  const now = await getXUsageToday();
-  if (now && usageBefore !== undefined) {
-    if (usageBefore) {
-      const { day, ...rest } = usageBefore;
-      await db.update(s.xApiUsageTable).set(rest).where(eq(s.xApiUsageTable.day, day));
-    } else {
-      await db.delete(s.xApiUsageTable).where(eq(s.xApiUsageTable.day, now.day));
-    }
-  }
+  if (countersBefore) await restoreDailyCounters(countersBefore);
+}
+
+async function restoreDailyCounters({ since, xUsage, aiDays }: DailyCounters) {
+  for (const { day, ...values } of xUsage) await db.update(s.xApiUsageTable).set(values).where(eq(s.xApiUsageTable.day, day));
+  for (const { day, ...values } of aiDays) await db.update(s.aiDailySpendTable).set(values).where(eq(s.aiDailySpendTable.day, day));
+  const xKeys = xUsage.map((r) => r.day);
+  const aiKeys = aiDays.map((r) => r.day);
+  await db.delete(s.xApiUsageTable).where(and(gte(s.xApiUsageTable.day, since), xKeys.length ? notInArray(s.xApiUsageTable.day, xKeys) : undefined));
+  await db.delete(s.aiDailySpendTable).where(and(gte(s.aiDailySpendTable.day, since), aiKeys.length ? notInArray(s.aiDailySpendTable.day, aiKeys) : undefined));
 }
 
 /**
@@ -186,24 +293,4 @@ export async function cleanup() {
 export function syntheticBrain() {
   const stored = <T>(data: T) => ({ data, edits: {}, analyzedAt: "2026-11-01T00:00:00.000Z", postCount: 0, holdoutPostIds: [], model: "test-synthetic", basis: "onboarding" as const });
   return { voice: stored(MOCK_BRAIN.voice), interests: stored(MOCK_BRAIN.interests), goals: stored(MOCK_BRAIN.goals) };
-}
-
-let brainSource: { voice: unknown; interests: unknown; goals: unknown } | undefined;
-
-/** A real, valid Scout Brain copied from a profile in the dev database. */
-async function sourceBrain() {
-  if (!brainSource) {
-    const [row] = await db
-      .select()
-      .from(s.profilesTable)
-      .where(isNotNull(s.profilesTable.voiceBrain))
-      .limit(1);
-    // Day 53: an empty test database works too: the synthetic Brain stands in
-    if (!row) return (brainSource = syntheticBrain());
-    // Day 47.1: without the source's build fingerprint, so a test profile's first build is never "unchanged"
-    const voice = row.voiceBrain ? { ...row.voiceBrain } : null;
-    if (voice) delete voice.inputHash;
-    brainSource = { voice, interests: row.interestBrain, goals: row.goalBrain };
-  }
-  return brainSource;
 }

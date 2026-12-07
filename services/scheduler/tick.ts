@@ -89,11 +89,14 @@ export async function runSchedulerTick({
   maxJobs = SCHEDULER.maxJobsPerTick,
   timeBudgetMs = SCHEDULER.timeBudgetMs,
   cleanup = true,
+  automationProfileIds,
 }: {
   workerId?: string;
   maxJobs?: number;
   timeBudgetMs?: number;
   cleanup?: boolean;
+  /** Day 56, tests: the automations step runs only these profiles' automations (production passes nothing) */
+  automationProfileIds?: readonly string[];
 } = {}): Promise<TickResult> {
   const started = Date.now();
   const reaped = await reapExpiredJobs(SCHEDULER.maxAttempts);
@@ -136,7 +139,10 @@ export async function runSchedulerTick({
   }
   if (Date.now() - started < timeBudgetMs) {
     try {
-      result.automations = await runAutomations({ timeBudgetMs: Math.min(60_000, timeBudgetMs - (Date.now() - started)) });
+      result.automations = await runAutomations({
+        timeBudgetMs: Math.min(60_000, timeBudgetMs - (Date.now() - started)),
+        onlyProfileIds: automationProfileIds,
+      });
     } catch (caught) {
       console.error("Automations failed", caught);
     }

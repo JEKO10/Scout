@@ -25,11 +25,12 @@ import {
   taskStatusNote,
 } from "@/lib/autopilot/tasks";
 import { PLANS } from "@/lib/billing/plans";
-import { buildPlan, loadAutopilot, planAction } from "@/services/autopilot/autopilot";
+import { loadAutopilot, planAction } from "@/services/autopilot/autopilot";
 import { loadTasks, runTask, taskStatus } from "@/services/autopilot/tasks";
 
 import { cleanup, getProfile, newProfile, rememberXUsage, setOverrides } from "./helpers/db";
-import { ai, installMocks, nextId, x, xOAuth } from "./helpers/mocks";
+import { customerDiscoveryUser, runningTask } from "./helpers/fixtures";
+import { ai, installMocks, x, xOAuth } from "./helpers/mocks";
 import { endpointOf } from "./setup/dbGuard";
 
 const HOUR = 3_600_000;
@@ -310,59 +311,8 @@ test("history size: bounded page sizes from the URL", () => {
 
 // ---- With the database ------------------------------------------------------------------
 
-async function setup() {
-  const me = await newProfile({}, { synthetic: true });
-  const uid = nextId();
-  await db.insert(s.watchlistAccountsTable).values({ profileId: me.id, platform: "x", platformUserId: uid, handle: `acct${uid.slice(-6)}`, isActive: true });
-  const [lead] = await db
-    .insert(s.leadsTable)
-    .values({
-      profileId: me.id,
-      platform: "x",
-      platformPostId: nextId(),
-      authorPlatformUserId: nextId(),
-      authorHandle: "buyer55",
-      postUrl: "https://x.com/buyer55/status/1",
-      content: "PRIVATE POST TEXT",
-      postedAt: new Date(),
-      intent: "high",
-      score: 90,
-      scoreBreakdown: { icpFit: 25, intentStrength: 30, problemFit: 15, evidence: 9, recency: 5 },
-      evidence: "PRIVATE QUOTE",
-      reason: "They ask for a tool like yours.",
-      suggestedAction: "Help first.",
-    })
-    .returning();
-  const at = new Date(Date.now() - 2 * HOUR);
-  const [trend] = await db
-    .insert(s.trendsTable)
-    .values({
-      profileId: me.id,
-      key: "saas pricing pages",
-      label: "SaaS pricing pages",
-      terms: [],
-      status: "rising",
-      confidence: "medium",
-      score: 50,
-      relevance: 70,
-      scoreBreakdown: { momentum: 10, relevance: 20, engagement: 5, sources: 5, freshness: 10 } as never,
-      momentum: { windowHours: 72, current: 4, previous: 2, growthPct: 100, comparable: true },
-      dailyCounts: [],
-      postCount: 4,
-      authorCount: 3,
-      engagement: 40,
-      representativeCandidateIds: [],
-      firstPostAt: at,
-      lastPostAt: at,
-      opportunityScore: 70,
-    })
-    .returning();
-  const profile = await getProfile(me.id);
-  const built = await buildPlan(profile, { goal: "find_customers" });
-  assert.ok(built.ok);
-  await planAction(profile, built.planId, "activate");
-  return { me, profile: await getProfile(me.id), planId: built.planId, lead, trend };
-}
+/** Day 56: the shared synthetic fixture (lead @buyer55, a conversation, a trend, an active plan) */
+const setup = () => customerDiscoveryUser();
 
 const ask = (type: string, source: string, planId: string, extra: Record<string, unknown> = {}) => ({
   type,
@@ -374,14 +324,7 @@ const ask = (type: string, source: string, planId: string, extra: Record<string,
   ...extra,
 });
 
-async function running(profileId: string, planId: string, sourceKey: string, secondsAgo: number, type: "prepare_content" | "research_brief" = "prepare_content") {
-  const at = new Date(Date.now() - secondsAgo * 1000);
-  const [row] = await db
-    .insert(s.agentTasksTable)
-    .values({ profileId, type, role: type === "prepare_content" ? "writing" : "research", planId, sourceKey, requestId: randomUUID(), paid: type === "prepare_content", status: "running", startedAt: at, createdAt: at })
-    .returning();
-  return row;
-}
+const running = runningTask;
 
 const tasksOf = (profileId: string) => db.select().from(s.agentTasksTable).where(eq(s.agentTasksTable.profileId, profileId));
 
@@ -413,7 +356,7 @@ test("live status: the user's own task only; read only (no writes, events, AI or
   assert.deepEqual(await taskStatus(profile, stale.id), { id: stale.id, display: "uncertain", statusLabel: "Outcome uncertain", terminal: true });
   for (let i = 0; i < 3; i++) await taskStatus(profile, fresh.id);
 
-  const other = await getProfile((await newProfile({}, { synthetic: true })).id);
+  const other = await getProfile((await newProfile()).id);
   assert.equal(await taskStatus(other, fresh.id), null, "another user's task: nothing");
   assert.equal(await taskStatus(profile, randomUUID()), null);
 

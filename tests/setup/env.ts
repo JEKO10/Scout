@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { config, parse } from "dotenv";
 
-import { testDatabaseProblem } from "./dbGuard";
+import { pickTestDatabaseUrl, shellAppUrl, testDatabaseProblem } from "./dbGuard";
 
 process.env.SCOUT_TEST_MODE = "true";
 process.env.X_BEARER_TOKEN = "test-token";
@@ -24,19 +24,27 @@ process.env.X_ANALYTICS_AUTO_ENABLED = "false";
 // Day 47.1: Scout's daily OpenAI cap (required: without it no AI call is sent). Mocked calls cost nothing real
 process.env.OPENAI_DAILY_USD_LIMIT = "100000";
 
+// Day 56: whatever DATABASE_URL the shell set, before .env can add one (an application database
+// unless it is the test URL itself)
+const shellDatabaseUrl = process.env.DATABASE_URL;
+
 config({ path: ".env.local", quiet: true });
 config({ quiet: true });
 
-// Either name works for the test branch's connection string
-const testDatabaseUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_TEST_URL;
+// Either name works for the test branch's connection string; both, pointing at different databases, is refused
+const picked = pickTestDatabaseUrl({ TEST_DATABASE_URL: process.env.TEST_DATABASE_URL, DATABASE_TEST_URL: process.env.DATABASE_TEST_URL });
+const testDatabaseUrl = picked.url;
 // Day 53: fail closed. Without a verifiable test database (not production's endpoint, not the
-// DATABASE_URL written in .env / .env.local, not SCOUT_FORBIDDEN_DB_ENDPOINTS) nothing runs.
+// DATABASE_URL written in .env / .env.local or set by the shell, not SCOUT_FORBIDDEN_DB_ENDPOINTS)
+// nothing runs. Day 56 adds the branch check once connected (tests/helpers/db.ts).
 const appDatabaseUrl = (file: string) => (existsSync(file) ? parse(readFileSync(file)).DATABASE_URL : undefined);
-const problem = testDatabaseProblem(
-  testDatabaseUrl,
-  [appDatabaseUrl(".env"), appDatabaseUrl(".env.local")],
-  (process.env.SCOUT_FORBIDDEN_DB_ENDPOINTS ?? "").split(","),
-);
+const problem =
+  picked.problem ??
+  testDatabaseProblem(
+    testDatabaseUrl,
+    [appDatabaseUrl(".env"), appDatabaseUrl(".env.local"), shellAppUrl(shellDatabaseUrl, testDatabaseUrl)],
+    (process.env.SCOUT_FORBIDDEN_DB_ENDPOINTS ?? "").split(","),
+  );
 if (problem) throw new Error(`Refusing to run tests: ${problem}. Use an isolated test branch.`);
 if (testDatabaseUrl) {
   process.env.DATABASE_URL = testDatabaseUrl;

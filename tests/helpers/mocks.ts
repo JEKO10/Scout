@@ -183,6 +183,12 @@ function defaultStrategy(input: { evidence: { id: string }[]; runningExperiments
   };
 }
 
+/**
+ * Day 56: every X compliance job id the mocked X issued in this process,
+ * never reset: the jobs a test file created (cleanup deletes exactly these).
+ */
+export const issuedComplianceJobIds = new Set<string>();
+
 let seq = BigInt("1900000000000000000");
 
 export function nextId(): string {
@@ -570,6 +576,7 @@ export function installMocks() {
       const { type } = JSON.parse(String(init.body)) as { type: "tweets" | "users" };
       const id = nextId();
       x.compliance.jobs.set(id, { type, status: "created", ids: [], results: x.compliance.results });
+      issuedComplianceJobIds.add(id);
       return Response.json({ data: { id, type, status: "created", upload_url: `https://x-compliance.test/upload/${id}`, download_url: `https://x-compliance.test/download/${id}` } });
     }
     const jobMatch = url.pathname.match(/^\/2\/compliance\/jobs\/(\d+)$/);

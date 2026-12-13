@@ -8603,6 +8603,26 @@ a.stat-card:hover {
   line-height: 1.5;
 }
 
+/* Day 57: the mission lane, in place of a number */
+.brief-item[data-lane] {
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+}
+
+.brief-lane {
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  line-height: 1.9;
+  text-transform: uppercase;
+}
+
+.brief-item[data-status="empty"] .brief-item-title {
+  font-size: 15px;
+  font-weight: 550;
+}
+
+.brief-item:not([data-status="pending"]) .brief-lane,
 .brief-item:not([data-status="pending"]) .brief-num,
 .brief-item:not([data-status="pending"]) .brief-item-title {
   color: var(--muted-ink);
@@ -8801,6 +8821,16 @@ a.stat-card:hover {
     grid-template-columns: 30px minmax(0, 1fr);
     gap: 4px 10px;
     padding: 14px 0;
+  }
+
+  /* Phones: the lane sits above its row */
+  .brief-item[data-lane] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .brief-item[data-lane] .brief-side {
+    grid-column: 1;
   }
 
   .brief-side {

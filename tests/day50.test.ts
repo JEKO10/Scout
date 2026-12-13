@@ -353,7 +353,7 @@ test("leads: learned segments reorder possible customers, bounded, without new s
   // Day 49 Briefing picks from this order: the personalized order flows through
   const briefing = await loadDailyBriefing(profile, inbox);
   assert.equal(briefing.priorities[0]?.key, `lead:${founderLead.id}`);
-  assert.ok(briefing.priorities.length <= 3);
+  assert.ok(briefing.priorities.length <= 4);
   assertNoPaidCalls();
 });
 

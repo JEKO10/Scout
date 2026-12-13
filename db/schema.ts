@@ -1927,7 +1927,7 @@ export const dailyBriefingsTable = pgTable(
       .references(() => profilesTable.id, { onDelete: "cascade" }),
     /** The user's local calendar day, YYYY-MM-DD */
     day: date({ mode: "string" }).notNull(),
-    /** In display order; at most three. Only ever grows during the day. */
+    /** In display order; at most four (Day 57: one per mission lane; rows from before may hold three of any lanes). Only ever grows during the day. */
     items: jsonb().$type<{ key: string; type: InboxItemType }[]>().notNull().default(sql`'[]'::jsonb`),
     ...timestamps,
   },

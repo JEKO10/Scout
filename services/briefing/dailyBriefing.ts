@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getBriefing, getOrCreateBriefing, publishedKeys, topUpBriefing } from "@/db/queries/briefings";
+import { countDiscoveryTopics } from "@/db/queries/discovery";
 import { getDecisions } from "@/db/queries/inbox";
 import { getRecentScoutRuns } from "@/db/queries/scoutRuns";
 import { getActiveStrategy } from "@/db/queries/strategy";
@@ -12,7 +13,12 @@ import {
   briefingProgress,
   briefingSummary,
   describePriority,
+  inLaneOrder,
   isActionable,
+  LANE_LABEL,
+  laneOf,
+  MISSION_LANES,
+  type MissionLane,
   priorityStatus,
   type PriorityView,
   scanLine,
@@ -20,6 +26,8 @@ import {
 } from "@/lib/briefing/briefing";
 import { formatRelative } from "@/lib/format";
 import type { InboxItem } from "@/lib/inbox/types";
+import { getUsageBudget } from "@/services/billing/budget";
+import { postBasisFor } from "@/services/inbox/inbox";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
 import { getXConnectionOverview } from "@/services/x/oauthConnection";
 
@@ -28,12 +36,37 @@ export type SetupStep =
   | { kind: "link"; label: string; detail: string; cta: string; href: string; external?: boolean }
   | { kind: "scan"; label: string; detail: string };
 
+/**
+ * Day 57: a mission lane with nothing to do today, and why, from stored
+ * state only. The action is a link, a scan, or "Prepare a post" (the
+ * existing button: the user's explicit request, from the writing budget).
+ */
+export type EmptyLane = {
+  text: string;
+  /** Stored evidence for the action, e.g. what a prepared post would be about */
+  detail?: string;
+  action?: { kind: "link"; href: string; cta: string } | { kind: "scan" } | { kind: "prepare" };
+};
+
+export type MissionLaneView = {
+  /** "other": a priority kept from before Day 57 that has no lane (an automation reminder) */
+  lane: MissionLane | "other";
+  label: string;
+  /** Today's priority in this lane (whatever its status), or null */
+  priority: PriorityView | null;
+  /** When there's no priority: what's missing and what the user can do */
+  empty: EmptyLane | null;
+};
+
 export type DailyBriefing = {
   /** "plan": priorities to show; "setup": not enough set up to find any; "caught_up": nothing pending */
   state: "plan" | "setup" | "caught_up";
   summary: string;
   scan: string | null;
+  /** In lane order (Day 57) */
   priorities: PriorityView[];
+  /** Day 57: the four lanes of today's mission ("plan" state only; otherwise empty) */
+  lanes: MissionLaneView[];
   progress: { reviewed: number; total: number };
   steps: SetupStep[];
   /** Caught up: whether a growth plan exists (link wording) and a scan can be started */
@@ -62,7 +95,7 @@ export async function loadDailyBriefing(profile: Profile, inbox: InboxForBriefin
   const byKey = new Map(items.map((item) => [item.key, item]));
   const [decisionRows, published] = await Promise.all([getDecisions(profile.id, entries.map((e) => e.key)), publishedFor(profile.id, entries)]);
   const decisions = new Map(decisionRows.map((d) => [d.itemKey, d]));
-  const priorities = entries.map((entry) => {
+  const priorities = inLaneOrder(entries).map((entry) => {
     const item = byKey.get(entry.key);
     const status = priorityStatus(entry, decisions.get(entry.key), Boolean(item), now, published.has(entry.key));
     // A card that left Home is described by its kind only: no stale text, no link
@@ -70,8 +103,11 @@ export async function loadDailyBriefing(profile: Profile, inbox: InboxForBriefin
   });
   const progress = briefingProgress(priorities.map((p) => p.status));
   const summary = briefingSummary(items, inbox.summary.parts, local.midnight);
-  const base = { summary, scan, priorities, progress, steps: [], hasStrategy: false, canScan: false };
-  if (priorities.length > 0) return { ...base, state: "plan" };
+  const base = { summary, scan, priorities, lanes: [] as MissionLaneView[], progress, steps: [], hasStrategy: false, canScan: false };
+  if (priorities.length > 0) {
+    const lanes = await missionLanes(profile, priorities, lastScan, now);
+    return { ...base, lanes, state: "plan" };
+  }
 
   // Nothing to prioritize: what's really missing, from stored state only
   const [activeAccounts, strategy, x] = await Promise.all([countActiveWatchlist(profile.id), getActiveStrategy(profile.id), getXConnectionOverview(profile)]);
@@ -98,6 +134,68 @@ export async function loadDailyBriefing(profile: Profile, inbox: InboxForBriefin
     hasStrategy: Boolean(strategy),
     canScan: activeAccounts > 0,
   };
+}
+
+/**
+ * Day 57: one row per lane. A lane with a priority shows it; an empty lane
+ * says what's missing, from stored state only (database reads, no AI, no
+ * X), and offers the existing next step. Nothing here runs anything.
+ */
+async function missionLanes(profile: Profile, priorities: PriorityView[], lastScan: Date | null, now: Date): Promise<MissionLaneView[]> {
+  // Day 57.1: every stored priority gets a row. A day kept from before Day 57
+  // may hold two in one lane, or one without a lane: none is hidden, so the
+  // rows and the progress count always agree.
+  const byLane = new Map<MissionLane, PriorityView[]>();
+  for (const p of priorities) {
+    const lane = laneOf(p);
+    if (lane) byLane.set(lane, [...(byLane.get(lane) ?? []), p]);
+  }
+  const empty = MISSION_LANES.filter((lane) => !byLane.has(lane));
+  const need = (lane: MissionLane) => empty.includes(lane);
+  const [activeAccounts, create, leadTopics, strategy] = await Promise.all([
+    need("engage") ? countActiveWatchlist(profile.id) : 0,
+    need("create") ? createLane(profile, now) : null,
+    need("convert") ? countDiscoveryTopics(profile.id) : 0,
+    need("improve") ? getActiveStrategy(profile.id) : null,
+  ]);
+  const emptyFor = (lane: MissionLane): EmptyLane => {
+    switch (lane) {
+      case "engage":
+        if (activeAccounts === 0) return { text: "Add accounts to watch, so Scout can find conversations worth joining.", action: { kind: "link", href: "/watchlist", cta: "Add accounts" } };
+        if (!lastScan) return { text: "Scout hasn't scanned your watchlist yet.", action: { kind: "scan" } };
+        return { text: "No conversation worth joining right now. Scout shows one when a scan finds it." };
+      case "create":
+        return create!;
+      case "convert":
+        if (leadTopics === 0) return { text: "Lead Scout isn't set up: tell it what you offer to find people asking for it.", action: { kind: "link", href: "/leads", cta: "Set up Lead Scout" } };
+        return { text: "No high-intent lead right now." };
+      case "improve":
+        if (!strategy) return { text: "No growth plan yet: Scout turns one into daily steps and experiments.", action: { kind: "link", href: "/strategy", cta: "Create a growth plan" } };
+        return { text: "Nothing new from your growth plan today.", action: { kind: "link", href: "/strategy", cta: "Review your growth plan" } };
+    }
+  };
+  const rows = MISSION_LANES.flatMap((lane): MissionLaneView[] => {
+    const inLane = byLane.get(lane);
+    if (!inLane) return [{ lane, label: LANE_LABEL[lane], priority: null, empty: emptyFor(lane) }];
+    return inLane.map((priority) => ({ lane, label: LANE_LABEL[lane], priority, empty: null }));
+  });
+  const other = priorities.filter((p) => !laneOf(p)).map((priority) => ({ lane: "other" as const, label: "Other", priority, empty: null }));
+  return [...rows, ...other];
+}
+
+/**
+ * No post waiting: what one would be about (the same topic choice Home's
+ * "Prepare a post" makes, database reads only) and whether the writing
+ * budget still allows one. Preparing stays the user's click; nothing is
+ * written here.
+ */
+async function createLane(profile: Profile, now: Date): Promise<EmptyLane> {
+  const [{ basis }, budget] = await Promise.all([postBasisFor(profile, now, false), getUsageBudget(profile, now)]);
+  if (!basis.ok) return { text: "Nothing prepared yet.", detail: basis.message, action: { kind: "link", href: "/studio", cta: "Open Content Studio" } };
+  const spent = budget.remaining.replyUsd <= 0 || budget.apiSpendUsd >= budget.limits.monthlyApiCapUsd;
+  const detail = `Scout would write about "${basis.topic}". ${basis.why}`;
+  if (spent) return { text: "This month's writing budget is used up, so Scout can't prepare a post.", detail, action: { kind: "link", href: "/studio", cta: "Write it yourself" } };
+  return { text: "No post prepared yet.", detail, action: { kind: "prepare" } };
 }
 
 /**

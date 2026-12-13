@@ -131,16 +131,16 @@ const item = (key: string, type: InboxItem["type"], rank: number, extra: Partial
 
 // ---- Pure: ranking ---------------------------------------------------------------------
 
-test("priorities follow the inbox order, at most two of one kind before others get a slot", () => {
+test("priorities follow the inbox order, one per mission lane (Day 57)", () => {
   const items = [item("opportunity:a", "reply", 1), item("opportunity:b", "reply", 3), item("opportunity:c", "conversation", 5), item("draft:d", "post", 4), item("task:e", "reminder", 6)];
   assert.deepEqual(
     selectPriorities(items).map((e) => e.key),
-    ["opportunity:a", "opportunity:b", "draft:d"],
-    "the third conversation waits for the post",
+    ["opportunity:a", "draft:d", "task:e"],
+    "the best conversation, the post and the plan step; no lead, so Convert stays empty",
   );
-  // Only conversations: the cap gives way rather than inventing other work
+  // Only conversations: one Engage priority, nothing invented for the other lanes
   const only = [item("opportunity:a", "reply", 1), item("opportunity:b", "conversation", 5), item("opportunity:c", "conversation", 5)];
-  assert.deepEqual(selectPriorities(only).map((e) => e.key), ["opportunity:a", "opportunity:b", "opportunity:c"]);
+  assert.deepEqual(selectPriorities(only).map((e) => e.key), ["opportunity:a"]);
 });
 
 test("limited data: one item gives one priority, none gives none", () => {
@@ -161,11 +161,12 @@ test("a day's priorities never reshuffle or shrink: kept entries stay, free slot
   const items = [item("opportunity:new", "reply", 1), item("draft:old", "post", 4)];
   assert.deepEqual(selectPriorities(items, kept).map((e) => e.key), ["draft:old", "opportunity:new"]);
   const full = [
-    { key: "a", type: "post" as const },
-    { key: "b", type: "lead" as const },
-    { key: "c", type: "reminder" as const },
+    { key: "opportunity:a", type: "reply" as const },
+    { key: "draft:b", type: "post" as const },
+    { key: "lead:c", type: "lead" as const },
+    { key: "task:d:2026-01-01", type: "reminder" as const },
   ];
-  assert.deepEqual(selectPriorities([item("opportunity:urgent", "reply", 1)], full), full, "a later urgent item doesn't displace the morning's three");
+  assert.deepEqual(selectPriorities([item("opportunity:urgent", "reply", 1)], full), full, "a later urgent item doesn't displace the morning's four");
 });
 
 // ---- Pure: status, progress, words ----------------------------------------------------------
@@ -281,14 +282,14 @@ test("real data: three priorities that are inbox cards (no duplicates, nothing i
   assert.equal(new Set(keys).size, 3, "no priority twice");
   const inboxKeys = new Set(inbox.items.map((i) => i.key));
   for (const key of keys) assert.ok(inboxKeys.has(key), `${key} is a card on Home`);
-  // The inbox order: a fresh strong match (urgent) first, then the possible customer, then the post
-  assert.deepEqual(keys, [`opportunity:${opp.id}`, `lead:${l.id}`, `draft:${draft.id}`]);
+  // Day 57 lane order: Engage (the strongest match, not the second conversation), Create, Convert
+  assert.deepEqual(keys, [`opportunity:${opp.id}`, `draft:${draft.id}`, `lead:${l.id}`]);
   assert.deepEqual(
     briefing.priorities.map((p) => [p.title, p.status]),
     [
       ["Reply to @founder", "pending"],
-      ["Possible customer: @buyer", "pending"],
       ["Review your next post", "pending"],
+      ["Possible customer: @buyer", "pending"],
     ],
   );
   assert.deepEqual(briefing.progress, { reviewed: 0, total: 3 });
@@ -317,7 +318,7 @@ test("decisions in the inbox update the briefing: approve and decline are review
   assert.deepEqual(briefing.priorities.map((p) => p.key), first, "same three, same order");
   assert.deepEqual(
     briefing.priorities.map((p) => p.status),
-    ["pending", "dismissed", "approved"],
+    ["pending", "approved", "dismissed"],
   );
   assert.deepEqual(briefing.progress, { reviewed: 2, total: 3 });
   const approved = briefing.priorities.find((p) => p.status === "approved")!;

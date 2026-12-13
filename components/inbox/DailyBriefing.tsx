@@ -1,19 +1,22 @@
 import Link from "next/link";
 
 import { PriorityList } from "@/components/inbox/PriorityList";
+import { WritePostButton } from "@/components/inbox/WritePostButton";
 import { RunScoutButton } from "@/components/watchlist/RunScoutButton";
-import { ACTION_LABEL, cardAnchor, type PriorityView, STATUS_LABEL } from "@/lib/briefing/briefing";
-import type { DailyBriefing as Briefing } from "@/services/briefing/dailyBriefing";
+import { ACTION_LABEL, cardAnchor, STATUS_LABEL } from "@/lib/briefing/briefing";
+import type { DailyBriefing as Briefing, MissionLaneView } from "@/services/briefing/dailyBriefing";
 
 /**
- * Day 49: the top of Home. A greeting, one counted sentence, up to three
- * priorities and today's progress. Every priority points at its card in
- * the inbox below, where the decision is made: the briefing never acts.
+ * Day 49: the top of Home. A greeting, one counted sentence and today's
+ * progress. Day 57: the plan is a Daily Mission, one row per lane (Engage,
+ * Create, Convert, Improve). Every priority points at its card in the inbox
+ * below, where the decision is made: the mission never acts. An empty lane
+ * says honestly why it's empty and offers the existing next step.
  */
 export function DailyBriefing({ briefing, greeting, dateLabel }: { briefing: Briefing; greeting: string; dateLabel: string }) {
-  const { state, priorities, progress } = briefing;
+  const { state, lanes, progress } = briefing;
   const allReviewed = progress.total > 0 && progress.reviewed === progress.total;
-  const lead = priorities.findIndex((p) => p.status === "pending");
+  const lead = lanes.findIndex((l) => l.priority?.status === "pending");
   const headline =
     state === "setup"
       ? "Let's build your first growth plan."
@@ -21,7 +24,7 @@ export function DailyBriefing({ briefing, greeting, dateLabel }: { briefing: Bri
         ? "You're caught up."
         : allReviewed
           ? "You've reviewed today's priorities."
-          : "Here's your plan for today.";
+          : "Here's today's mission.";
   const lede =
     state === "setup"
       ? "A few steps and Scout starts finding conversations and preparing work for you."
@@ -33,7 +36,7 @@ export function DailyBriefing({ briefing, greeting, dateLabel }: { briefing: Bri
     <section className="brief" aria-labelledby="brief-title">
       <div className="brief-head">
         <div className="brief-intro">
-          <p className="brief-eyebrow">Daily briefing · {dateLabel}</p>
+          <p className="brief-eyebrow">Daily mission · {dateLabel}</p>
           <h1 id="brief-title" className="brief-title">
             {greeting}. <span className="brief-title-sub">{headline}</span>
           </h1>
@@ -45,9 +48,9 @@ export function DailyBriefing({ briefing, greeting, dateLabel }: { briefing: Bri
 
       {state === "plan" && (
         // Phones: the first priority still waiting leads; the others open on request
-        <PriorityList hidden={lead >= 0 ? priorities.length - 1 : 0}>
-          {priorities.map((priority, index) => (
-            <Priority key={priority.key} priority={priority} index={index} lead={index === lead} />
+        <PriorityList hidden={lead >= 0 ? lanes.length - 1 : 0}>
+          {lanes.map((lane, index) => (
+            <Lane key={lane.priority?.key ?? lane.lane} lane={lane} lead={index === lead} />
           ))}
         </PriorityList>
       )}
@@ -118,13 +121,37 @@ function Progress({ reviewed, total }: { reviewed: number; total: number }) {
   );
 }
 
-function Priority({ priority, index, lead }: { priority: PriorityView; index: number; lead: boolean }) {
+function Lane({ lane, lead }: { lane: MissionLaneView; lead: boolean }) {
+  const { priority, empty } = lane;
+  if (!priority) {
+    const action = empty?.action;
+    return (
+      <li className="brief-item" data-lane={lane.lane} data-status="empty">
+        <span className="brief-lane">{lane.label}</span>
+        <div className="brief-body">
+          <p className="brief-item-title">{empty?.text}</p>
+          {empty?.detail && <p className="brief-context">{empty.detail}</p>}
+        </div>
+        {action && (
+          <div className="brief-side">
+            {action.kind === "scan" ? (
+              <RunScoutButton disabled={false} />
+            ) : action.kind === "prepare" ? (
+              <WritePostButton quiet />
+            ) : (
+              <Link className="secondary-button brief-cta" href={action.href}>
+                {action.cta}
+              </Link>
+            )}
+          </div>
+        )}
+      </li>
+    );
+  }
   const pending = priority.status === "pending";
   return (
-    <li className="brief-item" data-status={priority.status} data-type={priority.type} data-lead={lead || undefined}>
-      <span className="brief-num" aria-hidden="true">
-        {String(index + 1).padStart(2, "0")}
-      </span>
+    <li className="brief-item" data-lane={lane.lane} data-status={priority.status} data-type={priority.type} data-lead={lead || undefined}>
+      <span className="brief-lane">{lane.label}</span>
       <div className="brief-body">
         <p className="brief-item-title">{priority.title}</p>
         {priority.context && <p className="brief-context">{priority.context}</p>}

@@ -82,7 +82,8 @@ test("leases: a crashed holder's lease expires and is taken over; the stale hold
   const first = (await acquireLease(me.id, "brain_creation", target, 60))!;
   assert.equal(await acquireLease(me.id, "brain_creation", target, 60), null, "held");
   // The first holder "crashes": its lease runs out
-  await db.update(s.aiGenerationLeasesTable).set({ lockedUntil: new Date(Date.now() - 1000) }).where(and(eq(s.aiGenerationLeasesTable.profileId, me.id), eq(s.aiGenerationLeasesTable.target, target)));
+  // Expired by the database clock (the lease compares with now() there; this machine's clock may be ahead)
+  await db.update(s.aiGenerationLeasesTable).set({ lockedUntil: sql`now() - interval '1 minute'` }).where(and(eq(s.aiGenerationLeasesTable.profileId, me.id), eq(s.aiGenerationLeasesTable.target, target)));
   const second = (await acquireLease(me.id, "brain_creation", target, 60))!;
   assert.ok(second, "recovered after expiry");
   assert.equal(await first.stillHeld(), false, "the stale holder sees it lost the lease");

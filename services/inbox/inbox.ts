@@ -827,6 +827,42 @@ export const AUTO_QUALITY = {
 export const AUTO_OUTPUT_TOKENS = { post: 600, reply: 1200 } as const;
 
 /**
+ * Day 57: what a prepared post would be about (choosePostBasis over this
+ * profile's stored plan tasks, trends, drafts and Brain). Database reads
+ * only: no AI, no X. preparePost writes from it; the Daily Mission shows it
+ * before the user asks, so both say the same thing.
+ */
+export async function postBasisFor(profile: Profile, now: Date, auto: boolean) {
+  const local = await localNow(profile.id, now);
+  const [prefs, tasks, trends, recentDrafts, strategy] = await Promise.all([
+    loadPreferences(profile),
+    strategyTasksDue(profile.id, local.date, local.date, 5),
+    getTrendsForContent(profile.id, 6),
+    recentDraftSources(profile.id, new Date(now.getTime() - 14 * 24 * HOUR)),
+    getActiveStrategy(profile.id),
+  ]);
+  const brain = resolveScoutBrain(profile);
+  const split = (text: string | null) => (text ?? "").split(",");
+  const basis = choosePostBasis({
+    auto,
+    now,
+    localDate: local.date,
+    planTasks: tasks.filter(({ task: t }) => t.module === "studio").map(({ task: t }) => t.activity),
+    trends,
+    expertise: brain?.interests.expertise?.map((e) => e.area) ?? [],
+    knownFor: brain?.goals.knownFor.map((k) => k.label) ?? split(profile.knownFor),
+    chosenTopics: split(profile.topics),
+    brainTopics: brain?.interests.topics.map((t) => t.label) ?? [],
+    audience: brain?.goals.targetAudience.map((a) => a.label) ?? split(profile.targetAudience),
+    usedTopics: new Set(recentDrafts.map((d) => d.topic?.toLowerCase()).filter((t): t is string => Boolean(t))),
+    usedTrendIds: new Set(recentDrafts.map((d) => d.sourceTrendId).filter((t): t is string => Boolean(t))),
+    avoidTopics: new Set(prefs.avoidTopics.map((t) => t.toLowerCase())),
+    autoMinTrendRelevance: AUTO_QUALITY.trendMinRelevance,
+  });
+  return { basis, prefs, strategy };
+}
+
+/**
  * Prepares one post for review, from the writing budget (Content Studio's
  * generator). What it's about comes from choosePostBasis (Day 43): today's
  * growth-plan task, a recent trend, then (on request only) the user's
@@ -844,32 +880,7 @@ export async function preparePost(
   const [waiting] = await waitingDraftIds(profile.id, now);
   if (waiting) return { ok: true, draftId: waiting, already: true };
 
-  const local = await localNow(profile.id, now);
-  const [prefs, tasks, trends, recentDrafts, strategy] = await Promise.all([
-    loadPreferences(profile),
-    strategyTasksDue(profile.id, local.date, local.date, 5),
-    getTrendsForContent(profile.id, 6),
-    recentDraftSources(profile.id, new Date(now.getTime() - 14 * 24 * HOUR)),
-    getActiveStrategy(profile.id),
-  ]);
-  const brain = resolveScoutBrain(profile);
-  const split = (text: string | null) => (text ?? "").split(",");
-  const basis = choosePostBasis({
-    auto: Boolean(auto),
-    now,
-    localDate: local.date,
-    planTasks: tasks.filter(({ task: t }) => t.module === "studio").map(({ task: t }) => t.activity),
-    trends,
-    expertise: brain?.interests.expertise?.map((e) => e.area) ?? [],
-    knownFor: brain?.goals.knownFor.map((k) => k.label) ?? split(profile.knownFor),
-    chosenTopics: split(profile.topics),
-    brainTopics: brain?.interests.topics.map((t) => t.label) ?? [],
-    audience: brain?.goals.targetAudience.map((a) => a.label) ?? split(profile.targetAudience),
-    usedTopics: new Set(recentDrafts.map((d) => d.topic?.toLowerCase()).filter((t): t is string => Boolean(t))),
-    usedTrendIds: new Set(recentDrafts.map((d) => d.sourceTrendId).filter((t): t is string => Boolean(t))),
-    avoidTopics: new Set(prefs.avoidTopics.map((t) => t.toLowerCase())),
-    autoMinTrendRelevance: AUTO_QUALITY.trendMinRelevance,
-  });
+  const { basis, prefs, strategy } = await postBasisFor(profile, now, Boolean(auto));
   if (!basis.ok) return basis;
   const { topic, trendId, why } = basis;
 

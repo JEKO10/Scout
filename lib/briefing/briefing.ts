@@ -1,26 +1,51 @@
-// Day 49 Daily Briefing: today's priorities, picked from the Home inbox items
-// (already ordered by lib/inbox/assemble). Pure and deterministic: no AI, no
-// X, nothing new is invented. The inbox stays the source of truth for
-// decisions; a priority is a pointer to one of its cards.
+// Day 49 Daily Briefing, Day 57 Daily Mission: today's priorities, picked
+// from the Home inbox items (already ordered by lib/inbox/assemble). Pure and
+// deterministic: no AI, no X, nothing new is invented. The inbox stays the
+// source of truth for decisions; a priority is a pointer to one of its cards.
 
 import type { InboxDecision, InboxItem, InboxItemType } from "@/lib/inbox/types";
 
-/** At most this many priorities a day. Fewer when fewer real items exist. */
-export const BRIEFING_SIZE = 3;
-/** At most this many of one kind before another kind gets a slot */
-const MAX_PER_GROUP = 2;
+export type BriefingEntry = { key: string; type: InboxItemType };
 
-const GROUP: Record<InboxItemType, string> = {
-  reply: "conversation",
-  conversation: "conversation",
-  lead: "lead",
-  post: "post",
-  publish: "post",
-  reminder: "reminder",
-  recommendation: "recommendation",
+// ---- Day 57: the mission's lanes ----------------------------------------------------
+
+/** One priority per lane, in this order */
+export const MISSION_LANES = ["engage", "create", "convert", "improve"] as const;
+export type MissionLane = (typeof MISSION_LANES)[number];
+
+/** At most one priority per lane a day. Fewer when fewer real items exist. */
+export const BRIEFING_SIZE = MISSION_LANES.length;
+
+export const LANE_LABEL: Record<MissionLane, string> = {
+  engage: "Engage",
+  create: "Create",
+  convert: "Convert",
+  improve: "Improve",
 };
 
-export type BriefingEntry = { key: string; type: InboxItemType };
+/**
+ * The lane of an inbox card, from its stored type and key alone (a priority
+ * whose card left Home still has one). Conversations and replies engage;
+ * posts create; leads and CRM follow-ups convert; growth-plan experiments
+ * and tasks improve. Automation reminders belong to none: they stay on Home
+ * but never take a mission slot.
+ */
+export function laneOf(entry: BriefingEntry): MissionLane | null {
+  switch (entry.type) {
+    case "reply":
+    case "conversation":
+      return "engage";
+    case "post":
+    case "publish":
+      return "create";
+    case "lead":
+      return "convert";
+    case "recommendation":
+      return "improve";
+    case "reminder":
+      return entry.key.startsWith("followup:") ? "convert" : entry.key.startsWith("task:") ? "improve" : null;
+  }
+}
 
 /**
  * A card the user can act on right now. A post that's scheduled, being
@@ -33,24 +58,34 @@ export function isActionable(item: Pick<InboxItem, "type" | "publication">): boo
 }
 
 /**
- * Today's priorities: the entries already chosen today stay, in their order
- * (a baseline never reshuffles or shrinks), and free slots are filled from
- * the inbox order, at most two of one kind first, then whatever is left.
+ * Today's mission: the entries already chosen today stay, in their order (a
+ * baseline never reshuffles or shrinks), and each lane no entry covers yet
+ * takes the first actionable card of that lane in the inbox order. One per
+ * lane: a lane whose priority was decided isn't refilled the same day, and
+ * an empty lane stays empty rather than borrowing another kind of work.
  */
-export function selectPriorities(items: InboxItem[], kept: BriefingEntry[] = [], size = BRIEFING_SIZE): BriefingEntry[] {
-  const chosen = kept.slice(0, size);
+export function selectPriorities(items: InboxItem[], kept: BriefingEntry[] = []): BriefingEntry[] {
+  const chosen = [...kept];
   const taken = new Set(chosen.map((e) => e.key));
-  const candidates = items.filter((item) => isActionable(item) && !taken.has(item.key));
-  const perGroup = (group: string) => chosen.filter((e) => GROUP[e.type] === group).length;
-  for (const pass of [MAX_PER_GROUP, Infinity]) {
-    for (const item of candidates) {
-      if (chosen.length >= size) return chosen;
-      if (taken.has(item.key) || perGroup(GROUP[item.type]) >= pass) continue;
-      chosen.push({ key: item.key, type: item.type });
-      taken.add(item.key);
-    }
+  const covered = new Set(chosen.map(laneOf));
+  for (const lane of MISSION_LANES) {
+    if (covered.has(lane)) continue;
+    const item = items.find((i) => isActionable(i) && !taken.has(i.key) && laneOf(i) === lane);
+    if (!item) continue;
+    chosen.push({ key: item.key, type: item.type });
+    taken.add(item.key);
+    covered.add(lane);
   }
   return chosen;
+}
+
+/** For display: lane order, then the order chosen (so a lane filled later never moves another) */
+export function inLaneOrder<T extends BriefingEntry>(entries: T[]): T[] {
+  const rank = (e: T) => {
+    const lane = laneOf(e);
+    return lane ? MISSION_LANES.indexOf(lane) : MISSION_LANES.length;
+  };
+  return entries.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i).map(({ e }) => e);
 }
 
 // ---- Status & progress -----------------------------------------------------------

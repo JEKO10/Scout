@@ -76,8 +76,10 @@ async function Home({ searchParams }: { searchParams: PageProps<"/dashboard">["s
     if (isMissingSchemaError(error)) return null;
     throw error;
   });
-  // The number it has in the briefing (01–03), on the cards still waiting
-  const priorityOf = new Map(briefing.priorities.flatMap((p, i) => (p.status === "pending" ? [[p.key, i] as const] : [])));
+  // Day 57: the mission lane it fills, on the cards still waiting
+  const priorityOf = new Map(briefing.lanes.flatMap((l) => (l.priority?.status === "pending" ? [[l.priority.key, l.label] as const] : [])));
+  // The mission's empty Create lane already offers "Prepare a post"
+  const missionPrepares = briefing.lanes.some((l) => l.empty?.action?.kind === "prepare");
   const dateLabel = new Intl.DateTimeFormat("en", { weekday: "long", month: "long", day: "numeric", timeZone: inbox.local.tz }).format(new Date());
 
   return (
@@ -102,7 +104,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/dashboard">["s
                 key={`${item.key}:${item.type}`}
                 id={cardAnchor(item.key)}
                 className="inbox-slot"
-                data-priority={priority === undefined ? undefined : `Today's priority ${String(priority + 1).padStart(2, "0")}`}
+                data-priority={priority === undefined ? undefined : `Today's mission · ${priority}`}
               >
                 <InboxCard item={item} />
               </div>
@@ -112,7 +114,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/dashboard">["s
       )}
 
       <footer className="inbox-foot">
-        {items.length > 0 && !items.some((i) => i.type === "post") && <WritePostButton quiet />}
+        {items.length > 0 && !missionPrepares && !items.some((i) => i.type === "post") && <WritePostButton quiet />}
         {autopilot && (
           <Link href="/autopilot" className="text-link">
             {autopilot.status === "active" ? "Your Autopilot plan" : autopilot.status === "paused" ? "Your paused Autopilot plan" : "Your Autopilot plan (not started)"}: {autopilot.goalLabel}{" "}

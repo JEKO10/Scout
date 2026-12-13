@@ -86,7 +86,9 @@ test("Publish now: double clicks and repeats send one post; a repeat after succe
   const { profile } = await publisher();
   const { publication } = await approved(profile);
   const results = await Promise.all([publishPublication(profile, publication.id), publishPublication(profile, publication.id), publishPublication(profile, publication.id)]);
-  assert.equal(results.filter((r) => r.ok && r.status === "published").length, 1);
+  // Exactly one click publishes; the others are refused while it runs or (a fast database) see it already published
+  assert.equal(results.filter((r) => r.ok && r.message === "Published on X.").length, 1);
+  assert.ok(results.every((r) => r.message === "Published on X." || r.message === "Already published." || !r.ok));
   assert.equal(x.publish.requests.length, 1);
   const again = await publishPublication(profile, publication.id);
   assert.ok(again.ok && again.message === "Already published.");

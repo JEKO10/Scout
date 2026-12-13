@@ -2,6 +2,7 @@ import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 
 import { appDatabaseProblem } from "./guard";
+import { isLocalDatabase, localDatabase } from "./local";
 import { relations } from "./relations";
 
 const url = process.env.DATABASE_URL!;
@@ -15,7 +16,13 @@ const problem = appDatabaseProblem(url, {
 });
 if (problem) throw new Error(`Refusing to connect: ${problem}.`);
 
-const sql = neon(url);
-const db = drizzle({ client: sql, relations });
+function neonDatabase() {
+  return drizzle({ client: neon(url), relations });
+}
+
+// Neon (production, preview, the Neon test branch) over HTTP. A Postgres on
+// this machine (tests, local development) can't speak Neon's HTTP protocol:
+// it gets node-postgres with the same API (see ./local).
+const db: ReturnType<typeof neonDatabase> = isLocalDatabase(url) ? (localDatabase(url) as unknown as ReturnType<typeof neonDatabase>) : neonDatabase();
 
 export default db;

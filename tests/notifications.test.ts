@@ -329,15 +329,19 @@ test("8: the daily limit holds under concurrency; the freshest get the slots", a
   assert.equal(await getDailyCount(profile.id, "slack", localDay(new Date(), "UTC")), 5);
   // Within each run the freshest posts were queued first
   const pending = await db
-    .select({ status: s.notificationDeliveriesTable.status, postedAt: s.opportunitiesTable.postedAt })
+    .select({ status: s.notificationDeliveriesTable.status, postedAt: s.opportunitiesTable.postedAt, runId: s.opportunitiesTable.scoutRunId })
     .from(s.notificationDeliveriesTable)
     .innerJoin(s.notificationsTable, eq(s.notificationsTable.id, s.notificationDeliveriesTable.notificationId))
     .innerJoin(s.opportunitiesTable, eq(s.opportunitiesTable.id, s.notificationsTable.opportunityId))
     .where(eq(s.notificationDeliveriesTable.profileId, profile.id));
   const age = (row: (typeof pending)[number]) => (Date.now() - row.postedAt!.getTime()) / 3600_000;
-  const sent = pending.filter((row) => row.status === "sent").map(age);
-  const suppressed = pending.filter((row) => row.status === "suppressed").map(age);
-  assert.ok(Math.max(...sent) < 8 && Math.min(...suppressed) > 4.5, JSON.stringify({ sent, suppressed }));
+  // How the 5 slots split between the two concurrent runs depends on timing; within a run, every sent post is fresher than every suppressed one
+  for (const runId of [first.run.id, second.run.id]) {
+    const rows = pending.filter((row) => row.runId === runId);
+    const sent = rows.filter((row) => row.status === "sent").map(age);
+    const suppressed = rows.filter((row) => row.status === "suppressed").map(age);
+    if (sent.length && suppressed.length) assert.ok(Math.max(...sent) < Math.min(...suppressed), JSON.stringify({ sent, suppressed }));
+  }
 
   // A later run the same day: limit already used up
   const third = await runWith(profile.id, [{ score: 99 }]);

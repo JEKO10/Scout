@@ -223,7 +223,9 @@ test("refresh: two at once read X once", async () => {
   try {
     const results = await Promise.all([refreshGrowthData(profile), refreshGrowthData(profile)]);
     assert.equal(results.filter((r) => r.ok).length, 1);
-    assert.match(results.find((r) => !r.ok)!.message, /already running/);
+    // The other is refused: while the first runs ("already running") or, on a fast database, after it
+    // finished ("Refreshed recently"); either way X is read once (below)
+    assert.match(results.find((r) => !r.ok)!.message, /already running|Refreshed recently/);
   } finally {
     x.delayMs = 0;
   }

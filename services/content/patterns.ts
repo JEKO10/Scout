@@ -3,7 +3,7 @@ import "server-only";
 import { competitorPostRows } from "@/db/queries/competitors";
 import { getGrowthAccount, getGrowthPosts } from "@/db/queries/growth";
 import type { Profile } from "@/db/schema";
-import type { CompetitorPost } from "@/lib/competitors/analysis";
+import { type CompetitorPost, toPatternPost } from "@/lib/competitors/analysis";
 import { knownFormats } from "@/lib/competitors/formats";
 import {
   analyzePatterns,
@@ -33,6 +33,8 @@ export type ContentPatterns = {
   ctx: FitContext;
   /** Tracked posts in the window, for trend-specific evidence */
   posts: PatternPost[];
+  /** The user's own original posts in the window (Day 61: what they already cover) */
+  ownPosts: PatternPost[];
   sample: { posts: number; accounts: number; withText: number; ownPosts: number };
 };
 
@@ -51,18 +53,6 @@ async function trackedPosts(profileId: string, now: Date): Promise<PatternPost[]
   }));
 }
 
-function fromCompetitorPost(post: CompetitorPost): PatternPost {
-  return {
-    authorId: post.peerId,
-    handle: post.handle,
-    postedAt: post.postedAt,
-    text: post.text,
-    storedFormats: post.formats,
-    engagement: sum(post.likes, post.replies, post.reposts),
-    metricsAt: post.metricsReadFrom ?? null,
-  };
-}
-
 const sum = (a: number | null | undefined, b: number | null | undefined, c: number | null | undefined) =>
   a === null || a === undefined || b === null || b === undefined || c === null || c === undefined ? null : a + b + c;
 
@@ -74,7 +64,7 @@ const sum = (a: number | null | undefined, b: number | null | undefined, c: numb
 export async function loadContentPatterns(profile: Profile, now = new Date(), { tracked }: { tracked?: CompetitorPost[] } = {}): Promise<ContentPatterns> {
   const since = new Date(now.getTime() - PATTERNS.windowDays * DAY_MS);
   const [posts, account] = await Promise.all([
-    tracked ? Promise.resolve(tracked.map(fromCompetitorPost)) : trackedPosts(profile.id, now),
+    tracked ? Promise.resolve(tracked.map(toPatternPost)) : trackedPosts(profile.id, now),
     getGrowthAccount(profile.id, profile.xHandle),
   ]);
   const ownRows = account ? await getGrowthPosts(account.id, since) : [];
@@ -119,6 +109,7 @@ export async function loadContentPatterns(profile: Profile, now = new Date(), { 
     guidance: patternGuidance(observed, ctx),
     ctx,
     posts: inWindow,
+    ownPosts,
     sample: {
       posts: inWindow.length,
       accounts: new Set(inWindow.map((p) => p.authorId)).size,

@@ -215,7 +215,7 @@ test("evidence: a supported pattern needs comparable posts from several accounts
   assert.equal(problem.relative, 2);
   assert.equal(problem.performance, "above");
   assert.equal(problem.strength, "supported");
-  assert.match(evidenceText(problem), /^Observed in 15 posts from 5 accounts you track\. Typically 2× the engagement of the same account's usual post \(15 comparable posts\)\.$/);
+  assert.match(evidenceText(problem), /^Observed in 15 posts from 5 accounts you track\. Typically 2× the engagement of the same account's usual post \(15 comparable posts, each against posts read at a similar age\)\.$/);
 });
 
 test("evidence: frequency without enough comparable posts makes no performance claim", () => {

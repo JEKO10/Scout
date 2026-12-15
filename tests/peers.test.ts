@@ -72,9 +72,12 @@ test("relevance: size decides direct vs aspirational; unknown size stays unknown
   assert.ok(unknown.reasons.some((r) => r.includes("comparability can't be judged")));
 });
 
+/** Numbers read 3 days after posting (a settled reading); findings are computed 4 days after the newest post */
 function stat(overrides: Partial<PeerStat>): PeerStat {
-  return { postedAt: new Date(), lengthBucket: "standard", hookType: "statement", topics: [], likes: 10, replies: 2, reposts: 1, impressions: 1000, ...overrides };
+  const postedAt = overrides.postedAt ?? new Date();
+  return { postedAt, lengthBucket: "standard", hookType: "statement", topics: [], likes: 10, replies: 2, reposts: 1, impressions: 1000, metricsAt: new Date(postedAt.getTime() + 3 * DAY), ...overrides };
 }
+const LATER = () => new Date(Date.now() + 4 * DAY);
 
 /** 6 question posts with many replies, 8 statement posts with few, spread over `days` */
 function peerPosts(days: number, { qReplies = 9, sReplies = 2 } = {}): PeerStat[] {
@@ -86,14 +89,14 @@ function peerPosts(days: number, { qReplies = 9, sReplies = 2 } = {}): PeerStat[
 }
 
 test("peer patterns: within one account; short periods and single outliers lower confidence", () => {
-  const long = peerFindings(peerPosts(40));
+  const long = peerFindings(peerPosts(40), LATER());
   const hook = long.find((f) => f.dimension === "hook" && f.metric === "replies")!;
   assert.equal(hook.group, "question");
   assert.equal(hook.direction, "higher");
   assert.equal(hook.groupN, 6);
   assert.equal(hook.confidence, "limited", "6 posts: limited by sample size");
 
-  const short = peerFindings(peerPosts(5));
+  const short = peerFindings(peerPosts(5), LATER());
   assert.equal(short.find((f) => f.dimension === "hook" && f.metric === "replies")!.confidence, "limited");
 
   // Without its single best post the difference is gone: outlier-sensitive
@@ -101,16 +104,16 @@ test("peer patterns: within one account; short periods and single outliers lower
     ...[12, 3, 3, 2, 2, 2].map((replies, i) => stat({ hookType: "question", replies, postedAt: new Date(Date.now() - i * 3 * DAY) })),
     ...Array.from({ length: 8 }, (_, i) => stat({ hookType: "statement", replies: 2, postedAt: new Date(Date.now() - (i + 6) * 3 * DAY) })),
   ];
-  const found = peerFindings(outlier).find((f) => f.dimension === "hook" && f.metric === "replies")!;
+  const found = peerFindings(outlier, LATER()).find((f) => f.dimension === "hook" && f.metric === "replies")!;
   assert.equal(found.outlierSensitive, true);
   assert.equal(found.confidence, "limited");
 
-  assert.deepEqual(peerFindings(peerPosts(40).slice(0, 8)), [], "under 10 posts: no patterns");
+  assert.deepEqual(peerFindings(peerPosts(40).slice(0, 8), LATER()), [], "under 10 posts: no patterns");
 });
 
 function finding(overrides: Partial<PeerFinding> = {}): PeerFinding {
   return {
-    dimension: "hook", group: "question", metric: "replies", direction: "higher", groupMedian: 9, restMedian: 2, groupN: 9, restN: 12,
+    dimension: "hook", group: "question", metric: "replies", direction: "higher", groupMedian: 9, restMedian: 2, groupN: 9, restN: 12, lift: 3.5,
     first: new Date(Date.now() - 40 * DAY), last: new Date(), confidence: "moderate", outlierSensitive: false, ...overrides,
   };
 }
@@ -241,6 +244,8 @@ async function cachedPeerAccount(handle: string, { followers = 4_000, days = 40,
       kind: "post",
       metrics: { likes: 10, replies: question ? 9 + (i % 2) : 2, reposts: 1, impressions: 1000 },
       postedAt: new Date(now - ((i * days) / posts) * DAY),
+      // Day 61: a scan read it 3 days after posting (a settled reading); the newest is still too young to compare
+      fetchedAt: new Date(Math.min(now, now - ((i * days) / posts) * DAY + 3 * DAY)),
     });
   }
   return userId;

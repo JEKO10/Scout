@@ -3,6 +3,7 @@
 // how peers' patterns become evidence (never proof for the user), the
 // strategy stage, and the four-week roadmap. Deterministic and testable.
 
+import { type ObservationBand, observationBand, PATTERNS } from "@/lib/content/patterns";
 import { type Confidence, median, MIN_GROUP, MIN_LIFT, MIN_REST, MIN_TOTAL } from "@/lib/growth/analyze";
 
 import {
@@ -127,6 +128,8 @@ export type PeerStat = {
   replies: number | null;
   reposts: number | null;
   impressions: number | null;
+  /** Day 61: the earliest its numbers could have been read (first cached); null: unknown, never compared */
+  metricsAt: Date | null;
 };
 
 type PeerMetric = "impressions" | "replies" | "engagement_rate";
@@ -146,7 +149,10 @@ export type PeerFinding = {
   groupMedian: number;
   restMedian: number;
   groupN: number;
+  /** Distinct posts the group was compared against (the account's other posts read at a similar age) */
   restN: number;
+  /** Median of the group's posts relative to the same account's posts read at a similar age, minus one */
+  lift: number;
   first: Date;
   last: Date;
   /** Within this account only: sample size, span and outlier sensitivity */
@@ -154,15 +160,20 @@ export type PeerFinding = {
   outlierSensitive: boolean;
 };
 
-const nums = (values: (number | null)[]) => values.filter((v): v is number => v !== null);
-
 /**
  * Groups of one peer's posts that differ from that same account's other
- * posts by 25%+ on a median (5+ posts on each side). Comparing an account
- * with itself avoids comparing audiences of different sizes. A finding that
- * disappears without the group's single best post is outlier-sensitive.
+ * posts by 25%+ (5+ posts on each side). Comparing an account with itself
+ * avoids comparing audiences of different sizes. Day 61: only settled
+ * readings count (read 48h+ after posting, at a known time), and each post is
+ * compared with the account's other posts read at a similar age (the shared
+ * observation bands of lib/content/patterns), never a 2-day reading with a
+ * 2-month one. A finding that disappears without the group's single most
+ * extreme post is outlier-sensitive.
  */
-export function peerFindings(stats: PeerStat[]): PeerFinding[] {
+export function peerFindings(all: PeerStat[], now: Date): PeerFinding[] {
+  const since = now.getTime() - PEER_STATS_WINDOW_MS;
+  const bandOf = new Map<PeerStat, ObservationBand>(all.map((s) => [s, observationBand(s, now)]));
+  const stats = all.filter((s) => s.postedAt.getTime() >= since && !["early", "unknown"].includes(bandOf.get(s)!));
   if (stats.length < Math.max(PEER_MIN_POSTS, MIN_TOTAL)) return [];
   const times = stats.map((s) => s.postedAt.getTime());
   const first = new Date(Math.min(...times));
@@ -178,20 +189,31 @@ export function peerFindings(stats: PeerStat[]): PeerFinding[] {
     for (const metric of ["replies", "engagement_rate", "impressions"] as PeerMetric[]) {
       let best: PeerFinding | null = null;
       for (const [group, members] of groups) {
-        const rest = stats.filter((s) => !members.includes(s));
-        const a = nums(members.map((s) => value(s, metric)));
-        const b = nums(rest.map((s) => value(s, metric)));
-        if (a.length < MIN_GROUP || b.length < MIN_REST) continue;
-        const groupMedian = median(a)!;
-        const restMedian = median(b)!;
-        if (restMedian <= 0) continue;
-        const lift = (groupMedian - restMedian) / restMedian;
+        const inGroup = new Set(members);
+        // The account's usual value without this group, per observation band
+        const restBy = new Map<ObservationBand, number[]>();
+        for (const s of stats) {
+          const v = value(s, metric);
+          if (inGroup.has(s) || v === null) continue;
+          restBy.set(bandOf.get(s)!, [...(restBy.get(bandOf.get(s)!) ?? []), v]);
+        }
+        const compared = members.flatMap((s) => {
+          const v = value(s, metric);
+          const rest = restBy.get(bandOf.get(s)!) ?? [];
+          if (v === null || rest.length < MIN_REST) return [];
+          const typical = median(rest)!;
+          return typical > 0 ? [{ v, typical, band: bandOf.get(s)! }] : [];
+        });
+        if (compared.length < MIN_GROUP) continue;
+        const ratios = compared.map((c) => c.v / c.typical);
+        const lift = median(ratios)! - 1;
         if (Math.abs(lift) < MIN_LIFT) continue;
         // Without the group's single most extreme post, does the difference hold?
-        const trimmed = [...a].sort((x, y) => (lift > 0 ? y - x : x - y)).slice(1);
-        const trimmedLift = (median(trimmed)! - restMedian) / restMedian;
+        const trimmed = [...ratios].sort((x, y) => (lift > 0 ? y - x : x - y)).slice(1);
+        const trimmedLift = median(trimmed)! - 1;
         const outlierSensitive = Math.abs(trimmedLift) < MIN_LIFT || Math.sign(trimmedLift) !== Math.sign(lift);
-        const smaller = Math.min(a.length, b.length);
+        const restN = [...new Set(compared.map((c) => c.band))].reduce((sum, band) => sum + restBy.get(band)!.length, 0);
+        const smaller = Math.min(compared.length, restN);
         let confidence: Confidence = smaller >= 15 ? "good" : smaller >= 8 ? "moderate" : "limited";
         if (spanDays < MIN_SPAN_DAYS) confidence = confidence === "good" ? "moderate" : "limited";
         if (outlierSensitive) confidence = "limited";
@@ -200,22 +222,26 @@ export function peerFindings(stats: PeerStat[]): PeerFinding[] {
           group,
           metric,
           direction: lift > 0 ? "higher" : "lower",
-          groupMedian,
-          restMedian,
-          groupN: a.length,
-          restN: b.length,
+          groupMedian: median(compared.map((c) => c.v))!,
+          restMedian: median(compared.map((c) => c.typical))!,
+          groupN: compared.length,
+          restN,
+          lift,
           first,
           last,
           confidence,
           outlierSensitive,
         };
-        if (!best || Math.abs(lift) > Math.abs((best.groupMedian - best.restMedian) / best.restMedian)) best = finding;
+        if (!best || Math.abs(lift) > Math.abs(best.lift)) best = finding;
       }
       if (best) findings.push(best);
     }
   }
   return findings;
 }
+
+/** Peer stats are kept 90 days; findings use the same recent window as every other comparison */
+const PEER_STATS_WINDOW_MS = PATTERNS.windowDays * DAY_MS;
 
 function groupBy(stats: PeerStat[], keysOf: (s: PeerStat) => string[]): Map<string, PeerStat[]> {
   const groups = new Map<string, PeerStat[]>();
@@ -283,7 +309,7 @@ export function peerEvidence(
       const detail = support
         .map(
           (s) =>
-            `@${s.handle}: median ${showValue(s.finding.metric, s.finding.groupMedian)} vs ${showValue(s.finding.metric, s.finding.restMedian)} (${s.finding.groupN} vs ${s.finding.restN} posts, ${day(s.finding.first)}–${day(s.finding.last)})${s.finding.outlierSensitive ? ", depends on one post" : ""}`,
+            `@${s.handle}: median ${showValue(s.finding.metric, s.finding.groupMedian)} vs ${showValue(s.finding.metric, s.finding.restMedian)} for its posts read at a similar age (${s.finding.groupN} vs ${s.finding.restN} posts, ${day(s.finding.first)}–${day(s.finding.last)})${s.finding.outlierSensitive ? ", depends on one post" : ""}`,
         )
         .join("; ");
       const who = category === "direct" ? "direct peers" : category === "aspirational" ? "aspirational accounts (much larger, not a benchmark)" : "peers of unknown comparability";

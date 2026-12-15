@@ -325,31 +325,42 @@ export const PATTERNS = {
   outlierMultiple: 5,
 } as const;
 
-export type PatternEvidence = {
-  key: PatternKey;
-  dimension: "hook" | "format";
-  label: string;
-  scope: PatternScope;
+/**
+ * What one group of posts (a hook, a format, a topic) shows against the same
+ * authors' other posts. Day 61: the one comparison every competitive
+ * performance claim uses (hooks, Day 51 formats, topics).
+ */
+export type GroupEvidence = {
   /** Frequency */
   posts: number;
   authors: number;
-  /** Of posts whose hook (or format) is known */
+  /** Of posts whose classification on this dimension is known */
   share: number;
-  /** Posts mature, with engagement, from an author with a baseline */
+  /** Posts with a settled reading, compared with the same author's posts read in the same age band */
   comparablePosts: number;
   comparableAuthors: number;
-  /** Typical engagement relative to the same author's usual post (median of per-author medians) */
+  /** Typical engagement relative to the same author's other posts (median of per-author medians) */
   relative: number | null;
   performance: PatternPerformance | null;
   strength: PatternStrength;
   strengthReason: string;
-  /** Mature posts in the pattern whose engagement is known and was read after it settled */
+  /** Mature posts in the group whose engagement is known and was read after it settled */
   metricCoverage: number;
   /** Mature posts left out because their engagement was read early or at an unknown time */
   unsettled: number;
   dominantAuthor: string | null;
   outlier: { handle: string; multiple: number } | null;
   newestPostAt: Date | null;
+  /** Accounts whose own comparison points above / below (handles), only with enough evidence overall */
+  authorsAbove: string[];
+  authorsBelow: string[];
+};
+
+export type PatternEvidence = GroupEvidence & {
+  key: PatternKey;
+  dimension: "hook" | "format";
+  label: string;
+  scope: PatternScope;
 };
 
 function patternKeys(post: PatternPost): { keys: PatternKey[]; hookKnown: boolean; formatKnown: boolean } {
@@ -370,100 +381,141 @@ function direction(relative: number): PatternPerformance {
 }
 
 /**
- * Frequency, performance against the same author's other posts, and the
- * strength of that evidence, for every hook and format seen. One viral
- * post can't carry a pattern (medians, per author), one prolific author
- * can't either (one vote per author, dominance check), and missing
- * engagement stays missing (never zero).
+ * Day 61: how long after publishing a post's numbers were read. Engagement
+ * read 2 days and 2 months after posting isn't the same measurement, so a
+ * post is only compared with posts read in the same band. The bands are
+ * documented ranges, not identical periods.
  */
-export function analyzePatterns(
-  all: PatternPost[],
-  { scope, now, only }: { scope: PatternScope; now: Date; /** Patterns from these posts only (e.g. about one trend); each author's usual post still from all of theirs */ only?: (post: PatternPost) => boolean },
-): PatternEvidence[] {
+export const OBSERVATION_BANDS = [
+  { id: "first_week", label: "2–7 days after posting", fromHours: PATTERNS.matureHours, toHours: 7 * 24 },
+  { id: "first_month", label: "7–30 days after posting", fromHours: 7 * 24, toHours: 30 * 24 },
+  { id: "later", label: "over 30 days after posting", fromHours: 30 * 24, toHours: Infinity },
+] as const;
+export type ObservationBand = (typeof OBSERVATION_BANDS)[number]["id"] | "early" | "unknown";
+
+/** Database clocks keep microseconds, JavaScript milliseconds: a reading this little "ahead" of now is now */
+const CLOCK_TOLERANCE_MS = 60_000;
+
+/** The band of a reading; "early" (still growing) and "unknown" (no read time, or an impossible one) are never compared */
+export function observationBand(post: Pick<PatternPost, "postedAt" | "metricsAt">, now: Date): ObservationBand {
+  if (post.metricsAt === null || post.metricsAt.getTime() > now.getTime() + CLOCK_TOLERANCE_MS || post.metricsAt.getTime() < post.postedAt.getTime()) return "unknown";
+  const hours = (Math.min(post.metricsAt.getTime(), now.getTime()) - post.postedAt.getTime()) / HOUR_MS;
+  return OBSERVATION_BANDS.find((b) => hours >= b.fromHours && hours < b.toHours)?.id ?? "early";
+}
+
+/**
+ * The shared comparison. For every group key: frequency, and performance
+ * against the same author's other posts read in the same observation band.
+ * One viral post can't carry a group (medians, per author), one prolific
+ * author can't either (one vote per author, dominance check), missing
+ * engagement stays missing (never zero), and a zero or missing baseline
+ * compares nothing.
+ */
+export function compareGroups<K extends string, P extends PatternPost = PatternPost>(
+  all: P[],
+  classify: (post: P) => { keys: K[]; known: (key: K) => boolean },
+  { scope, now, only }: { scope: PatternScope; now: Date; /** Groups from these posts only (e.g. about one trend); baselines still from all of an author's posts */ only?: (post: P) => boolean },
+): Map<K, GroupEvidence> {
   const since = now.getTime() - PATTERNS.windowDays * DAY_MS;
   const posts = all.filter((p) => p.postedAt.getTime() <= now.getTime() && p.postedAt.getTime() >= since);
-  const settle = PATTERNS.matureHours * HOUR_MS;
-  const isMature = (p: PatternPost) => p.postedAt.getTime() <= now.getTime() - settle;
+  const isMature = (p: P) => p.postedAt.getTime() <= now.getTime() - PATTERNS.matureHours * HOUR_MS;
+  const bandOf = new Map(posts.map((p) => [p, observationBand(p, now)]));
   // Comparable only when the numbers were read once the post had settled: today's age alone doesn't say when they were read
-  const settled = (p: PatternPost) =>
-    p.engagement !== null && p.metricsAt !== null && p.metricsAt.getTime() <= now.getTime() && p.metricsAt.getTime() - p.postedAt.getTime() >= settle;
+  const settled = (p: P) => p.engagement !== null && !["early", "unknown"].includes(bandOf.get(p)!);
 
-  const everything = posts.map((post) => ({ post, ...patternKeys(post) }));
+  const everything = posts.map((post) => ({ post, ...classify(post) }));
   const read = everything.filter((r) => !only || only(r.post));
   const keys = [...new Set(read.flatMap((r) => r.keys))];
 
-  /** The author's usual post without this pattern: the median of their other settled readings; a zero baseline compares nothing */
-  const usual = (key: PatternKey) => {
+  /** Each author's usual post without this group, per observation band */
+  const usual = (key: K) => {
     const values = new Map<string, number[]>();
     for (const r of everything) {
       if (r.keys.includes(key) || !settled(r.post)) continue;
-      values.set(r.post.authorId, [...(values.get(r.post.authorId) ?? []), r.post.engagement!]);
+      const slot = `${r.post.authorId}|${bandOf.get(r.post)}`;
+      values.set(slot, [...(values.get(slot) ?? []), r.post.engagement!]);
     }
     const baseline = new Map<string, number>();
-    for (const [author, list] of values) {
+    for (const [slot, list] of values) {
       const typical = list.length >= PATTERNS.baselinePosts ? median(list) : null;
-      if (typical !== null && typical > 0) baseline.set(author, typical);
+      if (typical !== null && typical > 0) baseline.set(slot, typical);
     }
     return baseline;
   };
 
-  return keys
-    .map((key): PatternEvidence => {
-      const dimension = key.startsWith("hook:") ? "hook" : "format";
-      const known = read.filter((r) => (dimension === "hook" ? r.hookKnown : r.formatKnown));
-      const group = read.filter((r) => r.keys.includes(key)).map((r) => r.post);
-      const mature = group.filter(isMature);
-      const baseline = usual(key);
-      const comparable = mature.filter((p) => settled(p) && baseline.has(p.authorId));
-      const ratios = comparable.map((p) => ({ post: p, ratio: p.engagement! / baseline.get(p.authorId)! }));
+  const result = new Map<K, GroupEvidence>();
+  for (const key of keys) {
+    const known = read.filter((r) => r.known(key));
+    const group = read.filter((r) => r.keys.includes(key)).map((r) => r.post);
+    const mature = group.filter(isMature);
+    const baseline = usual(key);
+    const slotOf = (p: P) => `${p.authorId}|${bandOf.get(p)}`;
+    const comparable = mature.filter((p) => settled(p) && baseline.has(slotOf(p)));
+    const ratios = comparable.map((p) => ({ post: p, ratio: p.engagement! / baseline.get(slotOf(p))! }));
 
-      const perAuthor = new Map<string, number[]>();
-      for (const { post, ratio } of ratios) perAuthor.set(post.authorId, [...(perAuthor.get(post.authorId) ?? []), ratio]);
-      const authorValues = [...perAuthor.values()].map((values) => median(values)!);
-      const relative = authorValues.length ? median(authorValues) : null;
+    const perAuthor = new Map<string, number[]>();
+    for (const { post, ratio } of ratios) perAuthor.set(post.authorId, [...(perAuthor.get(post.authorId) ?? []), ratio]);
+    const authorValues = [...perAuthor.entries()].map(([author, values]) => ({ author, value: median(values)! }));
+    const relative = authorValues.length ? median(authorValues.map((a) => a.value)) : null;
 
-      const counts = [...perAuthor.entries()].map(([author, values]) => ({ author, n: values.length }));
-      const top = counts.sort((a, b) => b.n - a.n)[0];
-      const dominant = top && comparable.length > 0 && counts.length > 1 && top.n / comparable.length > PATTERNS.dominantShare ? top.author : null;
-      const handleOf = (authorId: string) => group.find((p) => p.authorId === authorId)?.handle ?? authorId;
+    const counts = [...perAuthor.entries()].map(([author, values]) => ({ author, n: values.length }));
+    const top = counts.sort((a, b) => b.n - a.n)[0];
+    const dominant = top && comparable.length > 0 && counts.length > 1 && top.n / comparable.length > PATTERNS.dominantShare ? top.author : null;
+    const handleOf = (authorId: string) => group.find((p) => p.authorId === authorId)?.handle ?? authorId;
 
-      const peak = [...ratios].sort((a, b) => b.ratio - a.ratio)[0];
-      const outlier = peak && peak.ratio >= PATTERNS.outlierMultiple ? { handle: peak.post.handle, multiple: Math.round(peak.ratio * 10) / 10 } : null;
-      const metricCoverage = mature.length ? mature.filter(settled).length / mature.length : 0;
-      const unsettled = mature.filter((p) => p.engagement !== null && !settled(p)).length;
+    const peak = [...ratios].sort((a, b) => b.ratio - a.ratio)[0];
+    const outlier = peak && peak.ratio >= PATTERNS.outlierMultiple ? { handle: peak.post.handle, multiple: Math.round(peak.ratio * 10) / 10 } : null;
+    const metricCoverage = mature.length ? mature.filter(settled).length / mature.length : 0;
+    const unsettled = mature.filter((p) => p.engagement !== null && !settled(p)).length;
 
-      const { strength, reason } = strengthOf({
-        scope,
-        posts: comparable.length,
-        authors: perAuthor.size,
-        coverage: metricCoverage,
-        dominant: dominant !== null,
-        agreement: relative === null ? 0 : authorValues.filter((v) => direction(v) === direction(relative)).length / authorValues.length,
-      });
+    const { strength, reason } = strengthOf({
+      scope,
+      posts: comparable.length,
+      authors: perAuthor.size,
+      coverage: metricCoverage,
+      dominant: dominant !== null,
+      agreement: relative === null ? 0 : authorValues.filter((a) => direction(a.value) === direction(relative)).length / authorValues.length,
+    });
+    const claims = strength !== "insufficient";
+    const times = group.map((p) => p.postedAt.getTime());
+    result.set(key, {
+      posts: group.length,
+      authors: new Set(group.map((p) => p.authorId)).size,
+      share: known.length ? group.length / known.length : 0,
+      comparablePosts: comparable.length,
+      comparableAuthors: perAuthor.size,
+      relative: relative === null ? null : round2(relative),
+      // No claim about performance without enough comparable posts
+      performance: !claims || relative === null ? null : direction(relative),
+      strength,
+      strengthReason: reason,
+      metricCoverage: round2(metricCoverage),
+      unsettled,
+      dominantAuthor: dominant ? handleOf(dominant) : null,
+      outlier,
+      newestPostAt: times.length ? new Date(Math.max(...times)) : null,
+      authorsAbove: claims ? authorValues.filter((a) => direction(a.value) === "above").map((a) => handleOf(a.author)) : [],
+      authorsBelow: claims ? authorValues.filter((a) => direction(a.value) === "below").map((a) => handleOf(a.author)) : [],
+    });
+  }
+  return result;
+}
 
-      const times = group.map((p) => p.postedAt.getTime());
-      return {
-        key,
-        dimension,
-        label: patternLabel(key),
-        scope,
-        posts: group.length,
-        authors: new Set(group.map((p) => p.authorId)).size,
-        share: known.length ? group.length / known.length : 0,
-        comparablePosts: comparable.length,
-        comparableAuthors: perAuthor.size,
-        relative: relative === null ? null : round2(relative),
-        // No claim about performance without enough comparable posts
-        performance: strength === "insufficient" || relative === null ? null : direction(relative),
-        strength,
-        strengthReason: reason,
-        metricCoverage: round2(metricCoverage),
-        unsettled,
-        dominantAuthor: dominant ? handleOf(dominant) : null,
-        outlier,
-        newestPostAt: times.length ? new Date(Math.max(...times)) : null,
-      };
-    })
+/** Hooks and formats: frequency, performance and evidence strength for every one seen */
+export function analyzePatterns(
+  all: PatternPost[],
+  { scope, now, only }: { scope: PatternScope; now: Date; /** Patterns from these posts only (e.g. about one trend); each author's usual post still from all of theirs */ only?: (post: PatternPost) => boolean },
+): PatternEvidence[] {
+  const groups = compareGroups<PatternKey>(
+    all,
+    (post) => {
+      const { keys, hookKnown, formatKnown } = patternKeys(post);
+      return { keys, known: (key) => (key.startsWith("hook:") ? hookKnown : formatKnown) };
+    },
+    { scope, now, only },
+  );
+  return [...groups.entries()]
+    .map(([key, evidence]): PatternEvidence => ({ key, dimension: key.startsWith("hook:") ? "hook" : "format", label: patternLabel(key), scope, ...evidence }))
     .sort((a, b) => STRENGTH_RANK[b.strength] - STRENGTH_RANK[a.strength] || b.posts - a.posts || a.key.localeCompare(b.key));
 }
 
@@ -490,7 +542,7 @@ function strengthOf(s: { scope: PatternScope; posts: number; authors: number; co
 }
 
 /** What the evidence says, in words; never more than the numbers allow */
-export function evidenceText(e: PatternEvidence): string {
+export function evidenceText(e: GroupEvidence & { scope: PatternScope }): string {
   const seen = e.scope === "own_posts" ? `Observed in ${e.posts} of your own posts.` : `Observed in ${e.posts} posts from ${e.authors} ${e.authors === 1 ? "account" : "accounts"} you track.`;
   const unsettled = e.unsettled
     ? ` ${e.unsettled} ${e.unsettled === 1 ? "post was" : "posts were"} left out of the comparison: engagement read within ${PATTERNS.matureHours} hours of posting, or at an unknown time.`
@@ -505,10 +557,18 @@ export function evidenceText(e: PatternEvidence): string {
         : `About the same as ${usual}`;
   const early = e.strength === "limited" ? " An early signal." : "";
   const outlier = e.outlier ? ` One post by @${e.outlier.handle} did ${e.outlier.multiple}× its usual; medians keep it from carrying the pattern.` : "";
-  return `${seen} ${how} (${e.comparablePosts} comparable posts).${early}${outlier}${unsettled}`;
+  return `${seen} ${how} (${e.comparablePosts} comparable posts, each against posts read at a similar age).${early}${outlier}${unsettled}`;
 }
 
 export const SAMPLE_NOTE = "From the accounts you track, not all of X: an association, not a cause or a prediction.";
+
+/**
+ * Day 61: shown wherever a comparison feeds a recommendation. X doesn't say
+ * when another account's numbers were read, so Scout uses the earliest moment
+ * it could have read them (a lower bound), and most posts are read too soon.
+ */
+export const COMPARABILITY_NOTE =
+  "Scout only knows the earliest time it could have read another account's numbers, not when they were last updated, so \"read at a similar age\" is approximate. Most posts are read too soon after posting to compare, so many patterns stay unproven.";
 
 // ---- Personal fit ----------------------------------------------------------------------
 

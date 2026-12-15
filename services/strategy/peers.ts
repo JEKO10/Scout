@@ -194,7 +194,7 @@ export async function loadPeers(profile: Profile, userFollowers: number | null, 
         now,
       }),
       stats,
-      findings: peerFindings(stats),
+      findings: peerFindings(stats, now),
       sufficient: stats.length >= PEER_MIN_POSTS,
       lastPostAt: times.length ? new Date(Math.max(...times)) : null,
     };

@@ -21,6 +21,7 @@ import {
   formatPatterns,
   freshness,
   GAP_MIN_CONVERSATIONS,
+  type GapCandidate,
   NO_TOPIC_PREFERENCES,
   overview,
   PRELIMINARY_TOTAL,
@@ -75,8 +76,19 @@ const post = (peerId: string, extra: Partial<CompetitorPost> = {}): CompetitorPo
   likes: 10,
   replies: 2,
   reposts: 1,
+  // Day 61: numbers read 60 hours after posting (a settled reading in the first week)
+  metricsReadFrom: new Date(NOW.getTime() - 12 * HOUR),
   formats: [],
   topics: [],
+  ...extra,
+});
+const anyFit = () => ({ level: "unknown" as const, reasons: [] });
+const cand = (topic: string, conversations: number, extra: Partial<GapCandidate> = {}): GapCandidate => ({
+  topic,
+  suitability: "A core topic of your own posts (Scout Brain)",
+  conversations,
+  trend: null,
+  ownPosts: 0,
   ...extra,
 });
 const many = (n: number, make: (i: number) => CompetitorPost) => Array.from({ length: n }, (_, i) => make(i));
@@ -125,27 +137,27 @@ test("freshness: none, insufficient, recent and older are distinct; stored data 
 test("patterns: each account compared only with itself; small samples are preliminary", () => {
   const a = [...many(6, () => post("a", { formats: ["question"], likes: 30, replies: 5, reposts: 2 })), ...many(6, () => post("a"))];
   const b = [...many(6, () => post("b", { formats: ["question"], likes: 300, replies: 1, reposts: 1 })), ...many(6, () => post("b", { likes: 900, replies: 5, reposts: 5 }))];
-  const [question] = formatPatterns([...a, ...b], [competitor("a"), competitor("b")], NOW).filter((p) => p.format === "question");
+  const [question] = formatPatterns([...a, ...b], NOW).filter((p) => p.format === "question");
   assert.deepEqual(question.accountsHigher, ["a"], "better than a's own other posts");
   assert.deepEqual(question.accountsLower, ["b"], "worse than b's own; b's bigger numbers don't make it 'better'");
   assert.equal(question.posts, 12);
   assert.equal(question.preliminary, true, `under ${PRELIMINARY_TOTAL} posts`);
   assert.ok(question.examples.length <= 2 && question.examples.every((e) => e.text));
 
-  const unknown = formatPatterns([post("a", { formats: null })], [competitor("a")], NOW);
+  const unknown = formatPatterns([post("a", { formats: null })], NOW);
   assert.deepEqual(unknown, [], "unknown formats aren't counted as 'no format'");
 });
 
 test("topics: frequency, share and direction only with enough data; never 'trending on X'", () => {
   const early = many(12, (i) => post("a", { postedAt: new Date(NOW.getTime() - (30 - i) * DAY), topics: i < 2 ? ["pricing"] : [] }));
   const late = many(12, (i) => post(i % 2 ? "a" : "b", { postedAt: new Date(NOW.getTime() - (10 - i * 0.5) * DAY), topics: i < 8 ? ["pricing"] : [] }));
-  const [pricing] = topicStats([...early, ...late]);
+  const [pricing] = topicStats([...early, ...late], NOW);
   assert.equal(pricing.topic, "pricing");
   assert.equal(pricing.posts, 10);
   assert.equal(pricing.share, 10 / 24);
   assert.equal(pricing.accounts, 2);
   assert.equal(pricing.direction, "more");
-  const [few] = topicStats(many(5, () => post("a", { topics: ["pricing"] })));
+  const [few] = topicStats(many(5, () => post("a", { topics: ["pricing"] })), NOW);
   assert.equal(few.direction, null, "too little data to compare halves");
   assert.equal(few.preliminary, true);
 });
@@ -156,27 +168,27 @@ const gapPosts = () => [...many(16, () => post("a", { topics: ["pricing"] })), .
 
 test("gaps need enough data, rare coverage AND conversations in the user's own scans", () => {
   const competitors = [competitor("a"), competitor("b")];
-  const thin = contentGaps(many(12, () => post("a")), competitors, ["onboarding"], { onboarding: 10 }, NO_TOPIC_PREFERENCES);
+  const thin = contentGaps(many(12, () => post("a")), competitors, [cand("onboarding", 10)], NO_TOPIC_PREFERENCES, NOW);
   assert.deepEqual(thin.gaps, []);
   assert.match(thin.insufficient!, /need at least/);
 
-  const noTalk = contentGaps(gapPosts(), competitors, ["onboarding"], { onboarding: GAP_MIN_CONVERSATIONS - 1 }, NO_TOPIC_PREFERENCES);
+  const noTalk = contentGaps(gapPosts(), competitors, [cand("onboarding", GAP_MIN_CONVERSATIONS - 1)], NO_TOPIC_PREFERENCES, NOW);
   assert.deepEqual(noTalk.gaps, [], "missing from competitors alone is not a gap");
   assert.equal(noTalk.insufficient, null);
 
-  const { gaps } = contentGaps(gapPosts(), competitors, ["onboarding", "pricing"], { onboarding: 6, pricing: 9 }, NO_TOPIC_PREFERENCES);
+  const { gaps } = contentGaps(gapPosts(), competitors, [cand("onboarding", 6), cand("pricing", 9)], NO_TOPIC_PREFERENCES, NOW);
   assert.deepEqual(gaps.map((g) => g.topic), ["onboarding"], "pricing is covered: not a gap");
-  assert.match(gaps[0].evidence, /Mentioned in 0 of 32 posts .*@a, @b.*6 conversations/);
+  assert.match(gaps[0].evidence, /Less represented in the accounts you track: mentioned in 0 of 32 posts .*@a, @b.*6 conversations/);
 
-  const avoided = contentGaps(gapPosts(), competitors, ["onboarding"], { onboarding: 6 }, { ...NO_TOPIC_PREFERENCES, avoid: ["onboarding"] });
+  const avoided = contentGaps(gapPosts(), competitors, [cand("onboarding", 6)], { ...NO_TOPIC_PREFERENCES, avoid: ["onboarding"] }, NOW);
   assert.deepEqual(avoided.gaps, [], "a topic the user chose to avoid is never suggested");
 });
 
 test("recommendations: grounded in observed data, one per topic, at most four, no promises", () => {
   const competitors = [competitor("a"), competitor("b")];
   const posts = gapPosts();
-  const { gaps } = contentGaps(posts, competitors, ["onboarding", "hiring", "churn"], { onboarding: 6, hiring: 4, churn: 3 }, NO_TOPIC_PREFERENCES);
-  const recs = recommendations({ gaps, topics: topicStats(posts), patterns: formatPatterns(posts, competitors, NOW), prefs: NO_TOPIC_PREFERENCES, analyzedPosts: posts.length });
+  const { gaps } = contentGaps(posts, competitors, [cand("onboarding", 6), cand("hiring", 4), cand("churn", 3)], NO_TOPIC_PREFERENCES, NOW);
+  const recs = recommendations({ gaps, topics: topicStats(posts, NOW), patterns: formatPatterns(posts, NOW), prefs: NO_TOPIC_PREFERENCES, analyzedPosts: posts.length, fit: anyFit });
   assert.ok(recs.length > 0 && recs.length <= 4);
   for (const rec of recs) {
     assert.ok(rec.action && rec.evidence && rec.why && rec.nextStep.href, "action, evidence, why and a next step");
@@ -198,9 +210,8 @@ test("personalization: explicit avoid excludes, explicit want outranks learned, 
 
   const competitors = [competitor("a"), competitor("b")];
   const posts = gapPosts();
-  const talk = { onboarding: 10, hiring: 20, churn: 3 };
-  const { gaps } = contentGaps(posts, competitors, ["onboarding", "hiring", "churn"], talk, prefs);
-  const recs = recommendations({ gaps, topics: topicStats(posts), patterns: [], prefs, analyzedPosts: posts.length });
+  const { gaps } = contentGaps(posts, competitors, [cand("onboarding", 10), cand("hiring", 20), cand("churn", 3)], prefs, NOW);
+  const recs = recommendations({ gaps, topics: topicStats(posts, NOW), patterns: [], prefs, analyzedPosts: posts.length, fit: anyFit });
   assert.ok(!recs.some((r) => r.topic === "hiring"), "most talked about, but the user said avoid");
   assert.equal(recs[0].topic, "churn", "explicit want first, despite fewer conversations");
 });
@@ -341,10 +352,10 @@ test("missing metrics are never zero: medians use known values only, and nothing
   const posts = [post("a", { likes: 10, replies: null, reposts: null }), post("a", { likes: 30, replies: null, reposts: null }), post("a", { likes: 20, replies: 4, reposts: null })];
   const view = overview(competitor("a"), posts, NOW);
   assert.deepEqual(view.medians, { likes: 20, replies: 4, reposts: null, engagement: null }, "a null isn't counted as 0 (0 would drag the median down)");
-  const [topic] = topicStats(posts.map((p) => ({ ...p, topics: ["onboarding"] })));
+  const [topic] = topicStats(posts.map((p) => ({ ...p, topics: ["onboarding"] })), NOW);
   assert.equal(topic.medianEngagement, null, "no post has all three metrics: no engagement claimed");
   const unknownEngagement = many(12, () => post("a", { formats: ["question"], replies: null }));
-  const [question] = formatPatterns(unknownEngagement, [competitor("a")], NOW);
+  const [question] = formatPatterns(unknownEngagement, NOW);
   assert.equal(question.medianEngagement, null);
   assert.deepEqual([question.accountsHigher, question.accountsLower], [[], []], "no lift from missing numbers");
 });

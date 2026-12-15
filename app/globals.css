@@ -9162,6 +9162,19 @@ a.stat-card:hover {
   margin-top: 4px;
 }
 
+/* Day 61: a next step with its related trend */
+.ci-next-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.ci-subhead {
+  margin: 12px 0 8px;
+  font-size: 14px;
+}
+
 .ci-competitors {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
 }
@@ -9271,6 +9284,11 @@ a.stat-card:hover {
   .ci-next {
     justify-self: stretch;
     text-align: center;
+  }
+
+  .ci-next-row {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 

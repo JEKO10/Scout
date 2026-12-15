@@ -167,8 +167,21 @@ export async function getPeerStats(peerIds: string[], now = new Date()): Promise
   if (peerIds.length === 0) return map;
   const since = new Date(now.getTime() - PEER_STATS_RETENTION_DAYS * DAY_MS);
   const rows = await db
-    .select()
+    .select({
+      peerId: peerPostStatsTable.peerId,
+      postedAt: peerPostStatsTable.postedAt,
+      lengthBucket: peerPostStatsTable.lengthBucket,
+      hookType: peerPostStatsTable.hookType,
+      topics: peerPostStatsTable.topics,
+      likes: peerPostStatsTable.likes,
+      replies: peerPostStatsTable.replies,
+      reposts: peerPostStatsTable.reposts,
+      impressions: peerPostStatsTable.impressions,
+      // Day 61: when Scout first cached the post, the earliest its numbers could have been read (null once the cache expired)
+      fetchedAt: xPostsTable.fetchedAt,
+    })
     .from(peerPostStatsTable)
+    .leftJoin(xPostsTable, eq(xPostsTable.platformPostId, peerPostStatsTable.platformPostId))
     .where(and(inArray(peerPostStatsTable.peerId, peerIds), gte(peerPostStatsTable.postedAt, since)));
   for (const row of rows) {
     map.set(row.peerId, [
@@ -182,6 +195,7 @@ export async function getPeerStats(peerIds: string[], now = new Date()): Promise
         replies: row.replies,
         reposts: row.reposts,
         impressions: row.impressions,
+        metricsAt: row.fetchedAt ?? null,
       },
     ]);
   }

@@ -5,18 +5,20 @@ import { InfoHint, TitleWithHint } from "@/components/InfoHint";
 import {
   type Competitor,
   FRESHNESS_LABEL,
-  GAP_MIN_CONVERSATIONS,
+  GAP_REQUIREMENTS,
   type Period,
   PRELIMINARY_TOPIC_NOTE,
+  studioHref,
   TOP_SORT_LABEL,
   TOP_SORTS,
   topPosts,
   type TopSort,
 } from "@/lib/competitors/analysis";
 import { FORMAT_LABEL, FORMAT_RULE } from "@/lib/competitors/formats";
-import { AUDIOVISUAL_NOTE, evidenceText, FIT_LABEL, HOOK_LABEL, HOOK_RULE, patternFit, patternGuidance, PATTERNS, SAMPLE_NOTE, STRENGTH_LABEL } from "@/lib/content/patterns";
+import { AUDIOVISUAL_NOTE, COMPARABILITY_NOTE, evidenceText, FIT_LABEL, HOOK_LABEL, HOOK_RULE, patternFit, patternGuidance, PATTERNS, SAMPLE_NOTE, STRENGTH_LABEL } from "@/lib/content/patterns";
 import { formatRelative } from "@/lib/format";
 import { PEER_MIN_POSTS } from "@/lib/strategy/types";
+import { LIFECYCLE_LABEL } from "@/lib/trends/lifecycle";
 import type { CompetitorIntelligence } from "@/services/competitors/intelligence";
 import type { ContentPatterns } from "@/services/content/patterns";
 
@@ -69,7 +71,7 @@ export function CompetitorIntelligenceView({
               </>
             }
           />
-          <p className="lede">What&apos;s working for them, what they&apos;re overlooking, and what you could do differently.</p>
+          <p className="lede">What the accounts you track discuss, what appears to work for them, and where you could differentiate.</p>
         </div>
       </section>
 
@@ -95,9 +97,11 @@ export function CompetitorIntelligenceView({
               <p className="ci-preliminary">Preliminary: under 30 posts in total, so every finding here is an early signal.</p>
             )}
             <nav className="ci-jump" aria-label="Sections">
-              <a href="#actions">What to do differently ({data.recommendations.length})</a>
-              <a href="#top-posts">What&apos;s working</a>
-              <a href="#gaps">What they&apos;re overlooking ({data.gaps.length})</a>
+              <a href="#actions">Recommended actions ({data.recommendations.length})</a>
+              <a href="#discuss">What your peers discuss</a>
+              <a href="#works">What appears to work</a>
+              <a href="#differentiate">Where you could differentiate ({data.gaps.length})</a>
+              <a href="#top-posts">Top posts</a>
             </nav>
           </section>
 
@@ -106,8 +110,9 @@ export function CompetitorIntelligenceView({
               <h2 id="actions-title">Recommended actions</h2>
               <InfoHint label="How these are chosen">
                 Each action comes from observed posts or topics, ranked by evidence and by your own preferences (what you said first, then
-                what Scout learned, when personalization is on). Topics you chose to avoid are left out. Nothing here promises followers
-                or engagement.
+                what Scout learned, when personalization is on). Topics you chose to avoid are left out, and a structure is only suggested
+                when it isn&apos;t against your style. Facts are what Scout observed; Scout&apos;s read is its interpretation. Nothing here
+                promises followers or engagement, and nothing is posted for you.
               </InfoHint>
             </div>
             {data.recommendations.length === 0 ? (
@@ -116,25 +121,333 @@ export function CompetitorIntelligenceView({
                 your watchlist and check back after a few scans.
               </p>
             ) : (
-              <ol className="ci-actions">
-                {data.recommendations.map((rec) => (
-                  <li key={rec.id} className="ci-action">
-                    <h3>
-                      {rec.action}
-                      {rec.preliminary && <span className="strategy-pill">Preliminary</span>}
-                    </h3>
-                    <p>
-                      <strong>Evidence:</strong> {rec.evidence}
+              <>
+                <p className="memory-note">{COMPARABILITY_NOTE}</p>
+                <ol className="ci-actions">
+                  {data.recommendations.map((rec) => (
+                    <li key={rec.id} className="ci-action">
+                      <h3>
+                        {rec.action}
+                        {rec.preliminary && <span className="strategy-pill">Preliminary</span>}
+                      </h3>
+                      <p>
+                        <strong>Facts:</strong> {rec.evidence}
+                      </p>
+                      <p className="memory-note">
+                        <strong>Scout&apos;s read:</strong> {rec.why}
+                      </p>
+                      {rec.relevance && (
+                        <p className="memory-note">
+                          <strong>Why it fits you:</strong> {rec.relevance}
+                        </p>
+                      )}
+                      <div className="ci-next-row">
+                        <Link href={rec.nextStep.href} className="secondary-button ci-next">
+                          {rec.nextStep.label}
+                        </Link>
+                        {rec.related && (
+                          <Link href={rec.related.href} className="text-link">
+                            {rec.related.label} →
+                          </Link>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+          </section>
+
+          <section className="dash-card" id="discuss" aria-labelledby="discuss-title">
+            <div className="dash-card-head">
+              <h2 id="discuss-title">What your peers discuss</h2>
+              <InfoHint label="How topics are found">
+                The topics on your Scout Brain, found in the accounts&apos; posts by keyword rules (no AI). Frequency, momentum and
+                performance are separate: &ldquo;more often&rdquo; compares the earlier and later half of the observed period among the
+                accounts you track (it isn&apos;t a trend across X), and performance compares each account only with its own posts read at
+                a similar age. A linked trend comes from your own scans, with its lifecycle.
+              </InfoHint>
+            </div>
+            <p className="memory-note">
+              {data.topicCoverage.tagged} of {data.topicCoverage.total} posts mention one of your topics; the rest are about other things
+              or couldn&apos;t be matched, so this isn&apos;t everything these accounts discuss.
+            </p>
+            {data.topics.length === 0 ? (
+              <p className="memory-note">None of your Scout Brain topics appear in the analyzed posts yet.</p>
+            ) : (
+              <ul className="ci-patterns">
+                {data.topics.map((topic) => (
+                  <li key={topic.topic} className="ci-pattern" data-avoided={topic.avoided || undefined}>
+                    <div className="ci-bar-row">
+                      <strong>{topic.topic}</strong>
+                      <span>
+                        {topic.posts} posts · {pct(topic.share)} · {topic.accounts} {topic.accounts === 1 ? "account" : "accounts"} · last seen{" "}
+                        {fmtDate(topic.lastPostAt)}
+                      </span>
+                    </div>
+                    <div className="ci-bar" aria-hidden="true">
+                      <span style={{ width: pct(topic.share) }} />
+                    </div>
+                    <p className="memory-note">
+                      <strong>Momentum:</strong>{" "}
+                      {topic.direction === "more"
+                        ? "appearing more frequently among the accounts you track."
+                        : topic.direction === "less"
+                          ? "appearing less frequently among the accounts you track."
+                          : topic.direction === "steady"
+                            ? "about as frequent as earlier in the period."
+                            : "too little data to compare the two halves of the period."}
+                      {topic.preliminary && ` (${PRELIMINARY_TOPIC_NOTE})`}
                     </p>
                     <p className="memory-note">
-                      <strong>Why it may be relevant:</strong> {rec.why}
+                      <strong>Performance:</strong>{" "}
+                      {topic.evidence ? (
+                        <>
+                          <span className="strategy-pill">{STRENGTH_LABEL[topic.evidence.strength]}</span>{" "}
+                          {evidenceText({ ...topic.evidence, scope: "tracked_accounts" })}
+                        </>
+                      ) : (
+                        "not compared."
+                      )}
                     </p>
-                    <Link href={rec.nextStep.href} className="secondary-button ci-next">
-                      {rec.nextStep.label}
-                    </Link>
+                    {topic.trend && (
+                      <p className="memory-note">
+                        <strong>In your scans:</strong>{" "}
+                        <Link href={`/trends/${topic.trend.id}`} className="text-link">
+                          {topic.trend.label}
+                        </Link>{" "}
+                        · {LIFECYCLE_LABEL[topic.trend.lifecycle]}
+                        {!topic.trend.promotable && " (Scout doesn't put it forward on its own)"}
+                      </p>
+                    )}
+                    {topic.personalReason && <p className="memory-note">{topic.personalReason}</p>}
                   </li>
                 ))}
-              </ol>
+              </ul>
+            )}
+          </section>
+
+          <section className="dash-card" id="works" aria-labelledby="patterns-title">
+            <div className="dash-card-head">
+              <h2 id="patterns-title">What appears to work: formats</h2>
+              <InfoHint label="How formats are recognized">
+                <ul className="strategy-list">
+                  {Object.entries(FORMAT_RULE).map(([format, rule]) => (
+                    <li key={format}>
+                      <strong>{FORMAT_LABEL[format as keyof typeof FORMAT_LABEL]}:</strong> {rule}
+                    </li>
+                  ))}
+                  <li>Media isn&apos;t available to Scout for these posts, so it isn&apos;t a format here. Many posts match no format.</li>
+                </ul>
+              </InfoHint>
+            </div>
+            {data.patterns.length === 0 ? (
+              <p className="memory-note">No format markers found yet in the posts Scout has text for.</p>
+            ) : (
+              <>
+                <p className="memory-note">{COMPARABILITY_NOTE}</p>
+                <ul className="ci-patterns">
+                  {data.patterns.map((pattern) => (
+                    <li key={pattern.format} className="ci-pattern">
+                      <div className="ci-bar-row">
+                        <strong>{FORMAT_LABEL[pattern.format]}</strong>
+                        <span>
+                          {pattern.posts} posts · {pct(pattern.share)}
+                        </span>
+                      </div>
+                      <div className="ci-bar" aria-hidden="true">
+                        <span style={{ width: pct(pattern.share) }} />
+                      </div>
+                      {pattern.evidence ? (
+                        <p className="memory-note">
+                          <span className="strategy-pill">{STRENGTH_LABEL[pattern.evidence.strength]}</span>{" "}
+                          {evidenceText({ ...pattern.evidence, scope: "tracked_accounts" })}
+                          {pattern.accountsHigher.length > 0 && ` Above the usual post at ${pattern.accountsHigher.map((h) => `@${h}`).join(", ")}.`}
+                          {pattern.accountsLower.length > 0 && ` Below it at ${pattern.accountsLower.map((h) => `@${h}`).join(", ")}.`}
+                        </p>
+                      ) : (
+                        <p className="memory-note">
+                          Not compared: X&apos;s thread information isn&apos;t stored, so a thread is only what the author called one.
+                        </p>
+                      )}
+                      <p className="memory-note">
+                        Descriptive only: median public engagement {num(pattern.medianEngagement)} vs {num(pattern.otherMedianEngagement)} for
+                        other posts, all accounts and reading ages together (not a comparison).
+                        {pattern.preliminary && " Preliminary: small sample."}
+                      </p>
+                      {pattern.examples.length > 0 && (
+                        <details className="more-list">
+                          <summary>Examples ({pattern.examples.length})</summary>
+                          <ul className="ci-examples">
+                            {pattern.examples.map((post) => (
+                              <li key={post.platformPostId}>
+                                <span>
+                                  @{post.handle}: {post.text}
+                                </span>{" "}
+                                <a href={post.url} className="text-link" target="_blank" rel="noopener noreferrer">
+                                  Open on X
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+
+          <section className="dash-card" id="hooks" aria-labelledby="hooks-title">
+            <div className="dash-card-head">
+              <h2 id="hooks-title">What appears to work: opening hooks</h2>
+              <InfoHint label="How hooks are recognized">
+                <ul className="strategy-list">
+                  {Object.entries(HOOK_RULE).map(([hook, rule]) => (
+                    <li key={hook}>
+                      <strong>{HOOK_LABEL[hook as keyof typeof HOOK_LABEL]}:</strong> {rule}
+                    </li>
+                  ))}
+                  <li>
+                    Only the first sentence counts, and only English posts are classified: posts in other languages stay unclassified rather than guessed. Posts
+                    whose text is gone (older than Scout keeps it, or removed on X) have no hook. Each post is compared with the same account&apos;s other posts
+                    ({PATTERNS.baselinePosts}+ of them, last {PATTERNS.windowDays} days), using only engagement Scout read at least {PATTERNS.matureHours} hours
+                    after posting; a reading taken earlier, or at an unknown time, is counted but not compared.
+                    A supported pattern needs {PATTERNS.supportedPosts}+ comparable posts from {PATTERNS.supportedAuthors}+ accounts, no single account behind most of
+                    it, and most accounts pointing the same way.
+                  </li>
+                  <li>{AUDIOVISUAL_NOTE}</li>
+                </ul>
+              </InfoHint>
+            </div>
+            {(() => {
+              const hooks = patterns.observed.filter((e) => e.dimension === "hook");
+              // The same rule as everywhere else: enough evidence, above usual, fits, never clickbait
+              const recommended = new Set(patternGuidance(patterns.observed, patterns.ctx, Infinity).map((g) => g.key));
+              if (hooks.length === 0) {
+                return (
+                  <p className="memory-note">
+                    No recognizable openings yet in the {patterns.sample.withText} posts Scout still has text for. Most posts are plain statements, and that&apos;s fine.
+                  </p>
+                );
+              }
+              return (
+                <>
+                  <ul className="ci-patterns">
+                    {hooks.map((evidence) => {
+                      const fit = patternFit(evidence.key, patterns.ctx);
+                      const own = patterns.own.find((e) => e.key === evidence.key && e.strength !== "insufficient");
+                      return (
+                        <li key={evidence.key} className="ci-pattern">
+                          <div className="ci-bar-row">
+                            <strong>{evidence.label}</strong>
+                            <span>
+                              {evidence.posts} posts · {evidence.authors} {evidence.authors === 1 ? "account" : "accounts"} · {pct(evidence.share)}
+                            </span>
+                          </div>
+                          <div className="ci-bar" aria-hidden="true">
+                            <span style={{ width: pct(evidence.share) }} />
+                          </div>
+                          <p className="memory-note">
+                            <span className="strategy-pill">{STRENGTH_LABEL[evidence.strength]}</span> {evidenceText(evidence)}
+                            {evidence.dominantAuthor && ` Mostly @${evidence.dominantAuthor}'s posts.`}
+                          </p>
+                          <p className="memory-note">
+                            <strong>Scout&apos;s read:</strong> {FIT_LABEL[fit.level]}. {fit.reasons.join(" ")}
+                            {own && ` Your own posts: ${evidenceText(own)}`}
+                          </p>
+                          {recommended.has(evidence.key) && (
+                            <Link href={`/studio?pattern=${encodeURIComponent(evidence.key)}`} className="text-link">
+                              Prepare a post with this structure →
+                            </Link>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <p className="memory-note">{SAMPLE_NOTE}</p>
+                </>
+              );
+            })()}
+          </section>
+
+          <section className="dash-card" id="differentiate" aria-labelledby="gaps-title">
+            <div className="dash-card-head">
+              <h2 id="gaps-title">Where you could differentiate</h2>
+              <InfoHint label="What counts as a gap">
+                {GAP_REQUIREMENTS} &ldquo;Less represented&rdquo; is about the accounts you track only: it doesn&apos;t prove nobody covers
+                it. Scout doesn&apos;t guess other accounts&apos; strategies.
+              </InfoHint>
+            </div>
+            <p className="memory-note">
+              Measured only on posts from the accounts you track whose text Scout still holds (about the last 14 days), so a small or
+              uneven sample can hide or miss a gap.
+            </p>
+            {data.owned.length > 0 && (
+              <>
+                <h3 className="ci-subhead">Already your ground</h3>
+                <ul className="ci-gaps">
+                  {data.owned.map((topic) => (
+                    <li key={topic.topic}>
+                      <strong>{topic.topic}</strong>
+                      <p className="memory-note">
+                        <strong>Facts:</strong> {topic.evidence}
+                      </p>
+                      <p className="memory-note">
+                        <strong>Scout&apos;s read:</strong> you cover what the accounts you track rarely do; keep building on it.
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {data.gapsInsufficient ? (
+              <p className="memory-note">{data.gapsInsufficient}</p>
+            ) : data.gaps.length === 0 ? (
+              <p className="memory-note">
+                No well-supported gaps: your topics either appear often in these accounts&apos; posts, or Scout has no evidence yet that your
+                audience cares about them.
+              </p>
+            ) : (
+              <>
+                <h3 className="ci-subhead">Possible gaps</h3>
+                <ul className="ci-gaps">
+                  {data.gaps.map((gap) => (
+                    <li key={gap.topic}>
+                      <strong>{gap.topic}</strong> <span className="strategy-pill">Less represented in the accounts you track</span>
+                      <p className="memory-note">
+                        <strong>Facts:</strong> {gap.evidence}
+                      </p>
+                      <p className="memory-note">
+                        <strong>Why it fits you:</strong> {gap.suitability}.{gap.personalReason && ` ${gap.personalReason}`}
+                      </p>
+                      <div className="ci-next-row">
+                        <Link href={studioHref(gap.topic)} className="text-link">
+                          Create an original post on this topic →
+                        </Link>
+                        {gap.trend && (
+                          <Link href={`/trends/${gap.trend.id}`} className="text-link">
+                            Trend: {gap.trend.label} →
+                          </Link>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {data.gapsRejected.length > 0 && (
+              <details className="more-list">
+                <summary>Rare here, but not counted as gaps ({data.gapsRejected.length})</summary>
+                <ul className="ci-examples">
+                  {data.gapsRejected.map((r) => (
+                    <li key={r.topic}>
+                      <strong>{r.topic}:</strong> {r.reason}
+                    </li>
+                  ))}
+                </ul>
+              </details>
             )}
           </section>
 
@@ -246,212 +559,6 @@ export function CompetitorIntelligenceView({
             )}
           </section>
 
-          <section className="dash-card" aria-labelledby="patterns-title">
-            <div className="dash-card-head">
-              <h2 id="patterns-title">Content patterns</h2>
-              <InfoHint label="How formats are recognized">
-                <ul className="strategy-list">
-                  {Object.entries(FORMAT_RULE).map(([format, rule]) => (
-                    <li key={format}>
-                      <strong>{FORMAT_LABEL[format as keyof typeof FORMAT_LABEL]}:</strong> {rule}
-                    </li>
-                  ))}
-                  <li>Media isn&apos;t available to Scout for these posts, so it isn&apos;t a format here. Many posts match no format.</li>
-                </ul>
-              </InfoHint>
-            </div>
-            {data.patterns.length === 0 ? (
-              <p className="memory-note">No format markers found yet in the posts Scout has text for.</p>
-            ) : (
-              <ul className="ci-patterns">
-                {data.patterns.map((pattern) => (
-                  <li key={pattern.format} className="ci-pattern">
-                    <div className="ci-bar-row">
-                      <strong>{FORMAT_LABEL[pattern.format]}</strong>
-                      <span>
-                        {pattern.posts} posts · {pct(pattern.share)}
-                      </span>
-                    </div>
-                    <div className="ci-bar" aria-hidden="true">
-                      <span style={{ width: pct(pattern.share) }} />
-                    </div>
-                    <p className="memory-note">
-                      Median public engagement {num(pattern.medianEngagement)} vs {num(pattern.otherMedianEngagement)} for other posts (all
-                      accounts together).{" "}
-                      {pattern.accountsHigher.length > 0 && `Better than the same account's other posts at ${pattern.accountsHigher.map((h) => `@${h}`).join(", ")}. `}
-                      {pattern.accountsLower.length > 0 && `Worse at ${pattern.accountsLower.map((h) => `@${h}`).join(", ")}. `}
-                      {pattern.preliminary && "Preliminary: small sample."}
-                    </p>
-                    {(() => {
-                      const evidence = patterns.observed.find((e) => e.key === `format:${pattern.format}`);
-                      return evidence ? (
-                        <p className="memory-note">
-                          <span className="strategy-pill">{STRENGTH_LABEL[evidence.strength]}</span> {evidenceText(evidence)}
-                        </p>
-                      ) : null;
-                    })()}
-                    {pattern.examples.length > 0 && (
-                      <details className="more-list">
-                        <summary>Examples ({pattern.examples.length})</summary>
-                        <ul className="ci-examples">
-                          {pattern.examples.map((post) => (
-                            <li key={post.platformPostId}>
-                              <span>
-                                @{post.handle}: {post.text}
-                              </span>{" "}
-                              <a href={post.url} className="text-link" target="_blank" rel="noopener noreferrer">
-                                Open on X
-                              </a>
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="dash-card" id="hooks" aria-labelledby="hooks-title">
-            <div className="dash-card-head">
-              <h2 id="hooks-title">Opening hooks</h2>
-              <InfoHint label="How hooks are recognized">
-                <ul className="strategy-list">
-                  {Object.entries(HOOK_RULE).map(([hook, rule]) => (
-                    <li key={hook}>
-                      <strong>{HOOK_LABEL[hook as keyof typeof HOOK_LABEL]}:</strong> {rule}
-                    </li>
-                  ))}
-                  <li>
-                    Only the first sentence counts, and only English posts are classified: posts in other languages stay unclassified rather than guessed. Posts
-                    whose text is gone (older than Scout keeps it, or removed on X) have no hook. Each post is compared with the same account&apos;s other posts
-                    ({PATTERNS.baselinePosts}+ of them, last {PATTERNS.windowDays} days), using only engagement Scout read at least {PATTERNS.matureHours} hours
-                    after posting; a reading taken earlier, or at an unknown time, is counted but not compared.
-                    A supported pattern needs {PATTERNS.supportedPosts}+ comparable posts from {PATTERNS.supportedAuthors}+ accounts, no single account behind most of
-                    it, and most accounts pointing the same way.
-                  </li>
-                  <li>{AUDIOVISUAL_NOTE}</li>
-                </ul>
-              </InfoHint>
-            </div>
-            {(() => {
-              const hooks = patterns.observed.filter((e) => e.dimension === "hook");
-              // The same rule as everywhere else: enough evidence, above usual, fits, never clickbait
-              const recommended = new Set(patternGuidance(patterns.observed, patterns.ctx, Infinity).map((g) => g.key));
-              if (hooks.length === 0) {
-                return (
-                  <p className="memory-note">
-                    No recognizable openings yet in the {patterns.sample.withText} posts Scout still has text for. Most posts are plain statements, and that&apos;s fine.
-                  </p>
-                );
-              }
-              return (
-                <>
-                  <ul className="ci-patterns">
-                    {hooks.map((evidence) => {
-                      const fit = patternFit(evidence.key, patterns.ctx);
-                      const own = patterns.own.find((e) => e.key === evidence.key && e.strength !== "insufficient");
-                      return (
-                        <li key={evidence.key} className="ci-pattern">
-                          <div className="ci-bar-row">
-                            <strong>{evidence.label}</strong>
-                            <span>
-                              {evidence.posts} posts · {evidence.authors} {evidence.authors === 1 ? "account" : "accounts"} · {pct(evidence.share)}
-                            </span>
-                          </div>
-                          <div className="ci-bar" aria-hidden="true">
-                            <span style={{ width: pct(evidence.share) }} />
-                          </div>
-                          <p className="memory-note">
-                            <span className="strategy-pill">{STRENGTH_LABEL[evidence.strength]}</span> {evidenceText(evidence)}
-                            {evidence.dominantAuthor && ` Mostly @${evidence.dominantAuthor}'s posts.`}
-                          </p>
-                          <p className="memory-note">
-                            <strong>Scout&apos;s read:</strong> {FIT_LABEL[fit.level]}. {fit.reasons.join(" ")}
-                            {own && ` Your own posts: ${evidenceText(own)}`}
-                          </p>
-                          {recommended.has(evidence.key) && (
-                            <Link href={`/studio?pattern=${encodeURIComponent(evidence.key)}`} className="text-link">
-                              Prepare a post with this structure →
-                            </Link>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  <p className="memory-note">{SAMPLE_NOTE}</p>
-                </>
-              );
-            })()}
-          </section>
-
-          <section className="dash-card" aria-labelledby="topics-title">
-            <div className="dash-card-head">
-              <h2 id="topics-title">Topic intelligence</h2>
-              <InfoHint label="Which topics">
-                The topics on your Scout Brain, found in competitors&apos; posts. &ldquo;More often&rdquo; compares the earlier and later
-                half of the observed period among the accounts you track; it isn&apos;t a trend across X.
-              </InfoHint>
-            </div>
-            {data.topics.length === 0 ? (
-              <p className="memory-note">None of your Scout Brain topics appear in the analyzed posts yet.</p>
-            ) : (
-              <ul className="ci-patterns">
-                {data.topics.map((topic) => (
-                  <li key={topic.topic} className="ci-pattern" data-avoided={topic.avoided || undefined}>
-                    <div className="ci-bar-row">
-                      <strong>{topic.topic}</strong>
-                      <span>
-                        {topic.posts} posts · {pct(topic.share)} · {topic.accounts} {topic.accounts === 1 ? "account" : "accounts"}
-                      </span>
-                    </div>
-                    <div className="ci-bar" aria-hidden="true">
-                      <span style={{ width: pct(topic.share) }} />
-                    </div>
-                    <p className="memory-note">
-                      {topic.direction === "more"
-                        ? "Appearing more frequently among tracked competitors. "
-                        : topic.direction === "less"
-                          ? "Appearing less frequently among tracked competitors. "
-                          : topic.direction === "steady"
-                            ? "About as frequent as earlier in the period. "
-                            : ""}
-                      Median public engagement {num(topic.medianEngagement)} · last seen {fmtDate(topic.lastPostAt)}
-                      {topic.personalReason && ` · ${topic.personalReason}`}
-                      {topic.preliminary && ` · ${PRELIMINARY_TOPIC_NOTE}`}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="dash-card" id="gaps" aria-labelledby="gaps-title">
-            <div className="dash-card-head">
-              <h2 id="gaps-title">Content gaps</h2>
-              <InfoHint label="What counts as a gap">
-                A topic from your Scout Brain (or one you said you want) that the analyzed competitor posts rarely mention, and that people
-                in your own scans talked about at least {GAP_MIN_CONVERSATIONS} times in the last 30 days. Missing from a sample doesn&apos;t
-                prove nobody covers it.
-              </InfoHint>
-            </div>
-            {data.gapsInsufficient ? (
-              <p className="memory-note">{data.gapsInsufficient}</p>
-            ) : data.gaps.length === 0 ? (
-              <p className="memory-note">No well-supported gaps: your topics either appear in competitors&apos; posts or haven&apos;t come up enough in your scans.</p>
-            ) : (
-              <ul className="ci-gaps">
-                {data.gaps.map((gap) => (
-                  <li key={gap.topic}>
-                    <strong>{gap.topic}</strong>
-                    <p className="memory-note">{gap.evidence}</p>
-                    {gap.personalReason && <p className="memory-note">{gap.personalReason}</p>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
         </>
       )}
     </main>

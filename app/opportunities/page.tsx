@@ -10,6 +10,7 @@ import { RunScoutButton } from "@/components/watchlist/RunScoutButton";
 import {
   countOpportunitiesByFilter,
   getOpportunities,
+  getRadarContext,
   HIGH_SCORE,
   OPPORTUNITY_FILTERS,
   type OpportunityFilter,
@@ -19,6 +20,7 @@ import { getRecentScoutRuns } from "@/db/queries/scoutRuns";
 import { getActiveWatchlist } from "@/db/queries/watchlist";
 import { requireProfile } from "@/lib/auth/session";
 import { formatRelative } from "@/lib/format";
+import { radarView } from "@/lib/opportunities/radar";
 import { surfaceThreshold } from "@/lib/scout/sensitivity";
 
 const filterLabels: Record<OpportunityFilter, string> = {
@@ -61,18 +63,21 @@ async function Opportunities({
     ? (requested as OpportunityFilter)
     : "new";
 
+  const now = new Date();
   const [opportunities, counts, runs, activeAccounts] = await Promise.all([
-    getOpportunities(profile.id, filter),
-    countOpportunitiesByFilter(profile.id),
+    getOpportunities(profile.id, filter, now),
+    countOpportunitiesByFilter(profile.id, now),
     getRecentScoutRuns(profile.id, 1),
     getActiveWatchlist(profile.id),
   ]);
-  const [replies, lastStyles] = await Promise.all([
+  const [replies, lastStyles, radar] = await Promise.all([
     getCurrentReplies(
       profile.id,
       opportunities.map((opportunity) => opportunity.id),
     ),
     getLastReplyStyles(profile.id),
+    // Day 58: stored evidence for "why" (database reads only)
+    getRadarContext(profile.id, opportunities),
   ]);
   const latestRun = runs[0];
   const analyzed = latestRun?.stats?.scoring?.scored ?? 0;
@@ -114,6 +119,7 @@ async function Opportunities({
               opportunity={opportunity}
               replies={toDrafts(replies.get(opportunity.id))}
               defaultStyles={lastStyles ?? undefined}
+              radar={radarView(opportunity, { now, engagement: radar.engagement.get(opportunity.id), lead: radar.leads.has(opportunity.id) })}
             />
           ))}
         </div>

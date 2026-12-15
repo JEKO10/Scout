@@ -22,6 +22,7 @@ import {
   profilesTable,
 } from "@/db/schema";
 import type { DeclineReason, InboxDecision, InboxItemType, RevisionKind } from "@/lib/inbox/types";
+import { liveScore, rankOpportunities } from "@/lib/opportunities/radar";
 import { MAX_LEARNING_PAUSES } from "@/lib/personalization/pauses";
 
 // Day 38 Approval Inbox. Every query is scoped by profileId; sources only
@@ -31,21 +32,44 @@ const HOUR = 3_600_000;
 
 // ---- Sources ------------------------------------------------------------------------
 
-/** Open opportunities found in the last `hours`, best first */
-export async function freshOpportunities(profileId: string, now: Date, hours: number, limit = 15) {
-  return db
-    .select()
-    .from(opportunitiesTable)
-    .where(
-      and(
-        eq(opportunitiesTable.profileId, profileId),
-        eq(opportunitiesTable.status, "new"),
-        isNull(opportunitiesTable.contentRemovedAt),
-        gte(sql`coalesce(${opportunitiesTable.postedAt}, ${opportunitiesTable.createdAt})`, new Date(now.getTime() - hours * HOUR)),
-      ),
-    )
-    .orderBy(sql`${opportunitiesTable.score} desc nulls last`, desc(opportunitiesTable.createdAt))
-    .limit(limit);
+/** Pages read at most to find the best `limit` by live score (see freshOpportunities) */
+const FRESH_MAX_PAGES = 5;
+
+/**
+ * Open opportunities found in the last `hours`: the best `limit` by the
+ * Radar's live score (Day 58), best first. The database orders by the stored
+ * score, which is the live score's upper bound, so pages are read until the
+ * last one's stored score can't beat what's already selected: one page
+ * almost always, at most FRESH_MAX_PAGES (Day 58.1).
+ *
+ * Known limitation: at most FRESH_MAX_PAGES × limit (200) candidates are
+ * read. With more than 200 open conversations from the window, a fresh one
+ * whose stored score ranks below the 200th can be missed; the selection is
+ * then the best of those 200 (bounded on purpose: no unbounded scan).
+ */
+export async function freshOpportunities(profileId: string, now: Date, hours: number, limit = 40) {
+  const where = and(
+    eq(opportunitiesTable.profileId, profileId),
+    eq(opportunitiesTable.status, "new"),
+    isNull(opportunitiesTable.contentRemovedAt),
+    gte(sql`coalesce(${opportunitiesTable.postedAt}, ${opportunitiesTable.createdAt})`, new Date(now.getTime() - hours * HOUR)),
+  );
+  const rows: (typeof opportunitiesTable.$inferSelect)[] = [];
+  for (let page = 0; page < FRESH_MAX_PAGES; page++) {
+    const batch = await db
+      .select()
+      .from(opportunitiesTable)
+      .where(where)
+      .orderBy(sql`${opportunitiesTable.score} desc nulls last`, desc(opportunitiesTable.createdAt), asc(opportunitiesTable.id))
+      .limit(limit)
+      .offset(page * limit);
+    rows.push(...batch);
+    if (batch.length < limit) break;
+    // Nothing unread can rank above the selection's last place: done
+    const lastPlace = liveScore(rankOpportunities(rows, now)[limit - 1], now);
+    if (lastPlace >= (batch[batch.length - 1].score ?? 0)) break;
+  }
+  return rankOpportunities(rows, now).slice(0, limit);
 }
 
 /** Day 50: a lead's segment name (the user's own Discovery topic) */

@@ -1,6 +1,9 @@
 // Day 38: turns stored Scout data into the Inbox, deterministically. Pure:
 // the service loads the rows, this decides what shows, in what order, once.
 
+import { liveScore } from "@/lib/opportunities/radar";
+import type { OpportunityScoreBreakdown } from "@/lib/scout/types";
+
 import { POINTS } from "./learning";
 import { INBOX_CAPS, type InboxCaps, type InboxItem, type InboxPreferences, type InboxSummary, URGENT } from "./types";
 
@@ -12,6 +15,8 @@ export type InboxSources = {
     postUrl: string | null;
     platformPostId: string;
     score: number | null;
+    /** Day 58: the scoring's parts, so the freshness part can be recomputed for now (Radar) */
+    scoreBreakdown?: OpportunityScoreBreakdown | null;
     topic: string | null;
     reason: string | null;
     postedAt: Date | null;
@@ -167,12 +172,14 @@ export function assembleInbox(
     });
   }
 
-  // Conversations: the best fresh ones; learned topics nudge the order (bounded), the stored score stays
+  // Conversations: the best fresh ones; learned topics nudge the order (bounded), the stored score stays.
+  // Day 58: "best" is the Radar's live score (freshness recomputed for now), not the score at scan time
   const ranked = sources.conversations
     .filter((c) => !hidden.has(`opportunity:${c.id}`) && !leadPosts.has(c.platformPostId) && !leadPosts.has(`opportunity:${c.id}`))
     .map((c) => {
       const points = topicPoints(c.topic);
-      return { ...c, avoided: points < 0, favored: points > 0, adjusted: (c.score ?? 0) + points };
+      const live = liveScore(c, now);
+      return { ...c, live, avoided: points < 0, favored: points > 0, adjusted: live + points };
     })
     .sort((a, b) => b.adjusted - a.adjusted || b.createdAt.getTime() - a.createdAt.getTime() || a.id.localeCompare(b.id));
   // Day 50: variety. A learned favorite fills at most two of the slots while other good conversations wait
@@ -188,7 +195,7 @@ export function assembleInbox(
   let replies = 0;
   for (const c of conversations) {
     const ageHours = (now.getTime() - (c.postedAt ?? c.createdAt).getTime()) / 3_600_000;
-    const urgent = (c.score ?? 0) >= URGENT.score && ageHours <= URGENT.hours;
+    const urgent = c.live >= URGENT.score && ageHours <= URGENT.hours;
     const withReply = c.reply && replies < caps.replies;
     if (withReply) replies++;
     shownEntities.add(c.id);

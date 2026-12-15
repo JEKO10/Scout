@@ -6,6 +6,7 @@ import { setOpportunityStatusAction } from "@/actions/opportunities";
 import type { Opportunity } from "@/db/schema";
 import { storedPostText } from "@/lib/compliance/retention";
 import { formatRelative } from "@/lib/format";
+import type { RadarView } from "@/lib/opportunities/radar";
 import { DEFAULT_REPLY_STYLES, type ReplyStyle } from "@/lib/replies/styles";
 import { opportunityTier } from "@/services/opportunities/score";
 
@@ -25,6 +26,7 @@ export function OpportunityCard({
   replies = [],
   defaultStyles = DEFAULT_REPLY_STYLES,
   sourceLabel,
+  radar,
 }: {
   opportunity: Pick<
     Opportunity,
@@ -44,12 +46,15 @@ export function OpportunityCard({
   defaultStyles?: ReplyStyle[];
   /** Day 26: where it was found, e.g. the Smart Discovery topic's name */
   sourceLabel?: string;
+  /** Day 58: the Radar's live score, timing and evidence (computed on the server) */
+  radar?: RadarView;
 }) {
   // Local, not refreshed from the server: a dismissed or replied card stays in
   // place (with Undo) until the user navigates, instead of vanishing mid-read
   const [status, setStatus] = useState<Status>(opportunity.status);
   const [pending, startTransition] = useTransition();
-  const score = Math.round(opportunity.score ?? 0);
+  // Day 58: the score the feed is ordered by (freshness as of now), when the server computed it
+  const score = Math.round(radar?.score ?? opportunity.score ?? 0);
   const tier = opportunityTier(score);
 
   function change(next: "new" | "saved" | "dismissed") {
@@ -88,6 +93,11 @@ export function OpportunityCard({
         >
           <strong>{score}</strong> · {tierLabels[tier]}
         </p>
+        {radar && (
+          <span className="opportunity-timing" data-timing={radar.timing} title="How long ago the post went up. Timing says nothing about how the post will do.">
+            {radar.timingLabel}
+          </span>
+        )}
         {(sourceLabel || opportunity.discoveryTopicId) && (
           <span className="opportunity-source" title="Found by Smart Discovery">
             Discovery{sourceLabel ? ` · ${sourceLabel}` : ""}
@@ -130,6 +140,20 @@ export function OpportunityCard({
         <section className="opportunity-section">
           <h3>Why you should join</h3>
           <p>{opportunity.reason}</p>
+        </section>
+      )}
+      {radar && (radar.observed.length > 0 || radar.assessed.length > 0) && (
+        <section className="opportunity-section opportunity-evidence" aria-label="Evidence">
+          {radar.observed.length > 0 && (
+            <p>
+              <span>Facts:</span> {radar.observed.join(" · ")}
+            </p>
+          )}
+          {radar.assessed.length > 0 && (
+            <p>
+              <span>Scout&apos;s read:</span> {radar.assessed.join(" · ")}
+            </p>
+          )}
         </section>
       )}
       {opportunity.suggestedAngle && (

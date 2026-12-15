@@ -6,9 +6,10 @@ import { z } from "zod";
 import { AppHeader } from "@/components/AppHeader";
 import { OpportunityCard } from "@/components/opportunities/OpportunityCard";
 import { toDrafts } from "@/components/opportunities/toDrafts";
-import { getOpportunityForProfile } from "@/db/queries/opportunities";
+import { getOpportunityForProfile, getRadarContext } from "@/db/queries/opportunities";
 import { getCurrentReplies, getLastReplyStyles } from "@/db/queries/replies";
 import { requireProfile } from "@/lib/auth/session";
+import { radarView } from "@/lib/opportunities/radar";
 import { track } from "@/services/analytics/track";
 
 // One opportunity, linked from Slack alerts and the notification bell.
@@ -40,10 +41,12 @@ async function Opportunity({ params }: { params: PageProps<"/opportunities/[id]"
   if (!opportunity) notFound();
   await track("first_opportunity_viewed", { profileId: profile.id });
 
-  const [replies, lastStyles] = await Promise.all([
+  const [replies, lastStyles, radar] = await Promise.all([
     getCurrentReplies(profile.id, [opportunity.id]),
     getLastReplyStyles(profile.id),
+    getRadarContext(profile.id, [opportunity]),
   ]);
+  const now = new Date();
 
   return (
     <main className="workspace shell enter-content">
@@ -61,6 +64,7 @@ async function Opportunity({ params }: { params: PageProps<"/opportunities/[id]"
           opportunity={opportunity}
           replies={toDrafts(replies.get(opportunity.id))}
           defaultStyles={lastStyles ?? undefined}
+          radar={radarView(opportunity, { now, engagement: radar.engagement.get(opportunity.id), lead: radar.leads.has(opportunity.id) })}
         />
       </div>
     </main>

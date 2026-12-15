@@ -14,6 +14,13 @@ export type TrendMomentum = {
   /** null when Scout's coverage of the previous window can't support a comparison */
   growthPct: number | null;
   comparable: boolean;
+  /** Day 59: distinct accounts in the current window (absent on trends computed before) */
+  currentAuthors?: number;
+  /**
+   * Day 59.1: how much Scout scanned in each window (distinct clock hours with
+   * a scan, so a burst of scans counts once). Absent on trends computed before.
+   */
+  scans?: { current: number; previous: number };
 };
 
 /** Transparent parts of the 0–100 trend score */
@@ -30,8 +37,12 @@ export type TrendScoreBreakdown = {
   freshness: number;
 };
 
-/** Posts per UTC day over the observation period; only days Scout was collecting */
-export type DailyCount = { day: string; posts: number };
+/**
+ * Posts per UTC day over the observation period; only days since Scout began
+ * collecting. Day 59.1: `scanned` says whether a scan ran that day (absent on
+ * trends computed before): a 0 on a day without a scan is not observed silence.
+ */
+export type DailyCount = { day: string; posts: number; scanned?: boolean };
 
 // ---- Day 30 Trend Intelligence ----------------------------------------------
 

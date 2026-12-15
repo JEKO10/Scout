@@ -9,21 +9,17 @@ import { InfoHint } from "@/components/InfoHint";
 import { OpenConversationLink } from "@/components/trends/OpenConversationLink";
 import { TrendActions } from "@/components/trends/TrendActions";
 import { TrendBars } from "@/components/trends/TrendBars";
+import { TrendEvidence, TrendNextStep } from "@/components/trends/TrendRead";
 import { getTrend, getTrendPosts } from "@/db/queries/trends";
 import { requireProfile } from "@/lib/auth/session";
 import { storedPostText } from "@/lib/compliance/retention";
 import { formatRelative } from "@/lib/format";
 import { OBSERVATION_DAYS } from "@/lib/trends/detect";
-import {
-  CONFIDENCE_LABEL,
-  momentumText,
-  opportunityExplanation,
-  STATUS_LABEL,
-  TIMING_LABEL,
-  TIMING_TEXT,
-} from "@/lib/trends/labels";
+import { CONFIDENCE_LABEL, momentumText, opportunityExplanation } from "@/lib/trends/labels";
+import { LIFECYCLE_LABEL, liveBreakdown, RELEVANCE_LABEL } from "@/lib/trends/lifecycle";
 import { track } from "@/services/analytics/track";
 import { insightIsStale } from "@/services/trends/insight";
+import { loadTrendView } from "@/services/trends/view";
 
 export const metadata: Metadata = { title: "Trend" };
 
@@ -51,7 +47,7 @@ async function TrendDetail({ params }: PageProps<"/trends/[id]">) {
   if (!trend) notFound();
   await track("trend_viewed", { profileId: profile.id });
 
-  const posts = await getTrendPosts(profile.id, trend.representativeCandidateIds);
+  const [posts, { read }] = await Promise.all([getTrendPosts(profile.id, trend.representativeCandidateIds), loadTrendView(profile, trend)]);
   // Conversations you can act on first: the ones that are opportunities
   const conversations = [...posts].sort((a, b) => Number(Boolean(b.opportunityId)) - Number(Boolean(a.opportunityId)));
   const authors = [...new Set(posts.map((post) => post.candidate.authorHandle))];
@@ -68,8 +64,8 @@ async function TrendDetail({ params }: PageProps<"/trends/[id]">) {
       <section className="workspace-heading">
         <div>
           <p className="eyebrow">
-            <span className="trend-status" data-status={trend.status}>
-              {STATUS_LABEL[trend.status]}
+            <span className="trend-status" data-lifecycle={read.lifecycle.lifecycle}>
+              {LIFECYCLE_LABEL[read.lifecycle.lifecycle]}
             </span>{" "}
             · {CONFIDENCE_LABEL[trend.confidence]}
           </p>
@@ -82,29 +78,27 @@ async function TrendDetail({ params }: PageProps<"/trends/[id]">) {
         </div>
       </section>
 
-      {trend.timing && (
-        <p className="crm-next-banner" data-tone={trend.timing === "act_now" ? "urgent" : "info"} role="status">
-          <strong>{TIMING_LABEL[trend.timing]}:</strong> {TIMING_TEXT[trend.timing]} Scout can&apos;t predict when a trend
-          peaks.
-        </p>
-      )}
+      <section className="crm-panel" aria-label="Next step">
+        <TrendNextStep action={read.action} />
+        <p className="memory-note">Scout can&apos;t predict when a trend peaks. Nothing is posted for you.</p>
+      </section>
 
       <section className="metrics-strip trend-scores" aria-label="Scores">
         <div className="metric">
-          <strong>{trend.opportunityScore}</strong>
-          <span>Opportunity: how worthwhile it is for you to take part</span>
+          <strong>{read.score}</strong>
+          <span>Opportunity: how worthwhile it is for you to take part, now</span>
         </div>
         <div className="metric">
-          <strong>{trend.relevance}</strong>
-          <span>Relevance: how closely its posts match your Scout Brain</span>
+          <strong>{read.relevance === "unknown" ? "–" : trend.relevance}</strong>
+          <span>Personal relevance: {RELEVANCE_LABEL[read.relevance]}</span>
         </div>
         <div className="metric">
-          <strong>{b.momentum}/35</strong>
-          <span>Momentum: {STATUS_LABEL[trend.status].toLowerCase()} in the posts Scout saw</span>
+          <strong>{LIFECYCLE_LABEL[read.lifecycle.lifecycle]}</strong>
+          <span>Momentum: {read.lifecycle.reason}</span>
         </div>
       </section>
       {trend.opportunityBreakdown && (
-        <InfoHint text="About the opportunity score">Opportunity score: {opportunityExplanation(trend.opportunityBreakdown)}. Not a prediction of reach or followers.</InfoHint>
+        <InfoHint text="About the opportunity score">Opportunity score now: {opportunityExplanation(liveBreakdown(trend.opportunityBreakdown, read.lifecycle.lifecycle))}. Not a prediction of reach or followers.</InfoHint>
       )}
 
       <div className="discovery-layout">
@@ -114,6 +108,7 @@ async function TrendDetail({ params }: PageProps<"/trends/[id]">) {
           </h2>
           <p className="memory-note">{momentumText(trend.momentum)}</p>
           <TrendBars counts={trend.dailyCounts} />
+          <TrendEvidence evidence={read.evidence} />
           <ul className="memory-list">
             <li>
               {trend.postCount} posts from {trend.authorCount} accounts in your scans, last {OBSERVATION_DAYS} days

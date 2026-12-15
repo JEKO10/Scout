@@ -34,6 +34,8 @@ export type Coverage = {
   collectingSince: Date | null;
   scansInCurrentWindow: number;
   scansInPreviousWindow: number;
+  /** Day 59.1: UTC days (YYYY-MM-DD) of the observation period with at least one scan */
+  scanDays?: string[];
 };
 
 export type TrendDraft = {
@@ -193,6 +195,7 @@ export function buildTrends(posts: TrendPost[], coverage: Coverage, now = new Da
     const firstPostAt = new Date(Math.min(...times));
     const lastPostAt = new Date(Math.max(...times));
     const current = times.filter((t) => t >= currentStart).length;
+    const currentAuthors = new Set(group.filter((post) => post.postedAt.getTime() >= currentStart).map((post) => post.authorKey)).size;
     const previous = times.filter((t) => t >= previousStart && t < currentStart).length;
     const { status, growthPct } = classifyMomentum(current, previous, comparable, firstPostAt, now);
 
@@ -239,8 +242,16 @@ export function buildTrends(posts: TrendPost[], coverage: Coverage, now = new Da
       score: Object.values(breakdown).reduce((sum, value) => sum + value, 0),
       relevance,
       scoreBreakdown: breakdown,
-      momentum: { windowHours: WINDOW_HOURS, current, previous, growthPct, comparable },
-      dailyCounts: dailyCounts(times, coverage.collectingSince, now),
+      momentum: {
+        windowHours: WINDOW_HOURS,
+        current,
+        previous,
+        growthPct,
+        comparable,
+        currentAuthors,
+        scans: { current: coverage.scansInCurrentWindow, previous: coverage.scansInPreviousWindow },
+      },
+      dailyCounts: dailyCounts(times, coverage.collectingSince, now, coverage.scanDays),
       postCount: group.length,
       authorCount: authors.size,
       engagement,
@@ -269,13 +280,15 @@ function sharedTerms(group: TrendPost[], labelWords: Set<string>): string[] {
 }
 
 /** Posts per UTC day, only for days Scout was already collecting (no invented zeros before that) */
-function dailyCounts(times: number[], collectingSince: Date | null, now: Date): DailyCount[] {
+function dailyCounts(times: number[], collectingSince: Date | null, now: Date, scanDays?: string[]): DailyCount[] {
+  const scanned = scanDays ? new Set(scanDays) : null;
   const days: DailyCount[] = [];
   const firstDay = collectingSince ? collectingSince.toISOString().slice(0, 10) : now.toISOString().slice(0, 10);
   for (let i = OBSERVATION_DAYS - 1; i >= 0; i--) {
     const day = new Date(now.getTime() - i * 24 * HOUR).toISOString().slice(0, 10);
     if (day < firstDay) continue;
-    days.push({ day, posts: times.filter((t) => new Date(t).toISOString().slice(0, 10) === day).length });
+    const posts = times.filter((t) => new Date(t).toISOString().slice(0, 10) === day).length;
+    days.push(scanned ? { day, posts, scanned: scanned.has(day) } : { day, posts });
   }
   return days;
 }

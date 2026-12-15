@@ -53,6 +53,7 @@ import { cardAnchor } from "@/lib/briefing/briefing";
 import { studioHref } from "@/lib/competitors/analysis";
 import { isValidTimeZone, zonedParts } from "@/lib/content/calendar";
 import { matchPreference } from "@/lib/scout/replyPreferences";
+import { isPromotable } from "@/lib/trends/lifecycle";
 import { track } from "@/services/analytics/track";
 import { type AutopilotTasks, loadTasks, taskOptions } from "@/services/autopilot/tasks";
 import { loadCompetitorIntelligence } from "@/services/competitors/intelligence";
@@ -375,16 +376,17 @@ const LEAD_FORWARD = new Set(["researching", "contacted", "replied", "qualified"
  */
 async function teamEvidence(profile: Profile, plan: AutopilotPlan, view: PlanView, facts: StepFacts, hasStrategy: boolean, now: Date): Promise<TeamEvidence> {
   const usesTrends = view.template === "audience_growth" || view.template === "authority_building";
-  const [trendRows, snapshotAt] = await Promise.all([usesTrends ? getTrendsForContent(profile.id, TEAM_TRENDS) : Promise.resolve([]), latestSnapshotAt(profile.id)]);
+  const [trendRows, snapshotAt] = await Promise.all([usesTrends ? getTrendsForContent(profile.id, TEAM_TRENDS, now) : Promise.resolve([]), latestSnapshotAt(profile.id)]);
 
   const explicit = explicitPreferences(profile);
   const about = (t: (typeof trendRows)[number]) => [t.label, ...t.terms].join(" ");
   const trends = trendRows
-    .filter((t) => !matchPreference(about(t), explicit.avoid))
+    // Day 59.1: only trends Scout may put forward (saved, or not cooling / insufficient data), at their live score
+    .filter((t) => isPromotable(t) && !matchPreference(about(t), explicit.avoid))
     .map((t, index) => ({ t, index, wanted: Boolean(matchPreference(about(t), explicit.want)) }))
     .sort((a, b) => Number(b.wanted) - Number(a.wanted) || a.index - b.index)
     .slice(0, 3)
-    .map(({ t }) => ({ id: t.id, label: t.label, saved: t.saved, opportunityScore: t.opportunityScore, lastPostAt: t.lastPostAt }));
+    .map(({ t }) => ({ id: t.id, label: t.label, saved: t.saved, opportunityScore: t.liveScore, lastPostAt: t.lastPostAt }));
 
   const brain = resolveScoutBrain(profile);
   const audience = brain?.goals.targetAudience.map((a) => a.label) ?? (profile.targetAudience ? [profile.targetAudience] : []);

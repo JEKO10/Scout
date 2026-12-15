@@ -51,6 +51,7 @@ import {
 import type { SpecialistRole } from "@/lib/autopilot/team";
 import { type AutopilotTemplate, GOAL_LABEL, OPEN_STATUSES } from "@/lib/autopilot/types";
 import { matchPreference } from "@/lib/scout/replyPreferences";
+import { isPromotable } from "@/lib/trends/lifecycle";
 import { getUsageBudget } from "@/services/billing/budget";
 import { loadCompetitorIntelligence } from "@/services/competitors/intelligence";
 import { CONTENT_USD, createDraft } from "@/services/content/studio";
@@ -180,17 +181,23 @@ async function researchInputs(profile: Profile, objective: string, now: Date) {
   const brain = resolveScoutBrain(profile);
   const explicit = explicitPreferences(profile);
   const [trendRows, conversations, strategy, leads, competitors] = await Promise.all([
-    getTrendsForContent(profile.id, 10),
+    getTrendsForContent(profile.id, 10, now),
     conversationTopics(profile.id, new Date(now.getTime() - 14 * 86_400_000)),
     getActiveStrategy(profile.id),
     leadIntentTotals(profile.id),
     // Stored stats only: never ingests or refreshes (the Day 52 rule)
     loadCompetitorIntelligence(profile, now, { ingest: false }),
   ]);
+  // Day 59.1: trends Scout may put forward, at their live score; growth only while the lifecycle supports it
   const trends = trendRows
-    .filter((t) => !matchPreference([t.label, ...t.terms].join(" "), explicit.avoid))
+    .filter((t) => isPromotable(t) && !matchPreference([t.label, ...t.terms].join(" "), explicit.avoid))
     .slice(0, 3)
-    .map((t) => ({ id: t.id, label: t.label, opportunityScore: t.opportunityScore, growthPct: t.momentum.comparable ? t.momentum.growthPct : null }));
+    .map((t) => ({
+      id: t.id,
+      label: t.label,
+      opportunityScore: t.liveScore,
+      growthPct: t.momentum.comparable && (t.lifecycle === "rising" || t.lifecycle === "emerging") ? t.momentum.growthPct : null,
+    }));
   return {
     objective,
     topics: userTopics(profile),

@@ -140,6 +140,11 @@ export async function getUsageBudget(
   };
 }
 
+/** Day 57/59: no more writing with Scout's help this month (writing allowance or the overall API cap) */
+export function writingBudgetSpent(budget: UsageBudget): boolean {
+  return budget.remaining.replyUsd <= 0 || budget.apiSpendUsd >= budget.limits.monthlyApiCapUsd;
+}
+
 /**
  * Why a scan shouldn't start. Without scoring budget a scan would pay X for
  * posts that can't be scored before they go stale. "_today": the month has

@@ -12,6 +12,7 @@ import {
   type Trend,
   trendsTable,
 } from "@/db/schema";
+import { type Ranked, rankTrends } from "@/lib/trends/lifecycle";
 import type { TrendStatus } from "@/lib/trends/types";
 
 // Day 29 Trend Scout. Every query is scoped by profileId.
@@ -33,13 +34,22 @@ export async function getTrendCandidates(profileId: string, since: Date): Promis
     );
 }
 
-/** When this user's completed scans happened: windows are compared only when both were covered */
-export async function getScanCoverage(profileId: string, windows: { currentStart: Date; previousStart: Date }) {
+/**
+ * When this user's completed scans happened: windows are compared only when
+ * both were covered. Day 59.1: a window's scans are counted in distinct clock
+ * hours (several scans within minutes add no coverage), and the UTC days with
+ * a scan since `observedSince` are listed, so a day without one isn't read as
+ * a day without posts.
+ */
+export async function getScanCoverage(profileId: string, windows: { currentStart: Date; previousStart: Date; observedSince?: Date }) {
+  const hour = sql`date_trunc('hour', ${scoutRunsTable.createdAt})`;
+  const since = (windows.observedSince ?? windows.previousStart).toISOString();
   const [row] = await db
     .select({
       first: sql<Date | null>`min(${scoutRunsTable.createdAt})`,
-      current: sql<number>`count(*) filter (where ${scoutRunsTable.createdAt} >= ${windows.currentStart.toISOString()})::int`,
-      previous: sql<number>`count(*) filter (where ${scoutRunsTable.createdAt} >= ${windows.previousStart.toISOString()} and ${scoutRunsTable.createdAt} < ${windows.currentStart.toISOString()})::int`,
+      current: sql<number>`count(distinct ${hour}) filter (where ${scoutRunsTable.createdAt} >= ${windows.currentStart.toISOString()})::int`,
+      previous: sql<number>`count(distinct ${hour}) filter (where ${scoutRunsTable.createdAt} >= ${windows.previousStart.toISOString()} and ${scoutRunsTable.createdAt} < ${windows.currentStart.toISOString()})::int`,
+      days: sql<string[] | null>`array_agg(distinct to_char(${scoutRunsTable.createdAt} at time zone 'UTC', 'YYYY-MM-DD')) filter (where ${scoutRunsTable.createdAt} >= ${since})`,
     })
     .from(scoutRunsTable)
     // The scan computing trends is still running: it counts as coverage too
@@ -48,6 +58,7 @@ export async function getScanCoverage(profileId: string, windows: { currentStart
     collectingSince: row?.first ? new Date(row.first) : null,
     scansInCurrentWindow: row?.current ?? 0,
     scansInPreviousWindow: row?.previous ?? 0,
+    scanDays: row?.days ?? [],
   };
 }
 
@@ -85,12 +96,12 @@ export async function replaceTrends(profileId: string, trends: TrendValues[]): P
 
 export type TrendFilters = { topicId?: string; minRelevance?: number; status?: TrendStatus; recentHours?: number; saved?: boolean };
 
-export async function getTrends(profileId: string, filters: TrendFilters): Promise<Trend[]> {
+export async function getTrends(profileId: string, filters: TrendFilters, now = new Date()): Promise<Trend[]> {
   const conditions = [eq(trendsTable.profileId, profileId)];
   if (filters.topicId) conditions.push(eq(trendsTable.discoveryTopicId, filters.topicId));
   if (filters.minRelevance) conditions.push(gte(trendsTable.relevance, filters.minRelevance));
   if (filters.status) conditions.push(eq(trendsTable.status, filters.status));
-  if (filters.recentHours) conditions.push(gte(trendsTable.lastPostAt, new Date(Date.now() - filters.recentHours * 3_600_000)));
+  if (filters.recentHours) conditions.push(gte(trendsTable.lastPostAt, new Date(now.getTime() - filters.recentHours * 3_600_000)));
   if (filters.saved) conditions.push(eq(trendsTable.saved, true));
   return db
     .select()
@@ -98,6 +109,16 @@ export async function getTrends(profileId: string, filters: TrendFilters): Promi
     .where(and(...conditions))
     // Worth your attention first: opportunity, then overall trend strength
     .orderBy(desc(trendsTable.opportunityScore), desc(trendsTable.score), desc(trendsTable.lastPostAt));
+}
+
+/**
+ * Day 59.1: all of the user's trends with their lifecycle and live score at
+ * `now`, in recommendation order (lib/trends/lifecycle rankTrends). The one
+ * reading Studio, Home, the Daily Mission, Autopilot and the growth strategy
+ * share. A user has tens of trends at most: all of them are read.
+ */
+export async function getRankedTrends(profileId: string, now = new Date()): Promise<Ranked<Trend>[]> {
+  return rankTrends(await db.select().from(trendsTable).where(eq(trendsTable.profileId, profileId)), now);
 }
 
 export async function getTrend(profileId: string, id: string): Promise<Trend | undefined> {
@@ -128,6 +149,43 @@ export async function getTrendPosts(profileId: string, candidateIds: string[]) {
     );
   const byPost = new Map(opportunities.map((item) => [item.platformPostId, item.id]));
   return candidates.map((candidate) => ({ candidate, opportunityId: byPost.get(candidate.platformPostId) ?? null }));
+}
+
+/**
+ * Day 59: the open opportunities (new or saved) among each trend's
+ * representative posts, best scored first. One query for any number of
+ * trends; everything scoped to this profile.
+ */
+export async function getTrendOpenings(
+  profileId: string,
+  trends: Pick<Trend, "id" | "representativeCandidateIds">[],
+): Promise<Map<string, { opportunityId: string; postedAt: Date | null }[]>> {
+  const byTrend = new Map<string, { opportunityId: string; postedAt: Date | null }[]>();
+  const candidateIds = [...new Set(trends.flatMap((trend) => trend.representativeCandidateIds))];
+  if (candidateIds.length === 0) return byTrend;
+  const rows = await db
+    .select({ candidateId: scoutCandidatesTable.id, opportunityId: opportunitiesTable.id, postedAt: opportunitiesTable.postedAt })
+    .from(scoutCandidatesTable)
+    .innerJoin(
+      opportunitiesTable,
+      and(eq(opportunitiesTable.profileId, scoutCandidatesTable.profileId), eq(opportunitiesTable.platformPostId, scoutCandidatesTable.platformPostId)),
+    )
+    .where(
+      and(
+        eq(scoutCandidatesTable.profileId, profileId),
+        inArray(scoutCandidatesTable.id, candidateIds),
+        isNull(scoutCandidatesTable.contentRemovedAt),
+        inArray(opportunitiesTable.status, ["new", "saved"]),
+      ),
+    )
+    .orderBy(desc(opportunitiesTable.score), asc(opportunitiesTable.id));
+  for (const trend of trends) {
+    const own = new Set(trend.representativeCandidateIds);
+    const seen = new Set<string>();
+    const openings = rows.filter((row) => own.has(row.candidateId) && !seen.has(row.opportunityId) && seen.add(row.opportunityId));
+    if (openings.length) byTrend.set(trend.id, openings.map(({ opportunityId, postedAt }) => ({ opportunityId, postedAt })));
+  }
+  return byTrend;
 }
 
 /** Posts (by X ID) that are opportunities the user can still act on */

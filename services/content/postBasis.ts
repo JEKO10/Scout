@@ -13,12 +13,26 @@
 // Automatic preparation stops after 2: below that it would be filler.
 // With nothing at all, the user is asked to pick a topic instead.
 
+import { LIFECYCLE_LABEL, PROMOTABLE, type TrendLifecycle } from "@/lib/trends/lifecycle";
+
 const DAY_MS = 86_400_000;
 
 /** A trend older than this is no longer "what's happening", unless the user saved it */
 export const TREND_MAX_AGE_DAYS = 14;
 
-export type BasisTrend = { id: string; label: string; saved: boolean; relevance: number; lastPostAt: Date };
+export type BasisTrend = {
+  id: string;
+  label: string;
+  saved: boolean;
+  relevance: number;
+  lastPostAt: Date;
+  /**
+   * Day 59: its lifecycle at `now` (lib/trends/lifecycle). Day 59.1: an
+   * unsaved trend is put forward only when it's promotable (not cooling, not
+   * insufficient data); a saved one is the user's choice.
+   */
+  lifecycle?: TrendLifecycle;
+};
 
 export type BasisInput = {
   auto: boolean;
@@ -93,7 +107,7 @@ export function choosePostBasis(input: BasisInput): PostBasis {
     (t) =>
       !input.usedTrendIds.has(t.id) &&
       !avoid.has(t.label.trim().toLowerCase()) &&
-      (t.saved || t.lastPostAt.getTime() >= oldest) &&
+      (t.saved || (t.lastPostAt.getTime() >= oldest && (t.lifecycle === undefined || PROMOTABLE.has(t.lifecycle)))) &&
       (!input.auto || t.saved || t.relevance >= input.autoMinTrendRelevance),
   );
   if (trend) {
@@ -102,7 +116,11 @@ export function choosePostBasis(input: BasisInput): PostBasis {
       source: "trend",
       topic: trend.label.trim().slice(0, 300),
       trendId: trend.id,
-      why: trend.saved ? `A trend you saved: "${trend.label.trim()}".` : `People in your niche are talking about "${trend.label.trim()}" (${trend.relevance}% relevant to you).`,
+      why: trend.saved
+        ? `A trend you saved: "${trend.label.trim()}".`
+        : trend.lifecycle && trend.lifecycle !== "insufficient"
+          ? `People in your niche are talking about "${trend.label.trim()}" (${LIFECYCLE_LABEL[trend.lifecycle].toLowerCase()} in your scans, ${trend.relevance}% relevant to you).`
+          : `People in your niche are talking about "${trend.label.trim()}" (${trend.relevance}% relevant to you).`,
     };
   }
 

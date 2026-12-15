@@ -5544,6 +5544,34 @@ textarea {
   color: var(--ink);
 }
 
+/* Day 59: trend lifecycle (Emerging / Rising / Established / Cooling / Insufficient data) */
+.trend-status[data-lifecycle] {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.trend-status[data-lifecycle="emerging"],
+.trend-status[data-lifecycle="rising"] {
+  background: #e7f6ec;
+  color: #1c7c45;
+}
+
+.trend-status[data-lifecycle="established"] {
+  background: #eef4ff;
+  color: #1f4fa3;
+}
+
+.trend-status[data-lifecycle="cooling"] {
+  background: #fdecec;
+  color: #a23b3b;
+}
+
+.trend-next {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
 .trend-bars {
   display: grid;
   gap: 6px;
@@ -5570,25 +5598,16 @@ textarea {
   background: var(--blue);
 }
 
+.trend-bars span[data-unscanned] i {
+  opacity: 0.35;
+}
+
 .trend-bars figcaption {
   color: var(--muted-ink);
   font-size: 11px;
 }
 
 /* Trend Intelligence (Day 30) */
-.trend-timing {
-  border-radius: 999px;
-  background: var(--surface);
-  font-size: 11px;
-  font-weight: 650;
-  padding: 3px 9px;
-}
-
-.trend-timing[data-timing="act_now"] {
-  background: var(--blue);
-  color: #fff;
-}
-
 .trend-action {
   color: var(--ink) !important;
 }

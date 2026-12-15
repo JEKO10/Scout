@@ -15,6 +15,7 @@ import type { Profile, Trend } from "@/db/schema";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
 import { MAX_OUTPUT_TOKENS, outputOrNull } from "@/lib/ai/limits";
 import { effectiveLimits } from "@/lib/billing/plans";
+import { currentStatus } from "@/lib/trends/lifecycle";
 import type { TrendInsight } from "@/lib/trends/types";
 import { recordAiUsage } from "@/services/ai/usage";
 import { track } from "@/services/analytics/track";
@@ -110,7 +111,8 @@ export async function generateTrendInsight(profile: Profile, trendId: string): P
       trend: {
         label: trend.label,
         oftenMentioned: trend.terms,
-        status: trend.status,
+        // Day 59.1: as the lifecycle reads it now, not a stored "rising" that has aged
+        status: currentStatus(trend, new Date()),
         postsObserved: trend.postCount,
         accounts: trend.authorCount,
       },

@@ -18,7 +18,7 @@ import { isValidTimeZone } from "@/lib/content/calendar";
 import { CONTENT_REPLY_GENERATIONS_HINT } from "@/lib/content/hints";
 import { type ContentGoal, DRAFT_STATUSES,type DraftStatus } from "@/lib/content/types";
 import { formatRelative } from "@/lib/format";
-import { STATUS_LABEL } from "@/lib/trends/labels";
+import { LIFECYCLE_LABEL } from "@/lib/trends/lifecycle";
 import { explicitPreferences } from "@/services/personalization/personalization";
 import { userTopics } from "@/services/strategy/peers";
 
@@ -93,7 +93,7 @@ async function Studio({ searchParams }: { searchParams: PageProps<"/studio">["se
                 {trends.map((item) => (
                   <li key={item.id}>
                     <p>
-                      <strong>{item.label}</strong> · {STATUS_LABEL[item.status]} · relevance {item.relevance}
+                      <strong>{item.label}</strong> · {LIFECYCLE_LABEL[item.lifecycle]} · relevance {item.relevance}
                       {item.saved && " · saved"}
                     </p>
                     <Link href={`/studio?trend=${item.id}`} className="text-link">

@@ -26,7 +26,7 @@ import {
 } from "@/lib/briefing/briefing";
 import { formatRelative } from "@/lib/format";
 import type { InboxItem } from "@/lib/inbox/types";
-import { getUsageBudget } from "@/services/billing/budget";
+import { getUsageBudget, writingBudgetSpent } from "@/services/billing/budget";
 import { postBasisFor } from "@/services/inbox/inbox";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
 import { getXConnectionOverview } from "@/services/x/oauthConnection";
@@ -192,7 +192,7 @@ async function missionLanes(profile: Profile, priorities: PriorityView[], lastSc
 async function createLane(profile: Profile, now: Date): Promise<EmptyLane> {
   const [{ basis }, budget] = await Promise.all([postBasisFor(profile, now, false), getUsageBudget(profile, now)]);
   if (!basis.ok) return { text: "Nothing prepared yet.", detail: basis.message, action: { kind: "link", href: "/studio", cta: "Open Content Studio" } };
-  const spent = budget.remaining.replyUsd <= 0 || budget.apiSpendUsd >= budget.limits.monthlyApiCapUsd;
+  const spent = writingBudgetSpent(budget);
   const detail = `Scout would write about "${basis.topic}". ${basis.why}`;
   if (spent) return { text: "This month's writing budget is used up, so Scout can't prepare a post.", detail, action: { kind: "link", href: "/studio", cta: "Write it yourself" } };
   return { text: "No post prepared yet.", detail, action: { kind: "prepare" } };

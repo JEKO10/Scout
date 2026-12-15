@@ -14,8 +14,10 @@ import {
   trendsTable,
 } from "@/db/schema";
 import type { DraftStatus } from "@/lib/content/types";
+import type { Ranked } from "@/lib/trends/lifecycle";
 
 import { invalidateApprovalsForDraft } from "./publications";
+import { getRankedTrends } from "./trends";
 
 // Day 31 Content Studio. Every query is scoped by profileId.
 
@@ -90,14 +92,14 @@ export async function lastContentAiCallAt(profileId: string): Promise<Date | nul
   return row?.at ? new Date(row.at) : null;
 }
 
-/** Context for ideas: saved trends first, then the best-opportunity ones (stored data only) */
-export async function getTrendsForContent(profileId: string, limit = 4): Promise<Trend[]> {
-  return db
-    .select()
-    .from(trendsTable)
-    .where(eq(trendsTable.profileId, profileId))
-    .orderBy(desc(trendsTable.saved), desc(trendsTable.opportunityScore))
-    .limit(limit);
+/**
+ * Context for ideas: saved trends first, then by live opportunity score, each
+ * with its lifecycle at `now` (Day 59.1: the Trends page's reading). Stored
+ * data only. Callers that put a trend forward on their own keep the
+ * promotable ones (isPromotable); lists the user picks from show all.
+ */
+export async function getTrendsForContent(profileId: string, limit = 4, now = new Date()): Promise<Ranked<Trend>[]> {
+  return (await getRankedTrends(profileId, now)).slice(0, limit);
 }
 
 export async function getDiscoveryTopicNames(profileId: string): Promise<string[]> {

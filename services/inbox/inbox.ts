@@ -837,7 +837,8 @@ export async function postBasisFor(profile: Profile, now: Date, auto: boolean) {
   const [prefs, tasks, trends, recentDrafts, strategy] = await Promise.all([
     loadPreferences(profile),
     strategyTasksDue(profile.id, local.date, local.date, 5),
-    getTrendsForContent(profile.id, 6),
+    // Day 59.1: ranked with their lifecycle at `now` (the Trends page's reading)
+    getTrendsForContent(profile.id, 20, now),
     recentDraftSources(profile.id, new Date(now.getTime() - 14 * 24 * HOUR)),
     getActiveStrategy(profile.id),
   ]);

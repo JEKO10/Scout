@@ -34,6 +34,7 @@ import { effectiveLimits } from "@/lib/billing/plans";
 import { isValidTimeZone, zonedParts } from "@/lib/content/calendar";
 import { REPLY_STYLES, type ReplyStyle } from "@/lib/replies/styles";
 import { MODULE_LINK, type StrategyModule } from "@/lib/strategy/types";
+import { currentStatus } from "@/lib/trends/lifecycle";
 import { currentPeriodStart } from "@/services/billing/budget";
 import { generateReplies } from "@/services/replies/generateReply";
 import { generateTrendInsight } from "@/services/trends/insight";
@@ -120,18 +121,22 @@ export async function eventsFor(automation: Automation, now: Date, ids?: string[
         facts: { score: l.score, intent: l.intent, leadStatus: l.status, text: l.content, ageHours: hoursSince(l.postedAt, now) },
       }));
     case "relevant_trend":
-      return (await trendsAfter(pid, automation.cursorAt, limit, ids)).map((t) => ({
-        trigger: "relevant_trend",
-        key: `trend:${t.id}`,
-        entityId: t.id,
-        at: t.updatedAt,
-        title: `Trend: ${t.label} (${t.status.replace("_", " ")})`,
-        body: t.summary ? short(t.summary) : `${t.postCount} posts from ${t.authorCount} accounts`,
-        href: `/trends/${t.id}`,
-        sourceModule: "Trend Scout",
-        entityType: "trend",
-        facts: { relevance: t.relevance, trendStatus: t.status, confidence: t.confidence, text: t.label, ageHours: hoursSince(t.lastPostAt, now) },
-      }));
+      return (await trendsAfter(pid, automation.cursorAt, limit, ids)).map((t) => {
+        // Day 59.1: the status as the lifecycle reads it now (a stored "rising" that has aged isn't rising)
+        const status = currentStatus(t, now);
+        return {
+          trigger: "relevant_trend",
+          key: `trend:${t.id}`,
+          entityId: t.id,
+          at: t.updatedAt,
+          title: `Trend: ${t.label} (${status.replace("_", " ")})`,
+          body: t.summary ? short(t.summary) : `${t.postCount} posts from ${t.authorCount} accounts`,
+          href: `/trends/${t.id}`,
+          sourceModule: "Trend Scout",
+          entityType: "trend",
+          facts: { relevance: t.relevance, trendStatus: status, confidence: t.confidence, text: t.label, ageHours: hoursSince(t.lastPostAt, now) },
+        };
+      });
     case "followup_due":
       return (await followUpsDue(pid, from, now, limit, ids))
         .filter((l) => l.followUpAt)

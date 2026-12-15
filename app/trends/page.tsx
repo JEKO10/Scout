@@ -8,14 +8,14 @@ import { EmptyState } from "@/components/EmptyState";
 import { TitleWithHint } from "@/components/InfoHint";
 import { InfoHint } from "@/components/InfoHint";
 import { TrendBars } from "@/components/trends/TrendBars";
+import { TrendEvidence, TrendNextStep } from "@/components/trends/TrendRead";
 import { getDiscoveryTopics } from "@/db/queries/discovery";
-import { getTrends } from "@/db/queries/trends";
-import type { Trend } from "@/db/schema";
 import { requireProfile } from "@/lib/auth/session";
 import { formatRelative } from "@/lib/format";
 import { OBSERVATION_DAYS } from "@/lib/trends/detect";
-import { CONFIDENCE_LABEL, momentumText, STATUS_LABEL, TIMING_LABEL, TIMING_TEXT } from "@/lib/trends/labels";
-import { TREND_STATUSES, type TrendStatus } from "@/lib/trends/types";
+import { CONFIDENCE_LABEL } from "@/lib/trends/labels";
+import { hoursLabel, LIFECYCLE_LABEL, RELEVANCE_LABEL, TREND_LIFECYCLES, type TrendLifecycle } from "@/lib/trends/lifecycle";
+import { loadTrendViews } from "@/services/trends/view";
 
 export const metadata: Metadata = { title: "Trend Scout" };
 
@@ -37,9 +37,6 @@ export default function TrendsPage({ searchParams }: PageProps<"/trends">) {
   );
 }
 
-/** The action shown on a card: the AI's when an insight exists, else the timing rule's */
-const actionFor = (trend: Trend) => trend.insight?.recommendedAction ?? (trend.timing ? TIMING_TEXT[trend.timing] : null);
-
 async function Trends({ searchParams }: { searchParams: PageProps<"/trends">["searchParams"] }) {
   const { profile } = await requireProfile();
   if (!profile.onboardingCompleted) redirect("/onboarding");
@@ -49,23 +46,31 @@ async function Trends({ searchParams }: { searchParams: PageProps<"/trends">["se
   const topics = await getDiscoveryTopics(profile.id);
   const topicId = topics.some((t) => t.id === one(params.topic)) ? one(params.topic) : "";
   const minRelevance = RELEVANCE.includes(one(params.relevance)) ? one(params.relevance) : "";
-  const status = (TREND_STATUSES as readonly string[]).includes(one(params.status)) ? (one(params.status) as TrendStatus) : undefined;
+  // Day 59: the momentum filter is the lifecycle the badges show (read at the same `now`)
+  const lifecycle = (TREND_LIFECYCLES as readonly string[]).includes(one(params.momentum)) ? (one(params.momentum) as TrendLifecycle) : undefined;
   const recent = RECENT.some((r) => r.value === one(params.recent)) ? one(params.recent) : "";
   const savedOnly = one(params.saved) === "1";
   const compare = one(params.view) === "compare";
 
-  const trends = await getTrends(profile.id, {
-    topicId: topicId || undefined,
-    minRelevance: minRelevance ? Number(minRelevance) : undefined,
-    status,
-    recentHours: recent ? Number(recent) : undefined,
-    saved: savedOnly,
-  });
-  const filtered = Boolean(topicId || minRelevance || status || recent || savedOnly);
-  const updated = trends.reduce<Date | null>((latest, t) => (!latest || t.updatedAt > latest ? t.updatedAt : latest), null);
+  const now = new Date();
+  const { views, writingBudgetLeft } = await loadTrendViews(
+    profile,
+    {
+      topicId: topicId || undefined,
+      minRelevance: minRelevance ? Number(minRelevance) : undefined,
+      lifecycle,
+      recentHours: recent ? Number(recent) : undefined,
+      saved: savedOnly,
+    },
+    now,
+  );
+  const filtered = Boolean(topicId || minRelevance || lifecycle || recent || savedOnly);
+  const updated = views.reduce<Date | null>((latest, { trend: t }) => (!latest || t.updatedAt > latest ? t.updatedAt : latest), null);
+  const allStale = views.length > 0 && views.every((v) => v.read.lifecycle.stale);
+  const allInsufficient = !allStale && views.length > 0 && views.every((v) => v.read.lifecycle.lifecycle === "insufficient");
   const query = (view: "list" | "compare") => {
     const search = new URLSearchParams();
-    for (const [key, value] of Object.entries({ topic: topicId, relevance: minRelevance, status: status ?? "", recent, saved: savedOnly ? "1" : "" })) {
+    for (const [key, value] of Object.entries({ topic: topicId, relevance: minRelevance, momentum: lifecycle ?? "", recent, saved: savedOnly ? "1" : "" })) {
       if (value) search.set(key, value);
     }
     if (view === "compare") search.set("view", "compare");
@@ -113,11 +118,11 @@ async function Trends({ searchParams }: { searchParams: PageProps<"/trends">["se
         </label>
         <label>
           Momentum
-          <select name="status" defaultValue={status ?? ""}>
+          <select name="momentum" defaultValue={lifecycle ?? ""}>
             <option value="">Any</option>
-            {TREND_STATUSES.map((option) => (
+            {TREND_LIFECYCLES.map((option) => (
               <option key={option} value={option}>
-                {STATUS_LABEL[option]}
+                {LIFECYCLE_LABEL[option]}
               </option>
             ))}
           </select>
@@ -159,10 +164,30 @@ async function Trends({ searchParams }: { searchParams: PageProps<"/trends">["se
       </form>
       <InfoHint text="How trends are updated">
         Updated after each scan{updated ? ` · last ${formatRelative(updated)}` : ""} · observation period: last {OBSERVATION_DAYS} days ·
-        momentum compares equal 24-hour windows only when your scans covered both.
+        momentum compares equal 24-hour windows only when your scans covered both · Emerging and Rising need that comparison,
+        Established needs posts on 3+ days from 3+ accounts, Cooling means no new post in 48 h of scans or fewer posts than the day
+        before · opening this page costs nothing.
       </InfoHint>
+      {allStale && (
+        <p className="crm-next-banner" data-tone="info" role="status">
+          Scout hasn&apos;t checked these trends in {hoursLabel(Math.min(...views.map((v) => v.read.lifecycle.checkedHoursAgo ?? 0)))}. Run Scout
+          from Home to see where they stand now.
+        </p>
+      )}
+      {allInsufficient && (
+        <p className="crm-next-banner" data-tone="info" role="status">
+          Not enough scan history yet to say which topics are growing. Scout keeps measuring with every scan; until then, it shows what
+          it saw and suggests monitoring.
+        </p>
+      )}
+      {!writingBudgetLeft && views.length > 0 && (
+        <p className="crm-next-banner" data-tone="info" role="status">
+          This month&apos;s writing budget is used up: Scout can&apos;t draft content from trends until it renews. Trends, evidence and
+          conversations stay available.
+        </p>
+      )}
 
-      {trends.length === 0 ? (
+      {views.length === 0 ? (
         <EmptyState
           title={filtered ? "No trends match these filters." : "No trends yet."}
           description={
@@ -178,28 +203,28 @@ async function Trends({ searchParams }: { searchParams: PageProps<"/trends">["se
             <thead>
               <tr>
                 <th>Trend</th>
-                <th title="How worthwhile it is for you to take part">Opportunity</th>
-                <th title="How closely it matches your expertise">Relevance</th>
-                <th title="Observed growth, only with comparable history">Momentum</th>
+                <th title="How worthwhile it is for you to take part, now">Opportunity</th>
+                <th title="How closely it matches your Scout Brain">Relevance</th>
+                <th title="Where it is in its life, from the posts Scout saw">Momentum</th>
                 <th>Confidence</th>
                 <th>Posts</th>
-                <th>Timing</th>
+                <th>Next step</th>
               </tr>
             </thead>
             <tbody>
-              {trends.map((trend) => (
+              {views.map(({ trend, read }) => (
                 <tr key={trend.id}>
                   <td>
                     <Link href={`/trends/${trend.id}`}>{trend.label}</Link>
                   </td>
-                  <td>{trend.opportunityScore}</td>
+                  <td>{read.score}</td>
                   <td>{trend.relevance}</td>
-                  <td>{STATUS_LABEL[trend.status]}</td>
+                  <td>{LIFECYCLE_LABEL[read.lifecycle.lifecycle]}</td>
                   <td>{CONFIDENCE_LABEL[trend.confidence]}</td>
                   <td>
                     {trend.postCount} · {trend.authorCount} accounts
                   </td>
-                  <td>{trend.timing ? TIMING_LABEL[trend.timing] : "–"}</td>
+                  <td>{read.action.title}</td>
                 </tr>
               ))}
             </tbody>
@@ -208,19 +233,17 @@ async function Trends({ searchParams }: { searchParams: PageProps<"/trends">["se
         </div>
       ) : (
         <div className="trend-list">
-          {trends.map((trend) => (
+          {views.map(({ trend, read }) => (
             <article key={trend.id} className="trend-card">
               <div className="trend-meta">
-                <span className="trend-status" data-status={trend.status}>
-                  {STATUS_LABEL[trend.status]}
+                <span className="trend-status" data-lifecycle={read.lifecycle.lifecycle}>
+                  {LIFECYCLE_LABEL[read.lifecycle.lifecycle]}
                 </span>
-                {trend.timing && (
-                  <span className="trend-timing" data-timing={trend.timing}>
-                    {TIMING_LABEL[trend.timing]}
-                  </span>
-                )}
-                <span>Opportunity {trend.opportunityScore}/100</span>
-                <span>Relevance {trend.relevance}/100</span>
+                <span title="How worthwhile it is for you to take part, now">Opportunity {read.score}/100</span>
+                <span title="How closely it matches your Scout Brain, apart from momentum">
+                  Personal relevance {RELEVANCE_LABEL[read.relevance]}
+                  {read.relevance !== "unknown" && ` (${trend.relevance})`}
+                </span>
                 <span>{CONFIDENCE_LABEL[trend.confidence]}</span>
                 {trend.saved && <span>Saved</span>}
               </div>
@@ -236,19 +259,14 @@ async function Trends({ searchParams }: { searchParams: PageProps<"/trends">["se
                   trend.summary
                 )}
               </p>
-              <p>{momentumText(trend.momentum)}</p>
               <TrendBars counts={trend.dailyCounts} />
-              {actionFor(trend) && (
-                <p className="trend-action">
-                  <strong>Recommended:</strong> {actionFor(trend)}
-                </p>
-              )}
+              <TrendEvidence evidence={read.evidence} />
+              <TrendNextStep action={read.action} />
               <div className="trend-meta">
                 <span>
-                  {trend.postCount} posts · {trend.authorCount} accounts
+                  {read.lifecycle.hoursSinceLast === null ? "Latest post time unknown" : `Latest post ${hoursLabel(read.lifecycle.hoursSinceLast)} ago`}
                 </span>
-                <span>Latest post {formatRelative(trend.lastPostAt)}</span>
-                <span>Updated {formatRelative(trend.updatedAt)}</span>
+                <span>Checked {formatRelative(trend.updatedAt)}</span>
               </div>
             </article>
           ))}

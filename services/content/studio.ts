@@ -36,6 +36,7 @@ import {
   MAX_THREAD_POSTS,
   SECTION_ACTIONS,
 } from "@/lib/content/types";
+import { currentStatus, isPromotable } from "@/lib/trends/lifecycle";
 import { acquireLease, assertStillHeld, BUSY_MESSAGE, type GenerationLease, LEASE_SECONDS } from "@/services/ai/lease";
 import { recordAiUsage } from "@/services/ai/usage";
 import { track } from "@/services/analytics/track";
@@ -167,7 +168,8 @@ export function userContext(profile: Profile) {
 function trendContext(trend: Trend) {
   return {
     title: trend.label,
-    status: trend.status,
+    // Day 59.1: the status as of now, never a stored "rising" the lifecycle no longer supports
+    status: currentStatus(trend, new Date()),
     relevanceToUser: trend.relevance,
     observed: trend.summary,
     oftenMentioned: trend.terms,
@@ -221,7 +223,8 @@ async function generateIdeasLeased(profile: Profile, raw: z.input<typeof ideasIn
   const trend = input.data.trendId ? await getTrend(profile.id, input.data.trendId) : undefined;
   if (input.data.trendId && !trend) return { ok: false, message: "Trend not found." };
   const [trends, discoveryTopics, leadProblems] = await Promise.all([
-    trend ? Promise.resolve([trend]) : getTrendsForContent(profile.id),
+    // A trend the user picked stands; otherwise only ones Scout may put forward (not cooling, not insufficient)
+    trend ? Promise.resolve([trend]) : getTrendsForContent(profile.id, 10).then((rows) => rows.filter(isPromotable).slice(0, 4)),
     getDiscoveryTopicNames(profile.id),
     getRecentLeadProblems(profile.id),
   ]);

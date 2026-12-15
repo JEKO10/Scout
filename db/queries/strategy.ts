@@ -4,6 +4,7 @@ import { and, asc, count, desc, eq, inArray, isNull, lt, ne, sql } from "drizzle
 import type { BatchItem } from "drizzle-orm/batch";
 
 import db from "@/db";
+import { getRankedTrends } from "@/db/queries/trends";
 import {
   contentDraftsTable,
   type ExperimentObservation,
@@ -13,7 +14,6 @@ import {
   growthStrategiesTable,
   type GrowthStrategy,
   leadsTable,
-  trendsTable,
   watchlistAccountsTable,
 } from "@/db/schema";
 import type { ValidExperiment, ValidTask } from "@/lib/strategy/plan";
@@ -43,12 +43,14 @@ export async function getStrategyModuleCounts(profileId: string, now: Date) {
       })
       .from(contentDraftsTable)
       .where(and(eq(contentDraftsTable.profileId, profileId), isNull(contentDraftsTable.archivedAt))),
-    db
-      .select({ label: trendsTable.label, status: trendsTable.status, postCount: trendsTable.postCount, authorCount: trendsTable.authorCount })
-      .from(trendsTable)
-      .where(and(eq(trendsTable.profileId, profileId), inArray(trendsTable.status, ["emerging", "rising"])))
-      .orderBy(desc(trendsTable.opportunityScore), desc(trendsTable.score))
-      .limit(3),
+    // Day 59.1: emerging / rising as the lifecycle reads them now, not a stored status that has aged
+    getRankedTrends(profileId, now).then((rows) =>
+      rows
+        .filter((t) => t.lifecycle === "emerging" || t.lifecycle === "rising")
+        .sort((a, b) => b.liveScore - a.liveScore || a.id.localeCompare(b.id))
+        .slice(0, 3)
+        .map((t) => ({ label: t.label, status: t.lifecycle === "rising" ? ("rising" as const) : ("emerging" as const), postCount: t.postCount, authorCount: t.authorCount })),
+    ),
     db
       .select({ handle: watchlistAccountsTable.handle })
       .from(watchlistAccountsTable)

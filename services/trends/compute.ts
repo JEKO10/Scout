@@ -15,6 +15,8 @@ export async function computeTrends(profileId: string, now = new Date()): Promis
     getScanCoverage(profileId, {
       currentStart: new Date(now.getTime() - WINDOW_HOURS * hour),
       previousStart: new Date(now.getTime() - 2 * WINDOW_HOURS * hour),
+      // From the start of the first UTC day the daily counts show
+      observedSince: new Date(`${new Date(now.getTime() - (OBSERVATION_DAYS - 1) * 24 * hour).toISOString().slice(0, 10)}T00:00:00.000Z`),
     }),
   ]);
   const open = await getOpenOpportunityPostIds(

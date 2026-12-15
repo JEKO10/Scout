@@ -21,6 +21,7 @@ import { type AutoCallLimits, costCeilingUsd } from "@/lib/ai/ceiling";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
 import { outputOrNull } from "@/lib/ai/limits";
 import { AiLimitError } from "@/lib/billing/limitError";
+import { isPatternKey, patternBrief, type PatternKey } from "@/lib/content/patterns";
 import {
   CONTENT_FORMATS,
   CONTENT_GOALS,
@@ -185,6 +186,10 @@ function trendContext(trend: Trend) {
   };
 }
 
+/** Day 60: a structure the user chose comes from other accounts' patterns: the principle only */
+const STRUCTURE_RULE =
+  "structure: a way to open or build the post that the user chose. Apply it as a principle in their own voice and on their own topic. It comes from patterns in other accounts' posts: never imitate any account's wording, and skip it if it would need a claim the user can't support.";
+
 // ---- Ideas ---------------------------------------------------------------------
 
 const ideasSchema = z.object({
@@ -203,6 +208,8 @@ export const ideasInputSchema = z.object({
   goal: z.enum(CONTENT_GOALS),
   topic: z.string().trim().max(200).optional(),
   trendId: z.uuid().optional(),
+  /** Day 60: a hook or format the user picked from their content patterns */
+  pattern: z.string().refine(isPatternKey).optional(),
 });
 
 /**
@@ -237,7 +244,7 @@ async function generateIdeasLeased(profile: Profile, raw: z.input<typeof ideasIn
     `${RULES}
 Suggest 5 distinct content ideas for X for this person and goal. Use their topics, expertise and the context given (trends, discovery topics, recurring customer problems). If a trend is given, every idea is about that trend and uses only what it says.
 Recurring customer problems are summaries: use them as themes only, never as quotes, and never refer to specific people.
-hook: a possible opening line. format: "post" or "thread".`,
+hook: a possible opening line. format: "post" or "thread".${input.data.pattern ? `\n${STRUCTURE_RULE}` : ""}`,
     {
       user: userContext(profile),
       goal: { id: input.data.goal, label: GOAL_LABEL[input.data.goal], guide: GOAL_GUIDE[input.data.goal] },
@@ -245,6 +252,7 @@ hook: a possible opening line. format: "post" or "thread".`,
       trends: trends.map(trendContext),
       discoveryTopics,
       recurringCustomerProblems: leadProblems,
+      structure: input.data.pattern ? patternBrief(input.data.pattern as PatternKey) : null,
     },
   );
   if (!result) return { ok: false, message: "Couldn't come up with ideas this time. Try again." };
@@ -266,6 +274,7 @@ export const writeInputSchema = z.object({
     .object({ hook: z.string().max(280), description: z.string().max(400), format: z.enum(CONTENT_FORMATS), audience: z.string().max(200), why: z.string().max(400) })
     .optional(),
   trendId: z.uuid().optional(),
+  pattern: z.string().refine(isPatternKey).optional(),
 });
 
 function cleanPosts(posts: string[], format: ContentFormat): string[] {
@@ -283,13 +292,14 @@ async function writePosts(profile: Profile, input: z.infer<typeof writeInputSche
 Write ${input.format === "post" ? "one X post" : "an X thread"} for this person.
 ${input.format === "thread" ? "A thread: a first post that makes people want to read on, a logical progression with one point per post, and a clear ending. Don't number posts unless it helps." : ""}
 Length: ${LENGTH_GUIDE[input.format][input.length]}. Tone: ${input.tone}, but still in their own voice.
-title: a short internal name for the draft.${guidance.length ? `\nLearned from this user's own choices:\n${guidance.map((line) => `- ${line}`).join("\n")}` : ""}`,
+title: a short internal name for the draft.${input.pattern ? `\n${STRUCTURE_RULE}` : ""}${guidance.length ? `\nLearned from this user's own choices:\n${guidance.map((line) => `- ${line}`).join("\n")}` : ""}`,
     {
       user: userContext(profile),
       goal: { label: GOAL_LABEL[input.goal], guide: GOAL_GUIDE[input.goal] },
       topic: input.topic ?? null,
       idea: input.idea ?? null,
       trend: trend ? trendContext(trend) : null,
+      structure: input.pattern ? patternBrief(input.pattern as PatternKey) : null,
       voiceExamples: await voiceExamples(profile, [input.topic, input.idea?.hook, trend?.label].filter(Boolean).join(" ")),
     },
     auto,
@@ -362,11 +372,17 @@ async function createDraftLeased(
 }
 
 /** Rewrites the whole draft with the same settings (the user asked for it explicitly) */
-export function regenerateDraft(profile: Profile, draftId: string): Promise<StudioResult<{ posts: string[] }>> {
-  return leased(profile, draftId, (lease) => regenerateDraftLeased(profile, draftId, lease));
+/**
+ * Day 60.1: `pattern` is the structure the user chose for this draft (it
+ * travels with the draft's page, validated here). Without one, regenerate
+ * writes exactly as before: no structure is ever added on Scout's own.
+ */
+export function regenerateDraft(profile: Profile, draftId: string, { pattern }: { pattern?: unknown } = {}): Promise<StudioResult<{ posts: string[] }>> {
+  if (pattern !== undefined && !isPatternKey(pattern)) return Promise.resolve({ ok: false, message: "Unknown structure." });
+  return leased(profile, draftId, (lease) => regenerateDraftLeased(profile, draftId, pattern, lease));
 }
 
-async function regenerateDraftLeased(profile: Profile, draftId: string, lease: GenerationLease): Promise<StudioResult<{ posts: string[] }>> {
+async function regenerateDraftLeased(profile: Profile, draftId: string, pattern: PatternKey | undefined, lease: GenerationLease): Promise<StudioResult<{ posts: string[] }>> {
   const draft = await getDraft(profile.id, draftId);
   if (!draft) return { ok: false, message: "Draft not found." };
   const blocked = await guard(profile);
@@ -374,7 +390,7 @@ async function regenerateDraftLeased(profile: Profile, draftId: string, lease: G
   const trend = draft.sourceTrendId ? await getTrend(profile.id, draft.sourceTrendId) : undefined;
   const result = await writePosts(
     profile,
-    { goal: draft.goal, format: draft.format, tone: draft.tone, length: draft.length, topic: draft.topic ?? undefined, idea: draft.idea ?? undefined },
+    { goal: draft.goal, format: draft.format, tone: draft.tone, length: draft.length, topic: draft.topic ?? undefined, idea: draft.idea ?? undefined, pattern },
     trend,
     await writingGuidance(profile),
   );

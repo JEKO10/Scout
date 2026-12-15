@@ -17,6 +17,7 @@ import { getTrend } from "@/db/queries/trends";
 import { isMissingSchemaError } from "@/db/schemaErrors";
 import { requireProfile } from "@/lib/auth/session";
 import { isValidTimeZone, lifecycle, LIFECYCLE_LABEL, zonedParts } from "@/lib/content/calendar";
+import { isPatternKey, patternLabel } from "@/lib/content/patterns";
 import { GOAL_LABEL } from "@/lib/content/types";
 import { PUBLICATION_LABEL } from "@/lib/x/publishing";
 import { getPublishingState, toPublicationCard } from "@/services/x/publishing";
@@ -47,6 +48,8 @@ async function Draft({ params, searchParams }: PageProps<"/studio/[id]">) {
     searchParams,
   ]);
   const fromCalendar = query.from === "calendar";
+  // Day 60.1: the structure chosen in Studio (untrusted URL input: a known key or nothing)
+  const pattern = isPatternKey(query.pattern) ? { key: query.pattern, label: patternLabel(query.pattern) } : null;
   // Shown in the zone it was planned in, else the user's zone
   const tz = [draft.timeZone, savedTz].find((zone): zone is string => Boolean(zone && isValidTimeZone(zone))) ?? "UTC";
   const plannedParts = draft.plannedAt ? zonedParts(draft.plannedAt, tz) : null;
@@ -79,6 +82,14 @@ async function Draft({ params, searchParams }: PageProps<"/studio/[id]">) {
         )}
       </p>
       {draft.idea && <p className="memory-note">Idea: {draft.idea.hook}</p>}
+      {pattern && (
+        <p className="memory-note">
+          Structure: <strong>{pattern.label}</strong>. Regenerate keeps it.{" "}
+          <Link href={`/studio/${draft.id}${fromCalendar ? "?from=calendar" : ""}`} className="text-link">
+            Remove structure
+          </Link>
+        </p>
+      )}
       {draft.archivedAt && <p className="form-message">Archived: it&apos;s hidden from Studio and the calendar until you unarchive it.</p>}
       <DraftEditor
         draftId={draft.id}
@@ -88,6 +99,7 @@ async function Draft({ params, searchParams }: PageProps<"/studio/[id]">) {
         initialStatus={draft.status}
         initialReview={draft.review}
         publishedConfirmed={Boolean(draft.publishedConfirmedAt)}
+        pattern={pattern}
       />
       {(showPublication || canApprove) && (
         <section className="crm-panel" aria-labelledby="publish-title">

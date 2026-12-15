@@ -18,7 +18,7 @@ export const FORMAT_LABEL: Record<ContentFormat, string> = {
 /** One line on how each format is recognized, shown next to it */
 export const FORMAT_RULE: Record<ContentFormat, string> = {
   question: "The opening line ends with a question mark.",
-  thread: "Marked as a thread (🧵, \"1/\", \"a thread\").",
+  thread: "Self-declared: the author marks it as a thread (🧵, \"1/\", \"a thread\"). Scout doesn't see X's thread metadata, so it isn't verified.",
   how_to: "Opens with how-to, tips, steps, lessons or a numbered list.",
   story: "First person about something that happened (\"I learned\", \"when I\", \"years ago\").",
   announcement: "Launch words (\"introducing\", \"just launched\", \"now live\", \"we shipped\").",

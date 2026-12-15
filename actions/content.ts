@@ -47,10 +47,11 @@ export async function createDraftAction(input: z.input<typeof writeInputSchema>)
   return safely(() => createDraft(profile, input));
 }
 
-export async function regenerateDraftAction(draftId: string) {
+export async function regenerateDraftAction(draftId: string, pattern?: string) {
   if (!idSchema.safeParse(draftId).success) return { ok: false as const, message: "Draft not found." };
   const { profile } = await requireProfile();
-  const result = await safely(() => regenerateDraft(profile, draftId));
+  // Day 60.1: the structure the user chose, validated in the service
+  const result = await safely(() => regenerateDraft(profile, draftId, { pattern }));
   if (result.ok) refresh();
   return result;
 }

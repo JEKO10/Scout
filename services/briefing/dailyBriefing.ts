@@ -24,9 +24,11 @@ import {
   scanLine,
   selectPriorities,
 } from "@/lib/briefing/briefing";
+import { guidanceLine } from "@/lib/content/patterns";
 import { formatRelative } from "@/lib/format";
 import type { InboxItem } from "@/lib/inbox/types";
 import { getUsageBudget, writingBudgetSpent } from "@/services/billing/budget";
+import { loadContentPatterns } from "@/services/content/patterns";
 import { postBasisFor } from "@/services/inbox/inbox";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
 import { getXConnectionOverview } from "@/services/x/oauthConnection";
@@ -193,7 +195,11 @@ async function createLane(profile: Profile, now: Date): Promise<EmptyLane> {
   const [{ basis }, budget] = await Promise.all([postBasisFor(profile, now, false), getUsageBudget(profile, now)]);
   if (!basis.ok) return { text: "Nothing prepared yet.", detail: basis.message, action: { kind: "link", href: "/studio", cta: "Open Content Studio" } };
   const spent = writingBudgetSpent(budget);
-  const detail = `Scout would write about "${basis.topic}". ${basis.why}`;
+  // Day 60: a structure worth trying, only when the evidence supports one (explanation only: the lane's priority doesn't change).
+  // Day 60.1: read only here, when there's a post to explain; a lane with a priority or no topic never gets this far
+  const patterns = await loadContentPatterns(profile, now);
+  const structure = patterns.guidance[0] ? ` Structure to try: ${guidanceLine(patterns.guidance[0])}.` : "";
+  const detail = `Scout would write about "${basis.topic}". ${basis.why}${structure}`;
   if (spent) return { text: "This month's writing budget is used up, so Scout can't prepare a post.", detail, action: { kind: "link", href: "/studio", cta: "Write it yourself" } };
   return { text: "No post prepared yet.", detail, action: { kind: "prepare" } };
 }

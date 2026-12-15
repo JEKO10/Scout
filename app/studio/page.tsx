@@ -16,9 +16,11 @@ import { requireProfile } from "@/lib/auth/session";
 import { handoffTopic } from "@/lib/competitors/handoff";
 import { isValidTimeZone } from "@/lib/content/calendar";
 import { CONTENT_REPLY_GENERATIONS_HINT } from "@/lib/content/hints";
+import { evidenceText, FIT_LABEL, isPatternKey, patternBrief, SAMPLE_NOTE, STRENGTH_LABEL } from "@/lib/content/patterns";
 import { type ContentGoal, DRAFT_STATUSES,type DraftStatus } from "@/lib/content/types";
 import { formatRelative } from "@/lib/format";
 import { LIFECYCLE_LABEL } from "@/lib/trends/lifecycle";
+import { loadContentPatterns } from "@/services/content/patterns";
 import { explicitPreferences } from "@/services/personalization/personalization";
 import { userTopics } from "@/services/strategy/peers";
 
@@ -62,6 +64,11 @@ async function Studio({ searchParams }: { searchParams: PageProps<"/studio">["se
   const initialTopic = fromCompetitors ? handoffTopic(params.topic, [...userTopics(profile), ...explicitPreferences(profile).want]) : "";
   const status = (DRAFT_STATUSES as readonly string[]).includes(one(params.status)) ? (one(params.status) as DraftStatus) : undefined;
 
+  // Day 60: a structure the user picked (untrusted URL input: a known pattern key or nothing)
+  const patternParam = one(params.pattern);
+  const brief = isPatternKey(patternParam) ? patternBrief(patternParam) : null;
+  const pattern = brief ? { key: patternParam, label: brief.name, approach: brief.principle } : null;
+
   const [drafts, trends] = await Promise.all([getDrafts(profile.id, { q: q || undefined, status }), getTrendsForContent(profile.id)]);
   const filtered = Boolean(q || status);
 
@@ -83,8 +90,13 @@ async function Studio({ searchParams }: { searchParams: PageProps<"/studio">["se
 
       <div className="discovery-layout">
         <div>
-          <CreateContent defaultGoal={defaultGoal(profile)} trend={trend ? { id: trend.id, label: trend.label } : null} plan={plan} initialTopic={initialTopic} fromCompetitors={fromCompetitors} />
+          <CreateContent defaultGoal={defaultGoal(profile)} trend={trend ? { id: trend.id, label: trend.label } : null} plan={plan} initialTopic={initialTopic} fromCompetitors={fromCompetitors} pattern={pattern} />
           <InfoHint text="About costs">{CONTENT_REPLY_GENERATIONS_HINT}</InfoHint>
+
+          {/* Day 60.1: streamed separately, so the pattern read never holds up the editor and drafts */}
+          <Suspense fallback={null}>
+            <StructuresPanel profile={profile} />
+          </Suspense>
 
           {trends.length > 0 && (
             <section className="crm-panel" aria-labelledby="inspiration-title">
@@ -167,5 +179,40 @@ async function Studio({ searchParams }: { searchParams: PageProps<"/studio">["se
         </section>
       </div>
     </main>
+  );
+}
+
+/** Day 60: hooks and formats worth trying, from the user's tracked accounts (database reads only) */
+async function StructuresPanel({ profile }: { profile: Profile }) {
+  const patterns = await loadContentPatterns(profile);
+  return (
+    <section className="crm-panel" aria-labelledby="structures-title">
+      <h2 id="structures-title">Structures that fit you</h2>
+      {patterns.guidance.length === 0 ? (
+        <p className="memory-note">
+          Not enough comparable posts yet to suggest a hook or format: Scout needs several posts from at least two accounts you track, each
+          compared with that account&apos;s usual post. <Link href="/competitors" className="text-link">See what Scout has observed</Link>
+        </p>
+      ) : (
+        <>
+          <ul className="crm-notes">
+            {patterns.guidance.map((item) => (
+              <li key={item.key}>
+                <p>
+                  <strong>{item.label}</strong> · {STRENGTH_LABEL[item.evidence.strength]} · {FIT_LABEL[item.fit.level]}
+                </p>
+                <p className="memory-note">
+                  {item.approach} {evidenceText(item.evidence)} {item.fit.reasons[0]}
+                </p>
+                <Link href={`/studio?pattern=${encodeURIComponent(item.key)}`} className="text-link">
+                  Use this structure →
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="memory-note">{SAMPLE_NOTE}</p>
+        </>
+      )}
+    </section>
   );
 }

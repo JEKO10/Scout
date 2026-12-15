@@ -14,9 +14,11 @@ import {
   type TopSort,
 } from "@/lib/competitors/analysis";
 import { FORMAT_LABEL, FORMAT_RULE } from "@/lib/competitors/formats";
+import { AUDIOVISUAL_NOTE, evidenceText, FIT_LABEL, HOOK_LABEL, HOOK_RULE, patternFit, patternGuidance, PATTERNS, SAMPLE_NOTE, STRENGTH_LABEL } from "@/lib/content/patterns";
 import { formatRelative } from "@/lib/format";
 import { PEER_MIN_POSTS } from "@/lib/strategy/types";
 import type { CompetitorIntelligence } from "@/services/competitors/intelligence";
+import type { ContentPatterns } from "@/services/content/patterns";
 
 // Day 51: the Competitor Intelligence page body. Renders stored data only;
 // sorting and filtering are links (no client code, no requests).
@@ -28,11 +30,14 @@ const num = (value: number | null) => (value === null ? "–" : value.toLocaleSt
 
 export function CompetitorIntelligenceView({
   data,
+  patterns,
   sort,
   focus,
   now,
 }: {
   data: CompetitorIntelligence;
+  /** Day 60: hooks and formats with evidence strength and personal fit */
+  patterns: ContentPatterns;
   sort: TopSort;
   /** One of the user's own tracked accounts, to filter top posts */
   focus: Competitor | undefined;
@@ -277,6 +282,14 @@ export function CompetitorIntelligenceView({
                       {pattern.accountsLower.length > 0 && `Worse at ${pattern.accountsLower.map((h) => `@${h}`).join(", ")}. `}
                       {pattern.preliminary && "Preliminary: small sample."}
                     </p>
+                    {(() => {
+                      const evidence = patterns.observed.find((e) => e.key === `format:${pattern.format}`);
+                      return evidence ? (
+                        <p className="memory-note">
+                          <span className="strategy-pill">{STRENGTH_LABEL[evidence.strength]}</span> {evidenceText(evidence)}
+                        </p>
+                      ) : null;
+                    })()}
                     {pattern.examples.length > 0 && (
                       <details className="more-list">
                         <summary>Examples ({pattern.examples.length})</summary>
@@ -298,6 +311,79 @@ export function CompetitorIntelligenceView({
                 ))}
               </ul>
             )}
+          </section>
+
+          <section className="dash-card" id="hooks" aria-labelledby="hooks-title">
+            <div className="dash-card-head">
+              <h2 id="hooks-title">Opening hooks</h2>
+              <InfoHint label="How hooks are recognized">
+                <ul className="strategy-list">
+                  {Object.entries(HOOK_RULE).map(([hook, rule]) => (
+                    <li key={hook}>
+                      <strong>{HOOK_LABEL[hook as keyof typeof HOOK_LABEL]}:</strong> {rule}
+                    </li>
+                  ))}
+                  <li>
+                    Only the first sentence counts, and only English posts are classified: posts in other languages stay unclassified rather than guessed. Posts
+                    whose text is gone (older than Scout keeps it, or removed on X) have no hook. Each post is compared with the same account&apos;s other posts
+                    ({PATTERNS.baselinePosts}+ of them, last {PATTERNS.windowDays} days), using only engagement Scout read at least {PATTERNS.matureHours} hours
+                    after posting; a reading taken earlier, or at an unknown time, is counted but not compared.
+                    A supported pattern needs {PATTERNS.supportedPosts}+ comparable posts from {PATTERNS.supportedAuthors}+ accounts, no single account behind most of
+                    it, and most accounts pointing the same way.
+                  </li>
+                  <li>{AUDIOVISUAL_NOTE}</li>
+                </ul>
+              </InfoHint>
+            </div>
+            {(() => {
+              const hooks = patterns.observed.filter((e) => e.dimension === "hook");
+              // The same rule as everywhere else: enough evidence, above usual, fits, never clickbait
+              const recommended = new Set(patternGuidance(patterns.observed, patterns.ctx, Infinity).map((g) => g.key));
+              if (hooks.length === 0) {
+                return (
+                  <p className="memory-note">
+                    No recognizable openings yet in the {patterns.sample.withText} posts Scout still has text for. Most posts are plain statements, and that&apos;s fine.
+                  </p>
+                );
+              }
+              return (
+                <>
+                  <ul className="ci-patterns">
+                    {hooks.map((evidence) => {
+                      const fit = patternFit(evidence.key, patterns.ctx);
+                      const own = patterns.own.find((e) => e.key === evidence.key && e.strength !== "insufficient");
+                      return (
+                        <li key={evidence.key} className="ci-pattern">
+                          <div className="ci-bar-row">
+                            <strong>{evidence.label}</strong>
+                            <span>
+                              {evidence.posts} posts · {evidence.authors} {evidence.authors === 1 ? "account" : "accounts"} · {pct(evidence.share)}
+                            </span>
+                          </div>
+                          <div className="ci-bar" aria-hidden="true">
+                            <span style={{ width: pct(evidence.share) }} />
+                          </div>
+                          <p className="memory-note">
+                            <span className="strategy-pill">{STRENGTH_LABEL[evidence.strength]}</span> {evidenceText(evidence)}
+                            {evidence.dominantAuthor && ` Mostly @${evidence.dominantAuthor}'s posts.`}
+                          </p>
+                          <p className="memory-note">
+                            <strong>Scout&apos;s read:</strong> {FIT_LABEL[fit.level]}. {fit.reasons.join(" ")}
+                            {own && ` Your own posts: ${evidenceText(own)}`}
+                          </p>
+                          {recommended.has(evidence.key) && (
+                            <Link href={`/studio?pattern=${encodeURIComponent(evidence.key)}`} className="text-link">
+                              Prepare a post with this structure →
+                            </Link>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <p className="memory-note">{SAMPLE_NOTE}</p>
+                </>
+              );
+            })()}
           </section>
 
           <section className="dash-card" aria-labelledby="topics-title">

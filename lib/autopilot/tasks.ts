@@ -224,6 +224,8 @@ export type ResearchInputs = {
   /** Competitor Intelligence recommendations from stored stats (not refreshed) */
   competitor: { id: string; action: string; evidence: string; topic: string | null; preliminary: boolean }[];
   leads: { total: number; high: number };
+  /** Day 60: hooks or formats worth trying (enough evidence, suits the user); a supporting fact, not a source of subjects */
+  structures?: { label: string; approach: string; evidence: string }[];
 };
 
 /**
@@ -253,6 +255,9 @@ export function researchBrief(input: ResearchInputs): { status: "succeeded" | "i
     facts.push({ text: `Your growth strategy: ${input.strategy.objective}${input.strategy.priorities[0] ? `; first priority: ${input.strategy.priorities[0]}` : ""}`, ref: { type: "strategy" } });
   }
   if (input.leads.total) facts.push({ text: `${plural(input.leads.total, "possible customer")} found by Lead Scout, ${input.leads.high} with high buying intent`, ref: { type: "crm" } });
+  for (const s of (input.structures ?? []).slice(0, 2)) {
+    facts.push({ text: `Structure to try: ${s.label}. ${s.approach} ${s.evidence}`, ref: { type: "competitor" } });
+  }
 
   // Synthesis: subjects at least two independent sources name
   const sources: { name: string; labels: string[] }[] = [

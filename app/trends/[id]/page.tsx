@@ -13,11 +13,13 @@ import { TrendEvidence, TrendNextStep } from "@/components/trends/TrendRead";
 import { getTrend, getTrendPosts } from "@/db/queries/trends";
 import { requireProfile } from "@/lib/auth/session";
 import { storedPostText } from "@/lib/compliance/retention";
+import { evidenceText, STRENGTH_LABEL, trendApproach } from "@/lib/content/patterns";
 import { formatRelative } from "@/lib/format";
 import { OBSERVATION_DAYS } from "@/lib/trends/detect";
 import { CONFIDENCE_LABEL, momentumText, opportunityExplanation } from "@/lib/trends/labels";
-import { LIFECYCLE_LABEL, liveBreakdown, RELEVANCE_LABEL } from "@/lib/trends/lifecycle";
+import { LIFECYCLE_LABEL, liveBreakdown, PROMOTABLE, RELEVANCE_LABEL } from "@/lib/trends/lifecycle";
 import { track } from "@/services/analytics/track";
+import { loadContentPatterns } from "@/services/content/patterns";
 import { insightIsStale } from "@/services/trends/insight";
 import { loadTrendView } from "@/services/trends/view";
 
@@ -47,7 +49,15 @@ async function TrendDetail({ params }: PageProps<"/trends/[id]">) {
   if (!trend) notFound();
   await track("trend_viewed", { profileId: profile.id });
 
-  const [posts, { read }] = await Promise.all([getTrendPosts(profile.id, trend.representativeCandidateIds), loadTrendView(profile, trend)]);
+  const now = new Date();
+  const [posts, { read }] = await Promise.all([getTrendPosts(profile.id, trend.representativeCandidateIds), loadTrendView(profile, trend, now)]);
+  // Day 60: how to write about it, only for a trend Scout would put forward and only from real evidence.
+  // Day 60.1: patterns are read only for such a trend (a cooling one never shows a suggestion)
+  const promotable = PROMOTABLE.has(read.lifecycle.lifecycle);
+  const patterns = promotable ? await loadContentPatterns(profile, now) : null;
+  const approach = patterns
+    ? trendApproach({ trend, promotable, posts: patterns.posts, niche: patterns.guidance, ctx: patterns.ctx, now })
+    : null;
   // Conversations you can act on first: the ones that are opportunities
   const conversations = [...posts].sort((a, b) => Number(Boolean(b.opportunityId)) - Number(Boolean(a.opportunityId)));
   const authors = [...new Set(posts.map((post) => post.candidate.authorHandle))];
@@ -80,6 +90,15 @@ async function TrendDetail({ params }: PageProps<"/trends/[id]">) {
 
       <section className="crm-panel" aria-label="Next step">
         <TrendNextStep action={read.action} />
+        {approach && (
+          <p className="memory-note">
+            <strong>Suggested approach:</strong> {approach.guidance.label}. {approach.guidance.approach} {approach.note}{" "}
+            {STRENGTH_LABEL[approach.guidance.evidence.strength]}: {evidenceText(approach.guidance.evidence)}{" "}
+            <Link href={`/studio?trend=${trend.id}&pattern=${encodeURIComponent(approach.guidance.key)}`} className="text-link">
+              Prepare a post this way →
+            </Link>
+          </p>
+        )}
         <p className="memory-note">Scout can&apos;t predict when a trend peaks. Nothing is posted for you.</p>
       </section>
 

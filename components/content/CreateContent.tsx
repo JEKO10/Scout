@@ -28,6 +28,7 @@ export function CreateContent({
   plan = null,
   initialTopic = "",
   fromCompetitors = false,
+  pattern = null,
 }: {
   defaultGoal: ContentGoal;
   trend: { id: string; label: string } | null;
@@ -36,6 +37,8 @@ export function CreateContent({
   /** Day 51: a topic carried over from Competitor Intelligence (the topic only, never a competitor's post) */
   initialTopic?: string;
   fromCompetitors?: boolean;
+  /** Day 60: a hook or format the user picked from their content patterns (a principle, never anyone's wording) */
+  pattern?: { key: string; label: string; approach: string } | null;
 }) {
   const router = useRouter();
   const [goal, setGoal] = useState<ContentGoal>(defaultGoal);
@@ -60,13 +63,20 @@ export function CreateContent({
         topic: topic.trim() || undefined,
         idea,
         trendId: trend?.id,
+        pattern: pattern?.key,
       });
       if (result.ok && "draftId" in result && plan) {
         // The draft exists either way; a failed plan just leaves it unplanned
         await planDraftAction(result.draftId, { date: plan.date, time: "09:00", timeZone: plan.timeZone, goal });
       }
       setWorking(null);
-      if (result.ok && "draftId" in result) router.push(`/studio/${result.draftId}${plan ? "?from=calendar" : ""}`);
+      if (result.ok && "draftId" in result) {
+        // Day 60.1: a chosen structure stays with the draft's page, so Regenerate keeps it
+        const next = new URLSearchParams();
+        if (plan) next.set("from", "calendar");
+        if (pattern) next.set("pattern", pattern.key);
+        router.push(`/studio/${result.draftId}${next.size ? `?${next}` : ""}`);
+      }
       else setMessage(result.ok ? "Something went wrong." : result.message);
     });
   }
@@ -84,6 +94,12 @@ export function CreateContent({
         <p className="memory-note">
           From Competitor Intelligence{initialTopic ? <> : <strong>{initialTopic}</strong></> : null}. Scout writes your own post from your Scout Brain;
           it never copies or imitates another account&apos;s posts. Nothing is written until you click.
+        </p>
+      )}
+      {pattern && (
+        <p className="memory-note">
+          Structure: <strong>{pattern.label}</strong>. {pattern.approach} Scout applies the principle in your own voice; it never copies another
+          account&apos;s wording.
         </p>
       )}
       {trend && (
@@ -149,7 +165,7 @@ export function CreateContent({
             setMessage(null);
             setWorking("ideas");
             startTransition(async () => {
-              const result = await generateIdeasAction({ goal, topic: topic.trim() || undefined, trendId: trend?.id });
+              const result = await generateIdeasAction({ goal, topic: topic.trim() || undefined, trendId: trend?.id, pattern: pattern?.key });
               setWorking(null);
               if (result.ok && "ideas" in result) setIdeas(result.ideas);
               else setMessage(result.ok ? "Something went wrong." : result.message);

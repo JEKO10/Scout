@@ -50,10 +50,12 @@ import {
 } from "@/lib/autopilot/tasks";
 import type { SpecialistRole } from "@/lib/autopilot/team";
 import { type AutopilotTemplate, GOAL_LABEL, OPEN_STATUSES } from "@/lib/autopilot/types";
+import { evidenceText } from "@/lib/content/patterns";
 import { matchPreference } from "@/lib/scout/replyPreferences";
 import { isPromotable } from "@/lib/trends/lifecycle";
 import { getUsageBudget } from "@/services/billing/budget";
 import { loadCompetitorIntelligence } from "@/services/competitors/intelligence";
+import { loadContentPatterns } from "@/services/content/patterns";
 import { CONTENT_USD, createDraft } from "@/services/content/studio";
 import { explicitPreferences } from "@/services/personalization/personalization";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
@@ -188,6 +190,8 @@ async function researchInputs(profile: Profile, objective: string, now: Date) {
     // Stored stats only: never ingests or refreshes (the Day 52 rule)
     loadCompetitorIntelligence(profile, now, { ingest: false }),
   ]);
+  // Day 60: the same tracked rows, not read again
+  const patterns = await loadContentPatterns(profile, now, { tracked: competitors.posts });
   // Day 59.1: trends Scout may put forward, at their live score; growth only while the lifecycle supports it
   const trends = trendRows
     .filter((t) => isPromotable(t) && !matchPreference([t.label, ...t.terms].join(" "), explicit.avoid))
@@ -208,6 +212,7 @@ async function researchInputs(profile: Profile, objective: string, now: Date) {
     conversationTopics: conversations.filter((c) => !matchPreference(c.topic, explicit.avoid)),
     competitor: competitors.recommendations.map((r) => ({ id: r.id, action: r.action, evidence: r.evidence, topic: r.topic, preliminary: r.preliminary })),
     leads,
+    structures: patterns.guidance.map((g) => ({ label: g.label, approach: g.approach, evidence: evidenceText(g.evidence) })),
   };
 }
 

@@ -49,6 +49,8 @@ export type CompetitorPost = {
   likes: number | null;
   replies: number | null;
   reposts: number | null;
+  /** Day 60.1: the earliest its numbers could have been read (first cached); null or missing: unknown */
+  metricsReadFrom?: Date | null;
   /** Null: recorded before formats existed and the text is gone (unknown, not "none") */
   formats: ContentFormat[] | null;
   /** The user's topic labels found in the post */

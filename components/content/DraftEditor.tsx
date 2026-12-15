@@ -40,6 +40,7 @@ export function DraftEditor({
   initialStatus,
   initialReview,
   publishedConfirmed,
+  pattern = null,
 }: {
   draftId: string;
   format: ContentFormat;
@@ -48,6 +49,8 @@ export function DraftEditor({
   initialStatus: DraftStatus;
   initialReview: ContentReview | null;
   publishedConfirmed: boolean;
+  /** Day 60.1: the structure the user chose for this draft; Regenerate keeps it until they remove it */
+  pattern?: { key: string; label: string } | null;
 }) {
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
@@ -337,7 +340,7 @@ export function DraftEditor({
             });
           } else {
             run(async () => {
-              const result = await regenerateDraftAction(draftId);
+              const result = await regenerateDraftAction(draftId, pattern?.key);
               if (result.ok && "posts" in result) {
                 setPosts(result.posts);
                 setReview(null);

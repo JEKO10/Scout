@@ -13,8 +13,11 @@ import { PEER_STATS_RETENTION_DAYS } from "@/lib/strategy/types";
 
 const DAY_MS = 86_400_000;
 
-/** One row per observed post of this user's tracked accounts, in one query */
-export async function competitorPostRows(profileId: string, now = new Date()) {
+/**
+ * One row per observed post of this user's tracked accounts, in one query.
+ * Day 60.1: `days` narrows the window (content patterns only compare 60 days).
+ */
+export async function competitorPostRows(profileId: string, now = new Date(), { days = PEER_STATS_RETENTION_DAYS }: { days?: number } = {}) {
   return db
     .select({
       peerId: peerPostStatsTable.peerId,
@@ -29,11 +32,13 @@ export async function competitorPostRows(profileId: string, now = new Date()) {
       reposts: peerPostStatsTable.reposts,
       text: xPostsTable.content,
       url: xPostsTable.url,
+      /** When Scout first cached the post: the earliest its numbers could have been read (null once the text is gone) */
+      fetchedAt: xPostsTable.fetchedAt,
     })
     .from(peerPostStatsTable)
     .innerJoin(growthPeersTable, eq(growthPeersTable.id, peerPostStatsTable.peerId))
     .leftJoin(xPostsTable, eq(xPostsTable.platformPostId, peerPostStatsTable.platformPostId))
-    .where(and(eq(growthPeersTable.profileId, profileId), gte(peerPostStatsTable.postedAt, new Date(now.getTime() - PEER_STATS_RETENTION_DAYS * DAY_MS))))
+    .where(and(eq(growthPeersTable.profileId, profileId), gte(peerPostStatsTable.postedAt, new Date(now.getTime() - days * DAY_MS))))
     .orderBy(desc(peerPostStatsTable.postedAt))
     .limit(2000);
 }

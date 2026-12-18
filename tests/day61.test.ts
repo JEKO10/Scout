@@ -79,6 +79,8 @@ const post = (peerId: string, extra: Partial<CompetitorPost> = {}): CompetitorPo
     replies: 2,
     reposts: 1,
     metricsReadFrom: new Date(postedAt.getTime() + 60 * HOUR),
+    // Day 62.5.1: a recorded read time (approximate ones are counted, not compared)
+    metricsExact: true,
     formats: [],
     topics: [],
     ...extra,
@@ -314,7 +316,7 @@ test("recommendations: a frequent shared topic makes no performance claim withou
 
 const peerStat = (extra: Partial<PeerStat>): PeerStat => {
   const postedAt = extra.postedAt ?? new Date(NOW.getTime() - 10 * DAY);
-  return { postedAt, lengthBucket: "standard", hookType: "statement", topics: [], likes: 10, replies: 2, reposts: 1, impressions: 1000, metricsAt: new Date(postedAt.getTime() + 3 * DAY), ...extra };
+  return { postedAt, lengthBucket: "standard", hookType: "statement", topics: [], likes: 10, replies: 2, reposts: 1, impressions: 1000, metricsAt: new Date(postedAt.getTime() + 3 * DAY), metricsExact: true, ...extra };
 };
 const peerSample = (metricsAt?: (i: number, postedAt: Date) => Date | null) =>
   Array.from({ length: 14 }, (_, i) => {
@@ -369,6 +371,8 @@ async function trackedAccount(profileId: string, handle: string, texts: string[]
       metrics: { likes: 10 + i, replies: 2, reposts: 1, impressions: 999_999 },
       postedAt,
       fetchedAt: new Date(postedAt.getTime() + 3 * DAY),
+      // Day 62.5.1: a reading at a recorded time (approximate ones aren't compared)
+      metricsFetchedAt: new Date(postedAt.getTime() + 3 * DAY),
     });
   }
   const [peer] = await db.insert(s.growthPeersTable).values({ profileId, platformUserId: userId, handle, followers: 5000, source: "manual", lookedUpAt: new Date() }).returning();
@@ -426,7 +430,7 @@ test("DB: hooks and formats come from the same rows (one read), and agree with t
   }
 });
 
-test("DB: peer stats carry when their numbers could first have been read; nothing once the cache expired", async () => {
+test("DB: peer stats carry when their numbers were read; a recorded time outlives the cache, a legacy one doesn't", async () => {
   const me = await newProfile();
   const { peer, ids } = await trackedAccount(me.id, "readtimes", PRICING.slice(0, 3));
   await loadCompetitorIntelligence(await getProfile(me.id));
@@ -434,7 +438,11 @@ test("DB: peer stats carry when their numbers could first have been read; nothin
   assert.ok(before.every((stat) => stat.metricsAt instanceof Date));
   await db.delete(s.xPostsTable).where(eq(s.xPostsTable.platformPostId, ids[0]));
   const after = (await getPeerStats([peer.id])).get(peer.id)!;
-  assert.equal(after.filter((stat) => stat.metricsAt === null).length, 1, "unknown, never guessed");
+  assert.equal(after.filter((stat) => stat.metricsAt === null).length, 0, "Day 62.5: the recorded read time is kept with the numbers");
+  // A row from before Day 62.5 (no recorded time): once the cache is gone, unknown, never guessed
+  await db.update(s.peerPostStatsTable).set({ metricsFetchedAt: null }).where(eq(s.peerPostStatsTable.platformPostId, ids[0]));
+  const legacy = (await getPeerStats([peer.id])).get(peer.id)!;
+  assert.equal(legacy.filter((stat) => stat.metricsAt === null).length, 1, "unknown, never guessed");
 });
 
 // ---- 7. Static guarantees ------------------------------------------------------------------------

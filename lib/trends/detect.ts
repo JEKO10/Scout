@@ -40,6 +40,8 @@ export type Coverage = {
 
 export type TrendDraft = {
   key: string;
+  /** Day 62.5: the normalized labels clustered into it (history follows a trend whose key changes) */
+  memberKeys: string[];
   label: string;
   terms: string[];
   summary: string;
@@ -230,6 +232,7 @@ export function buildTrends(posts: TrendPost[], coverage: Coverage, now = new Da
       opportunityBreakdown: opportunity,
       timing: timingFor({ status, comparable, confidence, opportunityScore, hoursSinceLast, openings: group.filter((p) => p.openOpportunity).length }),
       key,
+      memberKeys: [...new Set(group.map((post) => normalizeLabel(post.label!)))].sort(),
       label,
       terms,
       summary: `${group.length} posts from ${authors.size} accounts in your scans over the last ${OBSERVATION_DAYS} days${

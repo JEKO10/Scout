@@ -1,17 +1,22 @@
 import "server-only";
 
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 
 import db from "@/db";
 import {
+  discoveryTopicsTable,
   opportunitiesTable,
+  scanJobsTable,
   type ScoutCandidate,
   scoutCandidatesTable,
   scoutRunsTable,
   type Trend,
+  trendSnapshotsTable,
   trendsTable,
+  watchlistAccountsTable,
 } from "@/db/schema";
+import type { DayCoverage, SnapshotValues } from "@/lib/trends/history";
 import { type Ranked, rankTrends } from "@/lib/trends/lifecycle";
 import type { TrendStatus } from "@/lib/trends/types";
 
@@ -41,15 +46,18 @@ export async function getTrendCandidates(profileId: string, since: Date): Promis
  * a scan since `observedSince` are listed, so a day without one isn't read as
  * a day without posts.
  */
-export async function getScanCoverage(profileId: string, windows: { currentStart: Date; previousStart: Date; observedSince?: Date }) {
-  const hour = sql`date_trunc('hour', ${scoutRunsTable.createdAt})`;
+export async function getScanCoverage(profileId: string, windows: { currentStart: Date; previousStart: Date; observedSince?: Date; /** Day 62.5: also count hours since this moment (the UTC day's start) */ dayStart?: Date }) {
+  // Day 62.5.1: UTC hours whatever the session's time zone (a +05:30 zone would shift the buckets)
+  const hour = sql`date_trunc('hour', ${scoutRunsTable.createdAt} at time zone 'UTC')`;
   const since = (windows.observedSince ?? windows.previousStart).toISOString();
+  const dayStart = (windows.dayStart ?? windows.currentStart).toISOString();
   const [row] = await db
     .select({
       first: sql<Date | null>`min(${scoutRunsTable.createdAt})`,
       current: sql<number>`count(distinct ${hour}) filter (where ${scoutRunsTable.createdAt} >= ${windows.currentStart.toISOString()})::int`,
       previous: sql<number>`count(distinct ${hour}) filter (where ${scoutRunsTable.createdAt} >= ${windows.previousStart.toISOString()} and ${scoutRunsTable.createdAt} < ${windows.currentStart.toISOString()})::int`,
       days: sql<string[] | null>`array_agg(distinct to_char(${scoutRunsTable.createdAt} at time zone 'UTC', 'YYYY-MM-DD')) filter (where ${scoutRunsTable.createdAt} >= ${since})`,
+      today: sql<number>`count(distinct ${hour}) filter (where ${scoutRunsTable.createdAt} >= ${dayStart})::int`,
     })
     .from(scoutRunsTable)
     // The scan computing trends is still running: it counts as coverage too
@@ -59,7 +67,17 @@ export async function getScanCoverage(profileId: string, windows: { currentStart
     scansInCurrentWindow: row?.current ?? 0,
     scansInPreviousWindow: row?.previous ?? 0,
     scanDays: row?.days ?? [],
+    scanHoursToday: row?.today ?? 0,
   };
+}
+
+/** Day 62.5: what the user's scans watch now (active accounts + active discovery topics), for snapshot context */
+export async function countScanSources(profileId: string): Promise<number> {
+  const [[accounts], [topics]] = await Promise.all([
+    db.select({ n: count() }).from(watchlistAccountsTable).where(and(eq(watchlistAccountsTable.profileId, profileId), eq(watchlistAccountsTable.isActive, true))),
+    db.select({ n: count() }).from(discoveryTopicsTable).where(and(eq(discoveryTopicsTable.profileId, profileId), eq(discoveryTopicsTable.isActive, true))),
+  ]);
+  return (accounts?.n ?? 0) + (topics?.n ?? 0);
 }
 
 /** What a recompute writes: never the user's choices (saved) or the cached insight */
@@ -71,10 +89,15 @@ export type TrendValues = Omit<
 /**
  * Replaces the user's trends with a fresh computation: same key → same row
  * (and ID), trends no longer supported by recent posts are removed.
+ * Day 62.5: today's snapshot rows go in the same transaction. A later
+ * computation the same day replaces a row, an older one never does; rows of
+ * past days are never written (each row's day is its computation's day).
  */
-export async function replaceTrends(profileId: string, trends: TrendValues[]): Promise<void> {
+export async function replaceTrends(profileId: string, trends: TrendValues[], snapshots: SnapshotValues[] = []): Promise<void> {
   const keys = trends.map((trend) => trend.key);
   const queries: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
+    // Day 62.5.1: one computation per profile at a time (see the snapshot rows below)
+    db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`trend_snapshots:${profileId}`}, 0))`),
     // Saved trends stay, even when they go quiet; the user decides when to drop them
     keys.length
       ? db
@@ -89,6 +112,32 @@ export async function replaceTrends(profileId: string, trends: TrendValues[]): P
         .values({ ...trend, profileId })
         .onConflictDoUpdate({ target: [trendsTable.profileId, trendsTable.key], set: { ...trend, updatedAt: new Date() } }),
     );
+  }
+  if (snapshots.length) {
+    const t = trendSnapshotsTable;
+    const excluded = (column: string) => sql`excluded.${sql.identifier(column)}`;
+    const columns = ["label", "memberKeys", "computedAt", "postsOnDay", "postsInWindow", "postsLast24h", "authorCount", "status", "confidence", "comparable", "scanHours", "sourceCount", "lastPostAt", "method"] as const;
+    queries.push(
+      db
+        .insert(t)
+        .values(snapshots.map((row) => ({ ...row, profileId })))
+        .onConflictDoUpdate({
+          target: [t.profileId, t.trendKey, t.day],
+          set: Object.fromEntries(columns.map((column) => [column, excluded(column)])),
+          setWhere: sql`${t.computedAt} <= excluded."computedAt"`,
+        }),
+    );
+    // Day 62.5.1: a day keeps only its latest computation's rows (at most perProfileDay):
+    // trends that dropped out of the top since, and the rows of an older computation
+    // that landed late, go. Other days are never touched.
+    for (const day of new Set(snapshots.map((row) => row.day))) {
+      queries.push(
+        db.execute(sql`
+          delete from ${t} where ${t.profileId} = ${profileId} and ${t.day} = ${day}
+            and ${t.computedAt} < (select max(s2."computedAt") from ${t} s2 where s2."profileId" = ${profileId} and s2."day" = ${day})
+        `),
+      );
+    }
   }
   // One transaction: readers never see a half-replaced set
   await db.batch(queries);
@@ -246,4 +295,71 @@ export async function unlockTrendInsight(profileId: string, id: string): Promise
     .update(trendsTable)
     .set({ insightLockedUntil: null })
     .where(and(eq(trendsTable.id, id), eq(trendsTable.profileId, profileId)));
+}
+
+// ---- Day 62.5 trend history ---------------------------------------------------------------
+
+/**
+ * One trend's snapshots and the user's scan coverage per UTC day since
+ * `sinceDay` (YYYY-MM-DD). Snapshots follow the trend by key, or by a member
+ * label it shares with the trend's latest row (a trend whose key changed).
+ */
+export async function getTrendHistoryRows(profileId: string, trendKey: string, sinceDay: string) {
+  const since = `${sinceDay}T00:00:00.000Z`;
+  const t = trendSnapshotsTable;
+  const runDay = sql<string>`to_char(${scoutRunsTable.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`;
+  const jobDay = sql<string>`to_char(${scanJobsTable.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`;
+  const [snapshots, runs, jobs, [first]] = await Promise.all([
+    db
+      .select({ trendKey: t.trendKey, day: t.day, postsOnDay: t.postsOnDay, computedAt: t.computedAt, method: t.method })
+      .from(t)
+      .where(
+        and(
+          eq(t.profileId, profileId),
+          gte(t.day, sinceDay),
+          or(
+            eq(t.trendKey, trendKey),
+            // Hand-qualified: the subquery reads the same table
+            sql`"trend_snapshots"."memberKeys" && coalesce((select s2."memberKeys" from "trend_snapshots" s2 where s2."profileId" = ${profileId} and s2."trendKey" = ${trendKey} order by s2."day" desc limit 1), array[${trendKey}]::text[])`,
+          ),
+        ),
+      ),
+    db
+      .select({
+        day: runDay,
+        scanHours: sql<number>`count(distinct date_trunc('hour', ${scoutRunsTable.createdAt} at time zone 'UTC')) filter (where ${scoutRunsTable.status} in ('completed', 'running'))::int`,
+        failedRuns: sql<number>`count(*) filter (where ${scoutRunsTable.status} = 'failed')::int`,
+        limitedRuns: sql<number>`count(*) filter (where ${scoutRunsTable.status} = 'completed' and (${scoutRunsTable.stats} -> 'xApi' ->> 'stoppedReason' is not null or ${scoutRunsTable.stats} -> 'scoring' ->> 'skippedReason' is not null))::int`,
+      })
+      .from(scoutRunsTable)
+      .where(and(eq(scoutRunsTable.profileId, profileId), gte(scoutRunsTable.createdAt, new Date(since))))
+      .groupBy(runDay),
+    db
+      .select({ day: jobDay, budgetSkips: sql<number>`count(*)::int` })
+      .from(scanJobsTable)
+      .where(and(eq(scanJobsTable.profileId, profileId), eq(scanJobsTable.status, "skipped"), sql`${scanJobsTable.skipReason} like '%budget%'`, gte(scanJobsTable.createdAt, new Date(since))))
+      .groupBy(jobDay),
+    db
+      .select({ at: sql<Date | null>`min(${scoutRunsTable.createdAt})` })
+      .from(scoutRunsTable)
+      .where(and(eq(scoutRunsTable.profileId, profileId), inArray(scoutRunsTable.status, ["completed", "running"]))),
+  ]);
+  const skips = new Map(jobs.map((row) => [row.day, row.budgetSkips]));
+  const days = new Set([...runs.map((row) => row.day), ...skips.keys()]);
+  const coverage: DayCoverage[] = [...days].map((day) => {
+    const run = runs.find((row) => row.day === day);
+    return { day, scanHours: run?.scanHours ?? 0, failedRuns: run?.failedRuns ?? 0, limitedRuns: run?.limitedRuns ?? 0, budgetSkips: skips.get(day) ?? 0 };
+  });
+  return { snapshots, coverage, collectingSince: first?.at ? new Date(first.at) : null };
+}
+
+/** Day 62.5: snapshot rows of days before `beforeDay` (YYYY-MM-DD), a bounded batch per pass */
+export async function deleteExpiredTrendSnapshots(beforeDay: string, batch: number): Promise<number> {
+  const t = trendSnapshotsTable;
+  const result = await db.execute(sql`
+    delete from ${t} where ctid in (
+      select s.ctid from ${t} s where s."day" < ${beforeDay}::date limit ${batch}
+    )
+  `);
+  return result.rowCount ?? 0;
 }

@@ -5639,6 +5639,55 @@ textarea {
   font-size: 11px;
 }
 
+/* Trend history (Day 62.5): bars where a count is known, dashed ticks for days without a usable scan */
+.trend-history {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.trend-history svg {
+  width: 100%;
+  height: 72px;
+}
+
+.trend-history rect {
+  fill: var(--blue);
+}
+
+.trend-history rect[data-state="quiet"] {
+  fill: var(--muted-ink);
+}
+
+.trend-history rect[data-partial],
+.trend-history rect[data-provisional] {
+  opacity: 0.55;
+}
+
+.trend-history line {
+  stroke: var(--muted-ink);
+  stroke-dasharray: 2 2;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.trend-history line[data-state="failed"],
+.trend-history line[data-state="budget_limited"] {
+  stroke: var(--amber);
+}
+
+.trend-history line.trend-history-axis {
+  stroke: var(--line);
+  stroke-dasharray: none;
+}
+
+.trend-history figcaption {
+  display: grid;
+  gap: 2px;
+  color: var(--muted-ink);
+  font-size: 11px;
+}
+
 /* Trend Intelligence (Day 30) */
 .trend-action {
   color: var(--ink) !important;

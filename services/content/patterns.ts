@@ -49,7 +49,9 @@ async function trackedPosts(profileId: string, now: Date): Promise<PatternPost[]
     text: row.text ?? null,
     storedFormats: knownFormats(row.formats),
     engagement: sum(row.likes, row.replies, row.reposts),
-    metricsAt: row.fetchedAt ?? null,
+    // Day 62.5: the recorded read time when known, else the earliest it could have been (first cached)
+    metricsAt: row.metricsFetchedAt ?? row.fetchedAt ?? null,
+    metricsExact: row.metricsFetchedAt !== null,
   }));
 }
 
@@ -79,8 +81,9 @@ export async function loadContentPatterns(profile: Profile, now = new Date(), { 
       text: post.content,
       storedFormats: null,
       engagement: sum(post.metrics?.likes, post.metrics?.replies, post.metrics?.reposts),
-      // Lifetime totals as of this reading (exact for the user's own posts)
+      // Lifetime totals as of this reading: exact for an X API reading; a CSV export's own read time isn't known (the import time is later)
       metricsAt: post.metricsFetchedAt,
+      metricsExact: post.metricsSource === "x_api" && post.metricsFetchedAt !== null,
     }));
 
   const brain = resolveScoutBrain(profile);

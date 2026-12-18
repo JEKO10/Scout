@@ -52,7 +52,7 @@ export function buildScoutBrainInput(
       id: post.platformPostId,
       date: post.publishedAt.toISOString().slice(0, 10),
       type: post.content.trimStart().startsWith("@") ? "reply" : "post",
-      likes: post.metrics?.likes ?? 0,
+      likes: post.metrics?.likes ?? null,
       text: post.content,
     }),
   );

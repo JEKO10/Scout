@@ -94,11 +94,14 @@ export async function ensureFreshPosts(
       notBefore,
       usage,
     });
+    // Day 62.5: the moment X's numbers for these posts were read (a cached or failed read never gets one)
+    const observedAt = new Date();
     const { cursorMoved } = await completeFetch(
       account.platformUserId,
       token,
       posts,
       nextCursor ?? null,
+      observedAt,
     );
     return { status: "fetched", posts: posts.length, cursorMoved };
   } catch (error) {

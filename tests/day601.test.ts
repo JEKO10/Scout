@@ -93,8 +93,10 @@ async function trackedNiche(profileId: string, { fetchedAfterHours = 72 }: { fet
         metrics: { likes: seed.likes, replies: 0, reposts: 0 },
         postedAt,
         fetchedAt: new Date(postedAt.getTime() + fetchedAfterHours * HOUR),
+        metricsFetchedAt: new Date(postedAt.getTime() + fetchedAfterHours * HOUR),
       });
-      await db.insert(s.peerPostStatsTable).values({ peerId: peer.id, platformPostId: id, postedAt, lengthBucket: "short", hookType: "statement", formats: [], likes: seed.likes, replies: 0, reposts: 0 });
+      // Day 62.5.1: read at a recorded time (approximate readings aren't compared)
+      await db.insert(s.peerPostStatsTable).values({ peerId: peer.id, platformPostId: id, postedAt, lengthBucket: "short", hookType: "statement", formats: [], likes: seed.likes, replies: 0, reposts: 0, metricsFetchedAt: new Date(postedAt.getTime() + fetchedAfterHours * HOUR) });
     }
   }
   return ids;
@@ -217,6 +219,7 @@ const post = (author: string, text: string, engagement: number | null, hoursAgo:
   storedFormats: null,
   engagement,
   metricsAt: readAfterHours === null ? null : new Date(NOW.getTime() - (hoursAgo - readAfterHours) * HOUR),
+  metricsExact: true,
 });
 const niche = (readAfter: (pattern: boolean) => number | null, { usual = 10, lift = 2 } = {}) =>
   Array.from({ length: 5 }, (_, a) => [

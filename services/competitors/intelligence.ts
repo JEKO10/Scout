@@ -104,7 +104,9 @@ export async function loadCompetitorIntelligence(
     likes: row.likes,
     replies: row.replies,
     reposts: row.reposts,
-    metricsReadFrom: row.fetchedAt ?? null,
+    // Day 62.5: the recorded read time when known, else the earliest it could have been (first cached)
+    metricsReadFrom: row.metricsFetchedAt ?? row.fetchedAt ?? null,
+    metricsExact: row.metricsFetchedAt !== null,
     // With the text at hand, today's rules; otherwise what was stored (null: unknown)
     formats: row.text ? classifyFormats(row.text) : knownFormats(row.formats),
     // Today's Scout Brain topics: from the text when cached, else the stored labels still in use

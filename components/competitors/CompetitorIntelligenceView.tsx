@@ -15,7 +15,21 @@ import {
   type TopSort,
 } from "@/lib/competitors/analysis";
 import { FORMAT_LABEL, FORMAT_RULE } from "@/lib/competitors/formats";
-import { AUDIOVISUAL_NOTE, COMPARABILITY_NOTE, evidenceText, FIT_LABEL, HOOK_LABEL, HOOK_RULE, patternFit, patternGuidance, PATTERNS, SAMPLE_NOTE, STRENGTH_LABEL } from "@/lib/content/patterns";
+import {
+  AUDIOVISUAL_NOTE,
+  COMPARABILITY_NOTE,
+  evidenceText,
+  FIT_LABEL,
+  HOOK_LABEL,
+  HOOK_RULE,
+  patternFit,
+  patternGuidance,
+  PATTERNS,
+  readingCoverage,
+  readingCoverageText,
+  SAMPLE_NOTE,
+  STRENGTH_LABEL,
+} from "@/lib/content/patterns";
 import { formatRelative } from "@/lib/format";
 import { PEER_MIN_POSTS } from "@/lib/strategy/types";
 import { LIFECYCLE_LABEL } from "@/lib/trends/lifecycle";
@@ -47,6 +61,8 @@ export function CompetitorIntelligenceView({
 }) {
   const pool = focus ? data.posts.filter((p) => p.peerId === focus.id) : data.posts;
   const top = topPosts(pool, sort, now);
+  // Day 62.5: how many of the compared numbers have a recorded read time
+  const readings = readingCoverageText(readingCoverage(patterns.posts));
   const query = (next: { sort?: TopSort; peer?: string | null }) => {
     const search = new URLSearchParams();
     const s = next.sort ?? sort;
@@ -122,7 +138,10 @@ export function CompetitorIntelligenceView({
               </p>
             ) : (
               <>
-                <p className="memory-note">{COMPARABILITY_NOTE}</p>
+                <p className="memory-note">
+                  {COMPARABILITY_NOTE}
+                  {readings && ` ${readings}`}
+                </p>
                 <ol className="ci-actions">
                   {data.recommendations.map((rec) => (
                     <li key={rec.id} className="ci-action">
@@ -245,7 +264,10 @@ export function CompetitorIntelligenceView({
               <p className="memory-note">No format markers found yet in the posts Scout has text for.</p>
             ) : (
               <>
-                <p className="memory-note">{COMPARABILITY_NOTE}</p>
+                <p className="memory-note">
+                  {COMPARABILITY_NOTE}
+                  {readings && ` ${readings}`}
+                </p>
                 <ul className="ci-patterns">
                   {data.patterns.map((pattern) => (
                     <li key={pattern.format} className="ci-pattern">

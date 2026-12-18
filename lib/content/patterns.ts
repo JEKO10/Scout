@@ -284,6 +284,14 @@ export type PatternPost = {
    * reading taken soon after publishing isn't compared with settled ones.
    */
   metricsAt: Date | null;
+  /**
+   * Day 62.5: true when `metricsAt` is the recorded moment X returned these
+   * numbers; false or absent when it is only a bound (cached before Day
+   * 62.5, or a CSV export whose read time isn't known). Day 62.5.1:
+   * approximate readings are counted but never compared: their age at
+   * reading, and so their band, isn't known.
+   */
+  metricsExact?: boolean;
 };
 
 /** Whose posts: tracked accounts' public posts and the user's own are never mixed */
@@ -348,6 +356,8 @@ export type GroupEvidence = {
   metricCoverage: number;
   /** Mature posts left out because their engagement was read early or at an unknown time */
   unsettled: number;
+  /** Day 62.5.1: mature posts with engagement left out because their read time is only approximate */
+  approximateReadings: number;
   dominantAuthor: string | null;
   outlier: { handle: string; multiple: number } | null;
   newestPostAt: Date | null;
@@ -420,8 +430,10 @@ export function compareGroups<K extends string, P extends PatternPost = PatternP
   const posts = all.filter((p) => p.postedAt.getTime() <= now.getTime() && p.postedAt.getTime() >= since);
   const isMature = (p: P) => p.postedAt.getTime() <= now.getTime() - PATTERNS.matureHours * HOUR_MS;
   const bandOf = new Map(posts.map((p) => [p, observationBand(p, now)]));
-  // Comparable only when the numbers were read once the post had settled: today's age alone doesn't say when they were read
-  const settled = (p: P) => p.engagement !== null && !["early", "unknown"].includes(bandOf.get(p)!);
+  // Comparable only when the numbers were read once the post had settled: today's age alone doesn't say when they were read.
+  // Day 62.5.1: and only at a recorded time; an approximate one could put the post in the wrong band
+  const approximate = (p: P) => p.engagement !== null && p.metricsAt !== null && p.metricsExact !== true;
+  const settled = (p: P) => p.engagement !== null && p.metricsExact === true && !["early", "unknown"].includes(bandOf.get(p)!);
 
   const everything = posts.map((post) => ({ post, ...classify(post) }));
   const read = everything.filter((r) => !only || only(r.post));
@@ -466,7 +478,8 @@ export function compareGroups<K extends string, P extends PatternPost = PatternP
     const peak = [...ratios].sort((a, b) => b.ratio - a.ratio)[0];
     const outlier = peak && peak.ratio >= PATTERNS.outlierMultiple ? { handle: peak.post.handle, multiple: Math.round(peak.ratio * 10) / 10 } : null;
     const metricCoverage = mature.length ? mature.filter(settled).length / mature.length : 0;
-    const unsettled = mature.filter((p) => p.engagement !== null && !settled(p)).length;
+    const approximateReadings = mature.filter(approximate).length;
+    const unsettled = mature.filter((p) => p.engagement !== null && !settled(p) && !approximate(p)).length;
 
     const { strength, reason } = strengthOf({
       scope,
@@ -491,6 +504,7 @@ export function compareGroups<K extends string, P extends PatternPost = PatternP
       strengthReason: reason,
       metricCoverage: round2(metricCoverage),
       unsettled,
+      approximateReadings,
       dominantAuthor: dominant ? handleOf(dominant) : null,
       outlier,
       newestPostAt: times.length ? new Date(Math.max(...times)) : null,
@@ -547,7 +561,10 @@ export function evidenceText(e: GroupEvidence & { scope: PatternScope }): string
   const unsettled = e.unsettled
     ? ` ${e.unsettled} ${e.unsettled === 1 ? "post was" : "posts were"} left out of the comparison: engagement read within ${PATTERNS.matureHours} hours of posting, or at an unknown time.`
     : "";
-  if (e.performance === null || e.relative === null) return `${seen} Too few comparable posts to say how it performs.${unsettled}`;
+  const approximate = e.approximateReadings
+    ? ` ${e.approximateReadings} more ${e.approximateReadings === 1 ? "was" : "were"} left out: Scout doesn't know exactly when their numbers were read, so their age at reading is unknown.`
+    : "";
+  if (e.performance === null || e.relative === null) return `${seen} Too few comparable posts to say how it performs.${unsettled}${approximate}`;
   const usual = e.scope === "own_posts" ? "your usual post" : "the same account's usual post";
   const how =
     e.performance === "above"
@@ -557,18 +574,40 @@ export function evidenceText(e: GroupEvidence & { scope: PatternScope }): string
         : `About the same as ${usual}`;
   const early = e.strength === "limited" ? " An early signal." : "";
   const outlier = e.outlier ? ` One post by @${e.outlier.handle} did ${e.outlier.multiple}× its usual; medians keep it from carrying the pattern.` : "";
-  return `${seen} ${how} (${e.comparablePosts} comparable posts, each against posts read at a similar age).${early}${outlier}${unsettled}`;
+  return `${seen} ${how} (${e.comparablePosts} comparable posts, each against posts read at a similar age).${early}${outlier}${unsettled}${approximate}`;
 }
 
 export const SAMPLE_NOTE = "From the accounts you track, not all of X: an association, not a cause or a prediction.";
 
 /**
- * Day 61: shown wherever a comparison feeds a recommendation. X doesn't say
- * when another account's numbers were read, so Scout uses the earliest moment
- * it could have read them (a lower bound), and most posts are read too soon.
+ * Day 61: shown wherever a comparison feeds a recommendation. Day 62.5:
+ * readings now carry their read time; older ones only a bound (when the post
+ * was first cached), and those aren't compared (62.5.1). Most posts are
+ * still read too soon.
  */
 export const COMPARABILITY_NOTE =
-  "Scout only knows the earliest time it could have read another account's numbers, not when they were last updated, so \"read at a similar age\" is approximate. Most posts are read too soon after posting to compare, so many patterns stay unproven.";
+  "Scout records when it reads each post's numbers; posts read before it started recording that (and CSV imports) only have an approximate read time, so they're counted but not compared. Scout reads most posts once, soon after posting, without paying to re-read them later, so few posts are read 7+ days after posting and many patterns stay unproven.";
+
+/**
+ * Day 62.5: of the posts with engagement numbers, how many have a recorded
+ * read time, only an earliest possible one, or none. Shown next to the
+ * comparability note so the label matches the data behind it.
+ */
+export function readingCoverage(posts: Pick<PatternPost, "engagement" | "metricsAt" | "metricsExact">[]): { exact: number; approximate: number; unknown: number } {
+  const withNumbers = posts.filter((p) => p.engagement !== null);
+  const exact = withNumbers.filter((p) => p.metricsAt !== null && p.metricsExact === true).length;
+  const approximate = withNumbers.filter((p) => p.metricsAt !== null && p.metricsExact !== true).length;
+  return { exact, approximate, unknown: withNumbers.length - exact - approximate };
+}
+
+export function readingCoverageText({ exact, approximate, unknown }: ReturnType<typeof readingCoverage>): string | null {
+  const total = exact + approximate + unknown;
+  if (total === 0) return null;
+  const parts = [`${exact} with a recorded read time`];
+  if (approximate) parts.push(`${approximate} with only an approximate read time (not compared)`);
+  if (unknown) parts.push(`${unknown} with an unknown read time (not compared)`);
+  return `Of ${total} posts with engagement numbers: ${parts.join(", ")}.`;
+}
 
 // ---- Personal fit ----------------------------------------------------------------------
 

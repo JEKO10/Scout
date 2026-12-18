@@ -91,7 +91,7 @@ export async function getFetchState(
   return row ?? { fresh: false, locked: false };
 }
 
-function toCacheRow(post: NormalizedCandidatePost, authorPlatformUserId: string) {
+function toCacheRow(post: NormalizedCandidatePost, authorPlatformUserId: string, observedAt: Date) {
   const { own, quoted } = splitQuotedPost(post.content);
   return {
     platformPostId: post.platformPostId,
@@ -103,21 +103,33 @@ function toCacheRow(post: NormalizedCandidatePost, authorPlatformUserId: string)
     referencedPostIds: post.referencedPostIds ?? [],
     quotedContent: quoted,
     metrics: post.metrics ?? null,
+    // Day 62.5: when these numbers were read, written with them; no numbers, no read time
+    metricsFetchedAt: post.metrics ? observedAt : null,
     postedAt: post.postedAt,
   };
 }
+
+/**
+ * Day 62.5: a reading replaces the stored metrics only when it is newer than
+ * the stored one (or the stored one's time is unknown). An older response
+ * that lands late, e.g. from a worker whose lock expired, never overwrites a
+ * newer reading, and numbers and their read time always move together.
+ */
+const newerReading = sql`excluded."metricsFetchedAt" is not null and excluded."metrics" is not null and (${xPostsTable.metricsFetchedAt} is null or excluded."metricsFetchedAt" > ${xPostsTable.metricsFetchedAt})`;
 
 /**
  * A successful fetch, in one transaction: cache the posts, then move the
  * shared cursor and release the lock. The cursor only moves while this
  * worker still holds the lock; a worker whose lock expired caches its posts
  * (harmless, they're keyed by ID) but leaves the cursor to the new holder.
+ * `observedAt`: when X's response with these posts arrived (their metrics' read time).
  */
 export async function completeFetch(
   platformUserId: string,
   token: string,
   posts: NormalizedCandidatePost[],
   cursor: XScanCursor | null,
+  observedAt: Date,
 ): Promise<{ cursorMoved: boolean }> {
   const release = db
     .update(xAccountsTable)
@@ -140,13 +152,14 @@ export async function completeFetch(
   const [, released] = await db.batch([
     db
       .insert(xPostsTable)
-      .values(posts.map((post) => toCacheRow(post, platformUserId)))
+      .values(posts.map((post) => toCacheRow(post, platformUserId, observedAt)))
       .onConflictDoUpdate({
         target: xPostsTable.platformPostId,
-        // Metrics keep growing; text can be edited; a later read may carry the quote
+        // Metrics keep growing (newer reading wins); text can be edited; a later read may carry the quote
         set: {
           content: sql`excluded."content"`,
-          metrics: sql`excluded."metrics"`,
+          metrics: sql`case when ${newerReading} then excluded."metrics" else ${xPostsTable.metrics} end`,
+          metricsFetchedAt: sql`case when ${newerReading} then excluded."metricsFetchedAt" else ${xPostsTable.metricsFetchedAt} end`,
           quotedContent: sql`coalesce(excluded."quotedContent", ${xPostsTable.quotedContent})`,
         },
       }),

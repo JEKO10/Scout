@@ -67,16 +67,15 @@ export async function importOwnPosts(
       content: post.content,
       url: post.url,
       publishedAt: post.postedAt,
-      metrics: {
-        likes: post.metrics?.likes ?? 0,
-        replies: post.metrics?.replies ?? 0,
-        reposts: post.metrics?.reposts ?? 0,
-        impressions: post.metrics?.impressions,
-      },
+      // Day 62.5.1: no counts in the export, no reading (never zeros)
+      metrics:
+        post.metrics?.likes !== undefined && post.metrics.replies !== undefined && post.metrics.reposts !== undefined
+          ? { likes: post.metrics.likes, replies: post.metrics.replies, reposts: post.metrics.reposts, impressions: post.metrics.impressions }
+          : null,
       kind: post.kind === "repost" ? undefined : post.kind,
       replyToPostId: post.kind === "reply" ? (post.referencedPostIds?.[0] ?? null) : null,
       metricsSource: "csv_import" as const,
-      metricsFetchedAt: new Date(),
+      ...(post.metrics?.likes !== undefined && post.metrics.replies !== undefined && post.metrics.reposts !== undefined && { metricsFetchedAt: new Date() }),
     })),
   );
   await markSocialAccountSynced(account.id);

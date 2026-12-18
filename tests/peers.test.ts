@@ -75,7 +75,7 @@ test("relevance: size decides direct vs aspirational; unknown size stays unknown
 /** Numbers read 3 days after posting (a settled reading); findings are computed 4 days after the newest post */
 function stat(overrides: Partial<PeerStat>): PeerStat {
   const postedAt = overrides.postedAt ?? new Date();
-  return { postedAt, lengthBucket: "standard", hookType: "statement", topics: [], likes: 10, replies: 2, reposts: 1, impressions: 1000, metricsAt: new Date(postedAt.getTime() + 3 * DAY), ...overrides };
+  return { postedAt, lengthBucket: "standard", hookType: "statement", topics: [], likes: 10, replies: 2, reposts: 1, impressions: 1000, metricsAt: new Date(postedAt.getTime() + 3 * DAY), metricsExact: true, ...overrides };
 }
 const LATER = () => new Date(Date.now() + 4 * DAY);
 
@@ -114,7 +114,7 @@ test("peer patterns: within one account; short periods and single outliers lower
 function finding(overrides: Partial<PeerFinding> = {}): PeerFinding {
   return {
     dimension: "hook", group: "question", metric: "replies", direction: "higher", groupMedian: 9, restMedian: 2, groupN: 9, restN: 12, lift: 3.5,
-    first: new Date(Date.now() - 40 * DAY), last: new Date(), confidence: "moderate", outlierSensitive: false, ...overrides,
+    first: new Date(Date.now() - 40 * DAY), last: new Date(), confidence: "moderate", outlierSensitive: false, approximateReadings: 0, ...overrides,
   };
 }
 
@@ -246,6 +246,8 @@ async function cachedPeerAccount(handle: string, { followers = 4_000, days = 40,
       postedAt: new Date(now - ((i * days) / posts) * DAY),
       // Day 61: a scan read it 3 days after posting (a settled reading); the newest is still too young to compare
       fetchedAt: new Date(Math.min(now, now - ((i * days) / posts) * DAY + 3 * DAY)),
+      // Day 62.5.1: read at a recorded time (approximate readings aren't compared)
+      metricsFetchedAt: new Date(Math.min(now, now - ((i * days) / posts) * DAY + 3 * DAY)),
     });
   }
   return userId;

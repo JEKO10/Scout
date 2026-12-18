@@ -78,6 +78,8 @@ const post = (peerId: string, extra: Partial<CompetitorPost> = {}): CompetitorPo
   reposts: 1,
   // Day 61: numbers read 60 hours after posting (a settled reading in the first week)
   metricsReadFrom: new Date(NOW.getTime() - 12 * HOUR),
+  // Day 62.5.1: at a recorded time (approximate readings are counted, not compared)
+  metricsExact: true,
   formats: [],
   topics: [],
   ...extra,

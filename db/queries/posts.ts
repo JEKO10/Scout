@@ -16,20 +16,30 @@ export async function savePosts(
 ): Promise<void> {
   if (posts.length === 0) return;
 
+  const p = postsTable;
+  // Day 62.5: a reading replaces the stored one only when it has a read time
+  // and is newer, or is an X API reading replacing a CSV one (exact beats
+  // approximate). A CSV export never replaces an X API reading: its numbers
+  // are from whenever the export was made, not from the import time.
+  const replaces = sql`excluded."metrics" is not null and excluded."metricsFetchedAt" is not null and (
+    (excluded."metricsSource" = 'x_api' and ${p.metricsSource} is distinct from 'x_api')
+    or (${p.metricsSource} is distinct from 'x_api' or excluded."metricsSource" = 'x_api')
+      and (${p.metricsFetchedAt} is null or excluded."metricsFetchedAt" > ${p.metricsFetchedAt})
+  )`;
   await db
     .insert(postsTable)
     .values(posts.map((post) => ({ socialAccountId, ...post })))
     .onConflictDoUpdate({
       target: [postsTable.socialAccountId, postsTable.platformPostId],
-      // Text can be edited and metrics keep growing; refresh both
+      // Text can be edited and metrics keep growing; refresh both (metrics: newer reading only)
       set: {
         content: sql`excluded."content"`,
-        metrics: sql`excluded."metrics"`,
+        metrics: sql`case when ${replaces} then excluded."metrics" else ${p.metrics} end`,
         // Day 33: keep what was known when a source doesn't say
         kind: sql`coalesce(excluded."kind", ${postsTable.kind})`,
         replyToPostId: sql`coalesce(excluded."replyToPostId", ${postsTable.replyToPostId})`,
-        metricsSource: sql`coalesce(excluded."metricsSource", ${postsTable.metricsSource})`,
-        metricsFetchedAt: sql`coalesce(excluded."metricsFetchedAt", ${postsTable.metricsFetchedAt})`,
+        metricsSource: sql`case when ${replaces} then excluded."metricsSource" else ${p.metricsSource} end`,
+        metricsFetchedAt: sql`case when ${replaces} then excluded."metricsFetchedAt" else ${p.metricsFetchedAt} end`,
         // Returned again: it exists
         unavailableAt: null,
         updatedAt: new Date(),

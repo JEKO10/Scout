@@ -34,25 +34,39 @@ export function normalizeXUserCounts(user: XApiUser): NormalizedProfileCounts {
 
 export function normalizeXPost(tweet: XApiTweet, handle: string): NormalizedPost {
   const kind = tweetKind(tweet);
+  const metrics = normalizeXPublicMetrics(tweet);
   return {
     platformPostId: tweet.id,
     content: tweet.note_tweet?.text ?? tweet.text,
     url: `https://x.com/${handle}/status/${tweet.id}`,
     publishedAt: tweet.created_at ? new Date(tweet.created_at) : new Date(),
-    metrics: {
-      likes: tweet.public_metrics?.like_count ?? 0,
-      replies: tweet.public_metrics?.reply_count ?? 0,
-      reposts:
-        (tweet.public_metrics?.retweet_count ?? 0) +
-        (tweet.public_metrics?.quote_count ?? 0),
-      impressions: tweet.public_metrics?.impression_count,
-      ...(tweet.public_metrics && { quotes: tweet.public_metrics.quote_count }),
-      ...(tweet.public_metrics?.bookmark_count !== undefined && { bookmarks: tweet.public_metrics.bookmark_count }),
-    },
+    metrics,
     kind: kind === "repost" ? undefined : kind,
     replyToPostId: tweet.referenced_tweets?.find((ref) => ref.type === "replied_to")?.id ?? null,
     metricsSource: "x_api",
-    metricsFetchedAt: new Date(),
+    // A read time only for numbers that were read
+    ...(metrics && { metricsFetchedAt: new Date() }),
+  };
+}
+
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+/**
+ * Day 62.5.1: X's public counts, or null when X didn't return them. A missing
+ * count is never a made-up zero (a real zero stays a reading). A partial
+ * response (any of likes, replies, reposts or quotes missing) is treated as
+ * no reading at all, so it never replaces a complete one or gets compared.
+ */
+export function normalizeXPublicMetrics(tweet: XApiTweet): NormalizedPost["metrics"] {
+  const m = tweet.public_metrics;
+  if (!m || !isCount(m.like_count) || !isCount(m.reply_count) || !isCount(m.retweet_count) || !isCount(m.quote_count)) return null;
+  return {
+    likes: m.like_count,
+    replies: m.reply_count,
+    reposts: m.retweet_count + m.quote_count,
+    quotes: m.quote_count,
+    ...(isCount(m.impression_count) && { impressions: m.impression_count }),
+    ...(isCount(m.bookmark_count) && { bookmarks: m.bookmark_count }),
   };
 }
 
@@ -112,6 +126,6 @@ export function normalizeXCandidatePost(
     kind,
     ...(kind === "quote" && { quotedPostIncluded: Boolean(quotedText) }),
     referencedPostIds: tweet.referenced_tweets?.map((ref) => ref.id) ?? [],
-    metrics: post.metrics,
+    metrics: post.metrics ?? undefined,
   };
 }

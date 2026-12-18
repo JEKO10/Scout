@@ -60,6 +60,8 @@ export type CompetitorPost = {
   reposts: number | null;
   /** Day 60.1: the earliest its numbers could have been read (first cached); null or missing: unknown */
   metricsReadFrom?: Date | null;
+  /** Day 62.5: true when metricsReadFrom is the recorded read time, not only a lower bound */
+  metricsExact?: boolean;
   /** Null: recorded before formats existed and the text is gone (unknown, not "none") */
   formats: ContentFormat[] | null;
   /** The user's topic labels found in the post */
@@ -95,6 +97,7 @@ export function toPatternPost(post: CompetitorPost): PatternPost {
     storedFormats: post.formats,
     engagement: publicEngagement(post),
     metricsAt: post.metricsReadFrom ?? null,
+    metricsExact: post.metricsExact === true,
   };
 }
 const round = (value: number | null) => (value === null ? null : Math.round(value * 10) / 10);

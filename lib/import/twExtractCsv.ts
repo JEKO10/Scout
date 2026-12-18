@@ -53,7 +53,20 @@ const KINDS: Record<string, PostKind> = {
 const decodeEntities = (text: string) =>
   text.replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
 
-const count = (value: string | undefined) => Number(value) || 0;
+/** Day 62.5.1: a blank or unreadable cell is a missing count, never a zero */
+const count = (value: string | undefined): number | undefined => {
+  if (value === undefined || value.trim() === "") return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+};
+
+/** The post's counts, or none when the export lacks likes, replies, reposts or quotes (a partial row is not a reading) */
+function csvMetrics(record: Record<string, string>): NormalizedCandidatePost["metrics"] {
+  const [likes, replies, retweets, quotes] = [record["Favorite Count"], record["Reply Count"], record["Retweet Count"], record["Quote Count"]].map(count);
+  if (likes === undefined || replies === undefined || retweets === undefined || quotes === undefined) return undefined;
+  const impressions = count(record["View Count"]);
+  return { likes, replies, reposts: retweets + quotes, ...(impressions !== undefined && { impressions }) };
+}
 
 export const REQUIRED_COLUMNS = ["ID", "Text", "Author Username", "Created At"];
 
@@ -80,12 +93,7 @@ export function parseTwExtractCsv(text: string): NormalizedCandidatePost[] {
         url: record["Tweet URL"] || `https://x.com/${handle}/status/${record.ID}`,
         postedAt,
         kind: KINDS[record.Type] ?? "post",
-        metrics: {
-          likes: count(record["Favorite Count"]),
-          replies: count(record["Reply Count"]),
-          reposts: count(record["Retweet Count"]) + count(record["Quote Count"]),
-          impressions: count(record["View Count"]),
-        },
+        metrics: csvMetrics(record),
       };
     })
     .filter((post) => !Number.isNaN(post.postedAt.getTime()));

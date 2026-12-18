@@ -13,6 +13,7 @@ import {
   pgTable,
   primaryKey,
   real,
+  smallint,
   text,
   timestamp,
   unique,
@@ -718,6 +719,12 @@ export const xPostsTable = pgTable(
     postedAt: timestamp({ withTimezone: true }).notNull(),
     /** When Scout first cached it */
     fetchedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Day 62.5: when `metrics` were read from X (the successful response that
+     * carried them), written with them. Null: cached before Day 62.5, the read
+     * time is unknown (`fetchedAt` is only a lower bound).
+     */
+    metricsFetchedAt: timestamp({ withTimezone: true }),
   },
   (t) => [index().on(t.authorPlatformUserId, t.postedAt.desc())],
 );
@@ -1293,6 +1300,57 @@ export const trendsTable = pgTable(
 
 export type Trend = typeof trendsTable.$inferSelect;
 
+/**
+ * Day 62.5: one aggregate row per trend per day, written after each
+ * successful scan's trend computation (lib/trends/history). Today's row is
+ * provisional (later scans the same day replace it); past days are never
+ * rewritten. No post IDs, authors or text: counts only. Kept 35 days.
+ */
+export const trendSnapshotsTable = pgTable(
+  "trend_snapshots",
+  {
+    profileId: uuid()
+      .notNull()
+      .references(() => profilesTable.id, { onDelete: "cascade" }),
+    /** trends.key at the time: the same normalized label */
+    trendKey: text().notNull(),
+    /** UTC day */
+    day: date({ mode: "string" }).notNull(),
+    label: text().notNull(),
+    /** Normalized labels clustered into it, to follow a trend whose key changed */
+    memberKeys: text().array().notNull().default(sql`'{}'::text[]`),
+    /** When this row was computed; a later computation the same day replaces it, an older one never does */
+    computedAt: timestamp({ withTimezone: true }).notNull(),
+    /** Posts on this UTC day (up to computedAt) */
+    postsOnDay: integer().notNull(),
+    /** Posts in the trend's observation window */
+    postsInWindow: integer().notNull(),
+    postsLast24h: integer().notNull(),
+    authorCount: integer().notNull(),
+    status: trendStatusEnum().notNull(),
+    confidence: trendConfidenceEnum().notNull(),
+    /** The momentum comparison had comparable scan coverage */
+    comparable: boolean().notNull(),
+    /** Distinct UTC hours with a successful scan on this day (up to computedAt) */
+    scanHours: smallint().notNull(),
+    /** Watched accounts + active discovery topics at the time; null: unknown */
+    sourceCount: smallint(),
+    lastPostAt: timestamp({ withTimezone: true }).notNull(),
+    /** Detection method version: a change makes days before and after not directly comparable */
+    method: smallint().notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ columns: [t.profileId, t.trendKey, t.day] }),
+    index().on(t.day),
+    check(
+      "trend_snapshots_counts",
+      sql`${t.postsOnDay} >= 0 and ${t.postsInWindow} >= 0 and ${t.postsLast24h} >= 0 and ${t.authorCount} >= 0 and ${t.scanHours} between 0 and 24`,
+    ),
+  ],
+);
+
+export type TrendSnapshot = typeof trendSnapshotsTable.$inferSelect;
+
 export const contentGoalEnum = pgEnum("content_goal", [
   "grow_audience",
   "build_authority",
@@ -1653,6 +1711,8 @@ export const peerPostStatsTable = pgTable(
     reposts: integer(),
     impressions: integer(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** Day 62.5: when these metrics were read from X (copied from x_posts, never "now"); null: unknown, recorded before Day 62.5 */
+    metricsFetchedAt: timestamp({ withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.peerId, t.platformPostId] }), index().on(t.peerId, t.postedAt)],
 );

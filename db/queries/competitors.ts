@@ -32,6 +32,8 @@ export async function competitorPostRows(profileId: string, now = new Date(), { 
       reposts: peerPostStatsTable.reposts,
       text: xPostsTable.content,
       url: xPostsTable.url,
+      /** Day 62.5: when these numbers were read from X; null: recorded before Day 62.5 */
+      metricsFetchedAt: peerPostStatsTable.metricsFetchedAt,
       /** When Scout first cached the post: the earliest its numbers could have been read (null once the text is gone) */
       fetchedAt: xPostsTable.fetchedAt,
     })

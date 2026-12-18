@@ -9,6 +9,7 @@ import { InfoHint } from "@/components/InfoHint";
 import { OpenConversationLink } from "@/components/trends/OpenConversationLink";
 import { TrendActions } from "@/components/trends/TrendActions";
 import { TrendBars } from "@/components/trends/TrendBars";
+import { TrendHistory } from "@/components/trends/TrendHistory";
 import { TrendEvidence, TrendNextStep } from "@/components/trends/TrendRead";
 import { getTrend, getTrendPosts } from "@/db/queries/trends";
 import { requireProfile } from "@/lib/auth/session";
@@ -20,6 +21,7 @@ import { CONFIDENCE_LABEL, momentumText, opportunityExplanation } from "@/lib/tr
 import { LIFECYCLE_LABEL, liveBreakdown, PROMOTABLE, RELEVANCE_LABEL } from "@/lib/trends/lifecycle";
 import { track } from "@/services/analytics/track";
 import { loadContentPatterns } from "@/services/content/patterns";
+import { loadTrendHistory } from "@/services/trends/history";
 import { insightIsStale } from "@/services/trends/insight";
 import { loadTrendView } from "@/services/trends/view";
 
@@ -50,7 +52,12 @@ async function TrendDetail({ params }: PageProps<"/trends/[id]">) {
   await track("trend_viewed", { profileId: profile.id });
 
   const now = new Date();
-  const [posts, { read }] = await Promise.all([getTrendPosts(profile.id, trend.representativeCandidateIds), loadTrendView(profile, trend, now)]);
+  const [posts, { read }, history] = await Promise.all([
+    getTrendPosts(profile.id, trend.representativeCandidateIds),
+    loadTrendView(profile, trend, now),
+    // Day 62.5: the last 30 days, context only (the lifecycle above doesn't change)
+    loadTrendHistory(profile.id, trend, now),
+  ]);
   // Day 60: how to write about it, only for a trend Scout would put forward and only from real evidence.
   // Day 60.1: patterns are read only for such a trend (a cooling one never shows a suggestion)
   const promotable = PROMOTABLE.has(read.lifecycle.lifecycle);
@@ -127,6 +134,8 @@ async function TrendDetail({ params }: PageProps<"/trends/[id]">) {
           </h2>
           <p className="memory-note">{momentumText(trend.momentum)}</p>
           <TrendBars counts={trend.dailyCounts} />
+          <h3 className="eyebrow">Last 30 days</h3>
+          <TrendHistory history={history} />
           <TrendEvidence evidence={read.evidence} />
           <ul className="memory-list">
             <li>

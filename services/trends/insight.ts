@@ -120,8 +120,8 @@ export async function generateTrendInsight(profile: Profile, trendId: string): P
         id: candidate.id,
         author: `@${candidate.authorHandle}`,
         postedAt: candidate.postedAt.toISOString(),
-        replies: candidate.metrics?.replies ?? 0,
-        likes: candidate.metrics?.likes ?? 0,
+        replies: candidate.metrics?.replies ?? null,
+        likes: candidate.metrics?.likes ?? null,
         text: candidate.content,
       })),
     };

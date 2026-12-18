@@ -10,6 +10,7 @@ import {
 } from "@/db/queries/cleanup";
 import { deleteOldAnalyticsEvents } from "@/db/queries/compliance";
 import { deleteOldPeerStats } from "@/db/queries/peers";
+import { deleteExpiredTrendSnapshots } from "@/db/queries/trends";
 import { isMissingSchemaError, missingSchemaMessage } from "@/db/schemaErrors";
 import {
   ANALYTICS_RETENTION_DAYS,
@@ -17,6 +18,7 @@ import {
   RATE_LIMIT_RETENTION_HOURS,
   RETENTION_BATCH,
 } from "@/lib/compliance/retention";
+import { TREND_HISTORY } from "@/lib/trends/history";
 import { resumeAccountDeletions } from "@/services/account/deleteAccount";
 import { applyRetention } from "@/services/compliance/xCompliance";
 
@@ -32,6 +34,7 @@ import { applyRetention } from "@/services/compliance/xCompliance";
  * - Expired X fetch locks: cleared on every pass.
  * - Peer post stats (Day 35, numbers only, no text): 90 days after the post.
  * - Automation runs, closed queue items and read notifications (Day 36): 90 days.
+ * - Trend snapshots (Day 62.5, daily aggregates, no post IDs or text): 35 days.
  * Scored candidates, opportunities, replies and runs are user data: never
  * deleted by cleanup.
  */
@@ -43,8 +46,8 @@ export const RETENTION = {
   batch: 1_000,
 };
 
-export async function runCleanup() {
-  const [cachedPosts, rejectedCandidates, jobs, locks, peerStats, automationRecords] = await Promise.all([
+export async function runCleanup(now = new Date()) {
+  const [cachedPosts, rejectedCandidates, jobs, locks, peerStats, automationRecords, trendSnapshots] = await Promise.all([
     deleteExpiredCachedPosts(RETENTION.cachedPostDays, RETENTION.batch),
     deleteOldRejectedCandidates(RETENTION.rejectedCandidateDays, RETENTION.batch),
     deleteOldJobs(RETENTION.finishedJobDays, RETENTION.batch),
@@ -61,8 +64,19 @@ export async function runCleanup() {
       console.error(missingSchemaMessage("Automation cleanup", "20261118195718_automation_scout"));
       return null;
     }),
+    // Day 62.5: trend snapshots, 35 days
+    deleteExpiredTrendSnapshots(trendSnapshotCutoff(now), TREND_HISTORY.cleanupBatch).catch((error: unknown) => {
+      if (!isMissingSchemaError(error)) throw error;
+      console.error(missingSchemaMessage("Trend snapshot cleanup", "20261218104839_trend_snapshots"));
+      return null;
+    }),
   ]);
-  return { cachedPosts, rejectedCandidates, jobs, locks, peerStats, automationRecords, ...(await runHourlyRetention()) };
+  return { cachedPosts, rejectedCandidates, jobs, locks, peerStats, automationRecords, trendSnapshots, ...(await runHourlyRetention()) };
+}
+
+/** The first UTC day kept: rows of days before it are deleted */
+export function trendSnapshotCutoff(now: Date): string {
+  return new Date(now.getTime() - TREND_HISTORY.retentionDays * 86_400_000).toISOString().slice(0, 10);
 }
 
 /**

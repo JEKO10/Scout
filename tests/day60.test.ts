@@ -84,6 +84,8 @@ const post = (author: string, text: string | null, engagement: number | null, ho
   storedFormats: null,
   engagement,
   metricsAt: new Date(Math.min(at(hoursAgo).getTime() + 60 * HOUR, NOW.getTime())),
+  // Day 62.5: a recorded read time (approximate ones are covered in day625)
+  metricsExact: true,
 });
 
 /** Authors with a usual post of `usual`, plus pattern posts at `usual × lift` */
@@ -243,7 +245,7 @@ test("evidence: missing engagement stays missing (never zero) and weakens the ev
   assert.ok(weak.metricCoverage < PATTERNS.minCoverage);
   assert.notEqual(weak.strength, "supported");
   // PatternPost has no impressions or follower field: those are never used or estimated
-  assert.deepEqual(Object.keys(post("a", PLAIN, 1)).sort(), ["authorId", "engagement", "handle", "metricsAt", "postedAt", "storedFormats", "text"]);
+  assert.deepEqual(Object.keys(post("a", PLAIN, 1)).sort(), ["authorId", "engagement", "handle", "metricsAt", "metricsExact", "postedAt", "storedFormats", "text"]);
 });
 
 test("evidence: one prolific account can't make a pattern; each account votes once", () => {
@@ -426,6 +428,8 @@ async function tracked(profileId: string, handle: string, seeds: Seed[], { userI
       likes: seed.likes,
       replies: seed.likes === null ? null : 0,
       reposts: seed.likes === null ? null : 0,
+      // Day 62.5: read now, recorded (as a scan since Day 62.5 records it)
+      metricsFetchedAt: seed.likes === null ? null : new Date(),
     });
   }
   return { peer, ids, userId };
@@ -491,6 +495,7 @@ test("DB: own posts stay separate; isolation between profiles; the peer refresh 
       metrics: { likes: i < 4 ? 40 : 10, replies: 0, reposts: 0 },
       publishedAt: new Date(Date.now() - (80 + i) * HOUR),
       kind: "post" as const,
+      metricsSource: "x_api" as const,
       metricsFetchedAt: new Date(),
     })),
   );

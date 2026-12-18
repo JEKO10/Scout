@@ -130,6 +130,8 @@ export type PeerStat = {
   impressions: number | null;
   /** Day 61: the earliest its numbers could have been read (first cached); null: unknown, never compared */
   metricsAt: Date | null;
+  /** Day 62.5: true when metricsAt is the recorded read time, not a lower bound */
+  metricsExact?: boolean;
 };
 
 type PeerMetric = "impressions" | "replies" | "engagement_rate";
@@ -158,6 +160,8 @@ export type PeerFinding = {
   /** Within this account only: sample size, span and outlier sensitivity */
   confidence: Confidence;
   outlierSensitive: boolean;
+  /** Day 62.5.1: group posts left out because their read time is only approximate (never compared) */
+  approximateReadings: number;
 };
 
 /**
@@ -173,19 +177,27 @@ export type PeerFinding = {
 export function peerFindings(all: PeerStat[], now: Date): PeerFinding[] {
   const since = now.getTime() - PEER_STATS_WINDOW_MS;
   const bandOf = new Map<PeerStat, ObservationBand>(all.map((s) => [s, observationBand(s, now)]));
-  const stats = all.filter((s) => s.postedAt.getTime() >= since && !["early", "unknown"].includes(bandOf.get(s)!));
+  const inWindow = all.filter((s) => s.postedAt.getTime() >= since && !["early", "unknown"].includes(bandOf.get(s)!));
+  // Day 62.5.1: only readings at a recorded time; an approximate one could sit in the wrong band
+  const stats = inWindow.filter((s) => s.metricsExact === true);
+  const approximate = inWindow.filter((s) => s.metricsExact !== true);
   if (stats.length < Math.max(PEER_MIN_POSTS, MIN_TOTAL)) return [];
   const times = stats.map((s) => s.postedAt.getTime());
   const first = new Date(Math.min(...times));
   const last = new Date(Math.max(...times));
   const spanDays = Math.floor((last.getTime() - first.getTime()) / DAY_MS) + 1;
-  const keyed: { dimension: PeerFinding["dimension"]; groups: Map<string, PeerStat[]> }[] = [
-    { dimension: "length", groups: groupBy(stats, (s) => [s.lengthBucket]) },
-    { dimension: "hook", groups: groupBy(stats, (s) => [s.hookType]) },
-    { dimension: "topic", groups: groupBy(stats, (s) => s.topics) },
-  ];
+  const keysOf: Record<PeerFinding["dimension"], (s: PeerStat) => string[]> = {
+    length: (s) => [s.lengthBucket],
+    hook: (s) => [s.hookType],
+    topic: (s) => s.topics,
+  };
+  const keyed = (["length", "hook", "topic"] as const).map((dimension) => ({
+    dimension,
+    groups: groupBy(stats, keysOf[dimension]),
+    leftOut: groupBy(approximate, keysOf[dimension]),
+  }));
   const findings: PeerFinding[] = [];
-  for (const { dimension, groups } of keyed) {
+  for (const { dimension, groups, leftOut } of keyed) {
     for (const metric of ["replies", "engagement_rate", "impressions"] as PeerMetric[]) {
       let best: PeerFinding | null = null;
       for (const [group, members] of groups) {
@@ -217,6 +229,7 @@ export function peerFindings(all: PeerStat[], now: Date): PeerFinding[] {
         let confidence: Confidence = smaller >= 15 ? "good" : smaller >= 8 ? "moderate" : "limited";
         if (spanDays < MIN_SPAN_DAYS) confidence = confidence === "good" ? "moderate" : "limited";
         if (outlierSensitive) confidence = "limited";
+        const approximateReadings = leftOut.get(group)?.length ?? 0;
         const finding: PeerFinding = {
           dimension,
           group,
@@ -231,6 +244,7 @@ export function peerFindings(all: PeerStat[], now: Date): PeerFinding[] {
           last,
           confidence,
           outlierSensitive,
+          approximateReadings,
         };
         if (!best || Math.abs(lift) > Math.abs(best.lift)) best = finding;
       }
@@ -309,7 +323,7 @@ export function peerEvidence(
       const detail = support
         .map(
           (s) =>
-            `@${s.handle}: median ${showValue(s.finding.metric, s.finding.groupMedian)} vs ${showValue(s.finding.metric, s.finding.restMedian)} for its posts read at a similar age (${s.finding.groupN} vs ${s.finding.restN} posts, ${day(s.finding.first)}–${day(s.finding.last)})${s.finding.outlierSensitive ? ", depends on one post" : ""}`,
+            `@${s.handle}: median ${showValue(s.finding.metric, s.finding.groupMedian)} vs ${showValue(s.finding.metric, s.finding.restMedian)} for its posts read at a similar age (${s.finding.groupN} vs ${s.finding.restN} posts, ${day(s.finding.first)}–${day(s.finding.last)})${s.finding.outlierSensitive ? ", depends on one post" : ""}${s.finding.approximateReadings ? `, ${s.finding.approximateReadings} more left out (approximate read time)` : ""}`,
         )
         .join("; ");
       const who = category === "direct" ? "direct peers" : category === "aspirational" ? "aspirational accounts (much larger, not a benchmark)" : "peers of unknown comparability";

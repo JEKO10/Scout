@@ -358,7 +358,9 @@ async function runScoutCharged(
     }
     // Day 29 Trend Scout: regroup this user's stored posts (no API calls)
     try {
-      await computeTrends(profileId);
+      // Day 62.5.1: a scan cut short (failed accounts, a budget or X stop, skipped scoring) never clears today's history
+      const complete = failures.length === 0 && !context.usage.stoppedReason && !stats.scoring?.skippedReason;
+      await computeTrends(profileId, new Date(), { complete });
     } catch (error) {
       console.error("Trend computation failed", run.id, error instanceof Error ? error.message : error);
     }

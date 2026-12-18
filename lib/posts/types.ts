@@ -16,6 +16,7 @@ export type NormalizedPost = {
   content: string;
   url: string;
   publishedAt: Date;
+  /** Day 62.5.1: null when the source didn't return the counts (never zeros) */
   metrics: {
     likes: number;
     replies: number;
@@ -23,7 +24,7 @@ export type NormalizedPost = {
     quotes?: number;
     bookmarks?: number;
     impressions?: number;
-  };
+  } | null;
   /** Day 33: what X says it is; replies carry the post they answer */
   kind?: "post" | "reply" | "quote";
   replyToPostId?: string | null;

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, type SQL, sql } from "drizzle-orm";
 
 import db from "@/db";
 import {
@@ -13,12 +13,16 @@ import {
   peerPostStatsTable,
   postsTable,
   scoutCandidatesTable,
+  trendSnapshotsTable,
   trendsTable,
   type XComplianceJob,
   xComplianceJobsTable,
   xPostsTable,
 } from "@/db/schema";
+import { isMissingSchemaError } from "@/db/schemaErrors";
 import type { THIRD_PARTY_RETENTION_DAYS } from "@/lib/compliance/retention";
+import { normalizeLabel, OBSERVATION_DAYS } from "@/lib/trends/detect";
+import { TREND_HISTORY } from "@/lib/trends/history";
 
 /**
  * Day 62.1: a lead's Day 62 assessment keeps words copied from the post;
@@ -50,6 +54,8 @@ export type RemovalCounts = {
   /** Day 51: derived numbers of removed competitor posts */
   peerStats?: number;
   trendTexts?: number;
+  /** Day 62.5.1: daily trend history rows the removed posts may have been counted in */
+  trendSnapshots?: number;
 };
 
 const DAY = 86_400_000;
@@ -71,6 +77,13 @@ export async function removeXContent(
   const match = (postCol: typeof xPostsTable.platformPostId, authorCol: typeof xPostsTable.authorPlatformUserId | null) =>
     sql`(${postIds.length ? inArray(postCol, postIds) : sql`false`} or ${authorCol && authorIds.length ? inArray(authorCol, authorIds) : sql`false`})`;
   const removed = { contentRemovedAt: now, contentRemovedReason: reason };
+
+  // Day 62.5.1: first, and found from every matching candidate (already cleared ones too), so a
+  // failure anywhere below leaves what a retry needs: the job applies the same IDs again.
+  // Retention only expires text Scout kept long enough; the post still exists on X.
+  if (reason !== "retention") {
+    counts.trendSnapshots = await removeTrendSnapshotsOf(match(scoutCandidatesTable.platformPostId as never, scoutCandidatesTable.authorPlatformUserId as never), now);
+  }
 
   counts.cache = (
     await db
@@ -134,6 +147,48 @@ export async function removeXContent(
   ).length;
   counts.trendTexts = await clearTrendTexts(candidates.map((row) => row.id));
   return counts;
+}
+
+/**
+ * Day 62.5.1: X's terms count copies and derivative works of a post as X
+ * Content, and don't say whether counts derived from it may outlive it. So,
+ * conservatively, a removed post takes with it every daily history row it
+ * may have been counted in: the user's trends whose labels include the
+ * post's topic, on each day it was inside the observation window. Snapshots
+ * hold no post IDs; the candidate row (profile, topic, posting time) says
+ * where it could be. Candidate rows are never deleted while their history
+ * can exist (only with the account), and their topic never changes after
+ * scoring. Rows written with another detection method (other member keys)
+ * can't be matched by label: in the window they all go. Idempotent: a retry
+ * finds nothing left to remove. Days with nothing left show as "not recorded".
+ */
+async function removeTrendSnapshotsOf(matches: SQL, now: Date): Promise<number> {
+  const since = new Date(now.getTime() - (TREND_HISTORY.retentionDays + OBSERVATION_DAYS + 1) * DAY);
+  const rows = await db
+    .select({ profileId: scoutCandidatesTable.profileId, topic: scoutCandidatesTable.topic, postedAt: scoutCandidatesTable.postedAt })
+    .from(scoutCandidatesTable)
+    // Only scored candidates with a topic ever enter a trend (getTrendCandidates)
+    .where(and(matches, isNotNull(scoutCandidatesTable.topic), gte(scoutCandidatesTable.postedAt, since)));
+  const day = (time: number) => new Date(time).toISOString().slice(0, 10);
+  const targets = rows.flatMap((row) =>
+    row.topic
+      ? [{ profileId: row.profileId, key: normalizeLabel(row.topic), from: day(row.postedAt.getTime()), to: day(row.postedAt.getTime() + OBSERVATION_DAYS * DAY) }]
+      : [],
+  );
+  if (targets.length === 0) return 0;
+  const t = trendSnapshotsTable;
+  try {
+    const result = await db.execute(sql`
+      delete from ${t} s using jsonb_to_recordset(${JSON.stringify(targets)}::jsonb) as v("profileId" uuid, "key" text, "from" date, "to" date)
+      where s."profileId" = v."profileId" and s."day" between v."from" and v."to"
+        and (s."memberKeys" @> array[v."key"] or s."method" <> ${TREND_HISTORY.method})
+    `);
+    return result.rowCount ?? 0;
+  } catch (error) {
+    // Before the snapshot migration there is nothing to remove; the rest of the removal still counts
+    if (isMissingSchemaError(error)) return 0;
+    throw error;
+  }
 }
 
 /** Trend texts written from these posts (summary, reasons, AI insight); counts and labels stay */

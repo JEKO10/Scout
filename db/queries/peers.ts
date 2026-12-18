@@ -109,6 +109,11 @@ export function matchTopics(text: string, topics: string[]): string[] {
  * Copies what Scout already read for these peers (x_posts, from scans or a
  * peer refresh) into derived stats: no X call, no text kept. Metrics are
  * updated for posts seen again. Original posts and quotes only.
+ *
+ * Day 62.5: the read time comes from x_posts (when X returned the numbers),
+ * never from this copy. A newer reading replaces all four numbers and their
+ * time together; an older or unknown-time reading never replaces a known
+ * one. Rows from before Day 62.5 (both times unknown) keep the old merge.
  */
 export async function ingestPeerStats(peers: Pick<GrowthPeer, "id" | "platformUserId">[], topics: string[], now = new Date()): Promise<number> {
   if (peers.length === 0) return 0;
@@ -142,20 +147,25 @@ export async function ingestPeerStats(peers: Pick<GrowthPeer, "id" | "platformUs
         replies: post.metrics?.replies ?? null,
         reposts: post.metrics?.reposts ?? null,
         impressions: post.metrics?.impressions ?? null,
+        metricsFetchedAt: post.metrics ? post.metricsFetchedAt : null,
       })),
   );
   if (rows.length === 0) return 0;
   const t = peerPostStatsTable;
+  const newer = sql`excluded."metricsFetchedAt" is not null and (${t.metricsFetchedAt} is null or excluded."metricsFetchedAt" > ${t.metricsFetchedAt})`;
+  const metric = (column: "likes" | "replies" | "reposts" | "impressions") =>
+    sql`case when ${newer} then excluded.${sql.identifier(column)} when ${t.metricsFetchedAt} is not null then ${t[column]} else coalesce(excluded.${sql.identifier(column)}, ${t[column]}) end`;
   await db
     .insert(t)
     .values(rows)
     .onConflictDoUpdate({
       target: [t.peerId, t.platformPostId],
       set: {
-        likes: sql`coalesce(excluded."likes", ${t.likes})`,
-        replies: sql`coalesce(excluded."replies", ${t.replies})`,
-        reposts: sql`coalesce(excluded."reposts", ${t.reposts})`,
-        impressions: sql`coalesce(excluded."impressions", ${t.impressions})`,
+        likes: metric("likes"),
+        replies: metric("replies"),
+        reposts: metric("reposts"),
+        impressions: metric("impressions"),
+        metricsFetchedAt: sql`case when ${newer} then excluded."metricsFetchedAt" else ${t.metricsFetchedAt} end`,
         formats: sql`excluded."formats"`,
       },
     });
@@ -177,7 +187,9 @@ export async function getPeerStats(peerIds: string[], now = new Date()): Promise
       replies: peerPostStatsTable.replies,
       reposts: peerPostStatsTable.reposts,
       impressions: peerPostStatsTable.impressions,
-      // Day 61: when Scout first cached the post, the earliest its numbers could have been read (null once the cache expired)
+      // Day 62.5: when these numbers were read (kept after the cache expires); null: recorded before Day 62.5
+      metricsFetchedAt: peerPostStatsTable.metricsFetchedAt,
+      // Day 61: otherwise when Scout first cached the post, the earliest they could have been read (null once the cache expired)
       fetchedAt: xPostsTable.fetchedAt,
     })
     .from(peerPostStatsTable)
@@ -195,7 +207,8 @@ export async function getPeerStats(peerIds: string[], now = new Date()): Promise
         replies: row.replies,
         reposts: row.reposts,
         impressions: row.impressions,
-        metricsAt: row.fetchedAt ?? null,
+        metricsAt: row.metricsFetchedAt ?? row.fetchedAt ?? null,
+        metricsExact: row.metricsFetchedAt !== null,
       },
     ]);
   }

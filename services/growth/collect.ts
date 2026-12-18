@@ -205,7 +205,7 @@ export async function collectConnectedGrowthData(
       account.id,
       readings.map((reading) => ({
         platformPostId: reading.post.platformPostId,
-        publicMetrics: reading.post.metrics,
+        publicMetrics: reading.post.metrics ?? undefined,
         privateMetrics: reading.privateMetrics,
       })),
       now,

@@ -10,10 +10,12 @@ import { InfoHint } from "@/components/InfoHint";
 import { IcpForm } from "@/components/leads/IcpForm";
 import { LeadCard } from "@/components/leads/LeadCard";
 import { getDiscoveryTopics } from "@/db/queries/discovery";
-import { getLeadCounts, getLeads } from "@/db/queries/leads";
+import { authorHistory, getLeadCounts, getLeads } from "@/db/queries/leads";
+import { getRecentScoutRuns } from "@/db/queries/scoutRuns";
 import { requireProfile } from "@/lib/auth/session";
 import { effectiveLimits } from "@/lib/billing/plans";
 import { formatRelative } from "@/lib/format";
+import { authorRelation, CUSTOMER_FIT_LABEL, LEAD_TIMING_LABEL, leadReading, matchedExclusion, UNKNOWN_NOTE } from "@/lib/leads/intent";
 import { LEAD_INTENTS, type LeadIntent } from "@/lib/leads/types";
 
 export const metadata: Metadata = { title: "Lead Scout" };
@@ -50,7 +52,7 @@ async function Leads({ searchParams }: { searchParams: PageProps<"/leads">["sear
   const topicId = topics.some((t) => t.id === one(params.topic)) ? one(params.topic) : "";
   const savedOnly = one(params.saved) === "1";
 
-  const [leads, counts] = await Promise.all([
+  const [leads, counts, [lastRun]] = await Promise.all([
     getLeads(profile.id, {
       intent,
       minScore: minScore ? Number(minScore) : undefined,
@@ -59,7 +61,20 @@ async function Leads({ searchParams }: { searchParams: PageProps<"/leads">["sear
       saved: savedOnly,
     }),
     getLeadCounts(profile.id),
+    getRecentScoutRuns(profile.id, 1),
   ]);
+  const now = new Date();
+  const history = await authorHistory(profile.id, leads, now);
+  const excluded = profile.leadProfile?.excluded ?? [];
+  // Open opportunities first; within each group the chosen order (score or newest) stays
+  const cards = leads
+    .map((lead) => ({
+      lead,
+      reading: leadReading(lead, now, { history: history.get(lead.id), exclusion: matchedExclusion(lead.content, lead.authorHandle, excluded) }),
+    }))
+    .sort((a, b) => Number(b.reading.actionable) - Number(a.reading.actionable));
+  // Why the last scan checked no posts (no budget left, no profile, a failure): said, not hidden
+  const skipped = lastRun?.stats?.leads?.skippedReason ?? null;
   const topicNames = new Map(topics.map((t) => [t.id, t.name]));
   const filtered = Boolean(intent || minScore || days || topicId || savedOnly);
   const checksPerScan = effectiveLimits(profile.plan, profile.usageLimitOverrides).maxLeadChecksPerRun;
@@ -163,9 +178,14 @@ async function Leads({ searchParams }: { searchParams: PageProps<"/leads">["sear
             )}
           </form>
 
-          {leads.length ? (
+          {skipped && (
+            <p className="form-message" role="status">
+              Last scan checked no posts for leads: {skipped.replace(/\.$/, "")}.
+            </p>
+          )}
+          {cards.length ? (
             <div className="opportunity-feed">
-              {leads.map((lead) => (
+              {cards.map(({ lead, reading }) => (
                 <LeadCard
                   key={lead.id}
                   lead={{
@@ -183,6 +203,15 @@ async function Leads({ searchParams }: { searchParams: PageProps<"/leads">["sear
                     suggestedAction: lead.suggestedAction,
                     saved: lead.saved,
                     topicName: lead.discoveryTopicId ? (topicNames.get(lead.discoveryTopicId) ?? null) : null,
+                    signalLabel: reading.signalLabel,
+                    fitLabel: CUSTOMER_FIT_LABEL[reading.fit],
+                    timingLabel: LEAD_TIMING_LABEL[reading.timing],
+                    actionable: reading.actionable,
+                    facts: reading.facts,
+                    read: reading.read,
+                    approach: reading.approach,
+                    relation: authorRelation(history.get(lead.id), lead.id),
+                    unknownNote: UNKNOWN_NOTE,
                   }}
                 />
               ))}
@@ -202,7 +231,7 @@ async function Leads({ searchParams }: { searchParams: PageProps<"/leads">["sear
           )}
           <InfoHint text="About lead scores">
             Lead scores rank posts by customer fit, intent, problem fit, evidence and recency. They aren&apos;t a chance
-            of buying. Scout never messages anyone for you.
+            of buying. Open, recent requests are listed first. Scout never messages anyone for you.
           </InfoHint>
         </section>
       </div>

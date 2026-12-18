@@ -20,6 +20,17 @@ import {
 } from "@/db/schema";
 import type { THIRD_PARTY_RETENTION_DAYS } from "@/lib/compliance/retention";
 
+/**
+ * Day 62.1: a lead's Day 62 assessment keeps words copied from the post;
+ * they go with the post. The kind of signal and the approach (no post text)
+ * stay, so history and counts don't change.
+ */
+function withoutStatedQuotes() {
+  return sql`case when ${leadsTable.scoreBreakdown} ? 'assessment'
+    then jsonb_set(${leadsTable.scoreBreakdown}, '{assessment,stated}', '{"problem":null,"request":null,"currentSolution":null,"constraints":[]}'::jsonb)
+    else ${leadsTable.scoreBreakdown} end`;
+}
+
 // Day 40.1 X content compliance. Removing content keeps the post ID, link
 // and the user's own data around it (status, notes, their reply); it clears
 // the third-party text and the AI text written about it.
@@ -84,7 +95,7 @@ export async function removeXContent(
     .returning({ id: opportunitiesTable.id });
   const leads = await db
     .update(leadsTable)
-    .set({ content: "", evidence: "", reason: "", ...removed })
+    .set({ content: "", evidence: "", reason: "", scoreBreakdown: withoutStatedQuotes(), ...removed })
     .where(and(isNull(leadsTable.contentRemovedAt), match(leadsTable.platformPostId as never, leadsTable.authorPlatformUserId as never)))
     .returning({ id: leadsTable.id });
   counts.opportunities = opportunities.length;
@@ -188,7 +199,7 @@ export async function expireThirdPartyContent(days: typeof THIRD_PARTY_RETENTION
     .returning({ id: opportunitiesTable.id });
   const leads = await db
     .update(leadsTable)
-    .set({ content: "", evidence: "", reason: "", ...removed })
+    .set({ content: "", evidence: "", reason: "", scoreBreakdown: withoutStatedQuotes(), ...removed })
     .where(
       inArray(
         leadsTable.id,

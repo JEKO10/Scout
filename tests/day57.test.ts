@@ -174,7 +174,7 @@ test("empty lanes say what's missing, from stored state, and offer the existing 
   ({ mission } = await missionFor(me.id));
   assert.match(lane(mission.lanes, "engage").empty!.text, /No conversation worth joining/);
   assert.equal(lane(mission.lanes, "engage").empty!.action, undefined);
-  assert.match(lane(mission.lanes, "convert").empty!.text, /No high-intent lead/);
+  assert.match(lane(mission.lanes, "convert").empty!.text, /No open high-intent lead/);
   assert.match(lane(mission.lanes, "improve").empty!.text, /Nothing new from your growth plan/);
   // No lane invents a metric: empty lanes carry no numbers
   for (const l of mission.lanes.filter((x) => x.empty)) assert.doesNotMatch(`${l.empty!.text} ${l.empty!.detail ?? ""}`, /\d+\s*%|\d+ (followers|impressions|likes)/);

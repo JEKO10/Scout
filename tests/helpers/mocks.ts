@@ -119,6 +119,8 @@ export const ai = {
   /** Day 27: the intent every lead check returns, and an optional fixed quote */
   leadIntent: "high" as "high" | "medium" | "low" | "not_a_lead",
   leadQuote: undefined as string | undefined,
+  /** Day 62: fields merged into every lead judgment (signal, speaker, flags, quotes, approach) */
+  leadJudgment: {} as Record<string, unknown>,
   /** Day 34: replaces the default strategy answer (gets the parsed input) */
   strategy: null as null | ((input: Record<string, unknown>) => unknown),
   /** Day 38: replaces the default Inbox revision (gets the current text and the instructions) */
@@ -386,6 +388,17 @@ export function installMocks() {
             evidenceQuote: ai.leadQuote ?? post.text.slice(0, 24),
             reason: "They are asking how to find their first customers.",
             suggestedAction: "Share what worked for you; mention your product only if it fits.",
+            signal: ai.leadIntent === "not_a_lead" ? "not_a_lead" : "buying",
+            speaker: "self",
+            sarcastic: false,
+            resolved: false,
+            declinesHelp: false,
+            problemQuote: "",
+            requestQuote: ai.leadQuote ?? post.text.slice(0, 24),
+            currentSolution: "",
+            constraintQuotes: [],
+            approach: "helpful_answer",
+            ...ai.leadJudgment,
           })),
         });
       }

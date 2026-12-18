@@ -25,6 +25,8 @@ import type { DeclineReason, InboxDecision, InboxItemType, RevisionKind } from "
 import { liveScore, rankOpportunities } from "@/lib/opportunities/radar";
 import { MAX_LEARNING_PAUSES } from "@/lib/personalization/pauses";
 
+import { actionableLeadSql, noDismissedAuthorSql } from "./leads";
+
 // Day 38 Approval Inbox. Every query is scoped by profileId; sources only
 // read what Scout modules already stored (nothing here calls X or AI).
 
@@ -81,7 +83,11 @@ export async function discoveryTopicName(profileId: string, id: string): Promise
   return row?.name ?? null;
 }
 
-/** New high-intent leads not in the CRM yet */
+/**
+ * New high-intent leads not in the CRM yet. Day 62: only actionable ones (a
+ * post young enough to answer, not solved, worth reaching out to), and none
+ * from someone whose earlier lead the user dismissed.
+ */
 export async function freshLeads(profileId: string, now: Date, hours: number, limit = 10) {
   return db
     // Day 50: with the Discovery topic it came from (its segment), for learned lead preferences
@@ -91,10 +97,10 @@ export async function freshLeads(profileId: string, now: Date, hours: number, li
     .where(
       and(
         eq(leadsTable.profileId, profileId),
-        eq(leadsTable.intent, "high"),
         eq(leadsTable.status, "new"),
         eq(leadsTable.saved, false),
-        isNull(leadsTable.contentRemovedAt),
+        actionableLeadSql(now),
+        noDismissedAuthorSql(profileId, now),
         gte(leadsTable.createdAt, new Date(now.getTime() - hours * HOUR)),
       ),
     )

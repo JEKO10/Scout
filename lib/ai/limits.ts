@@ -29,8 +29,14 @@ export const MAX_OUTPUT_TOKENS = {
   reply: 4_000,
   /** Lead ICP: measured 232 (n=1) */
   leadIcp: 2_000,
-  /** Lead checks, a few per scan, low reasoning: not measured; short judgments */
-  leadClassify: 4_000,
+  /**
+   * Lead checks, up to 20 per scan (Pro), low reasoning: not measured.
+   * Day 62 (approved): the judgment gained the signal, speaker, open/solved
+   * flags, quotes and an approach (~70–100 more tokens per post), so 20
+   * posts could reach 4,000 and a cut-off answer saves nothing and is paid
+   * again next scan. Worst case per call $0.18 on gpt-5.5 (was $0.12).
+   */
+  leadClassify: 6_000,
   /** Discovery keyword suggestions, low reasoning: not measured; a short list */
   discovery: 2_000,
   /** Trend insight, low reasoning: not measured; a few short fields */

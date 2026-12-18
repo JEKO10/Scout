@@ -51,6 +51,7 @@ import {
 import type { SpecialistRole } from "@/lib/autopilot/team";
 import { type AutopilotTemplate, GOAL_LABEL, OPEN_STATUSES } from "@/lib/autopilot/types";
 import { evidenceText } from "@/lib/content/patterns";
+import { assessmentOf } from "@/lib/leads/intent";
 import { matchPreference } from "@/lib/scout/replyPreferences";
 import { isPromotable } from "@/lib/trends/lifecycle";
 import { getUsageBudget } from "@/services/billing/budget";
@@ -185,7 +186,7 @@ async function researchInputs(profile: Profile, objective: string, now: Date) {
     getTrendsForContent(profile.id, 10, now),
     conversationTopics(profile.id, new Date(now.getTime() - 14 * 86_400_000)),
     getActiveStrategy(profile.id),
-    leadIntentTotals(profile.id),
+    leadIntentTotals(profile.id, now),
     // Stored stats only: never ingests or refreshes (the Day 52 rule)
     loadCompetitorIntelligence(profile, now, { ingest: false }),
   ]);
@@ -345,6 +346,7 @@ async function execute(
       followUpAt: lead.followUpDoneAt ? null : lead.followUpAt,
       conversations: found.conversations,
       hasLeadProfile: Boolean(profile.leadProfile),
+      assessment: assessmentOf(lead),
       now,
     });
     return finishTask(profile.id, task.id, { status: "succeeded", result: brief });

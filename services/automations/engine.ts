@@ -32,6 +32,7 @@ import { type AutomationEvent,matchConditions } from "@/lib/automations/rules";
 import { type AutomationAction, type AutomationActionResult, MAX_RUN_ATTEMPTS } from "@/lib/automations/types";
 import { effectiveLimits } from "@/lib/billing/plans";
 import { isValidTimeZone, zonedParts } from "@/lib/content/calendar";
+import { advisesAgainstOutreach, matchedExclusion } from "@/lib/leads/intent";
 import { REPLY_STYLES, type ReplyStyle } from "@/lib/replies/styles";
 import { MODULE_LINK, type StrategyModule } from "@/lib/strategy/types";
 import { currentStatus } from "@/lib/trends/lifecycle";
@@ -213,6 +214,11 @@ async function prepareReplyDraft(profile: Profile, event: AutomationEvent): Prom
   if (event.entityType === "lead") {
     const lead = await getLead(profile.id, event.entityId);
     if (!lead) return { action: "ai_reply_draft", status: "skipped", note: "lead not found" };
+    // Day 62.1: Lead Scout's advice (monitor, don't engage, solved) and the user's exclusions hold here too
+    if (advisesAgainstOutreach(lead)) return { action: "ai_reply_draft", status: "skipped", note: "Lead Scout advises not reaching out" };
+    if (matchedExclusion(lead.content, lead.authorHandle, profile.leadProfile?.excluded ?? [])) {
+      return { action: "ai_reply_draft", status: "skipped", note: "matches your exclusions" };
+    }
     const id = await ensureLeadOpportunity(profile.id, lead);
     if (!id) return { action: "ai_reply_draft", status: "skipped", note: "no conversation to reply to" };
     opportunityId = id;

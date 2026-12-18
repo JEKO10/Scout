@@ -22,6 +22,16 @@ export type LeadView = {
   suggestedAction: string;
   saved: boolean;
   topicName: string | null;
+  /** Day 62: null for leads found before signals were recorded */
+  signalLabel: string | null;
+  fitLabel: string;
+  timingLabel: string;
+  actionable: boolean;
+  facts: string[];
+  read: string[];
+  approach: { label: string; detail: string } | null;
+  relation: string | null;
+  unknownNote: string;
 };
 
 const INTENT_LABEL: Record<LeadIntent, string> = { high: "High intent", medium: "Medium intent", low: "Low intent" };
@@ -46,6 +56,11 @@ export function LeadCard({ lead }: { lead: LeadView }) {
         {lead.topicName && <span className="opportunity-source">Discovery · {lead.topicName}</span>}
         {saved && <span className="opportunity-saved">Saved</span>}
       </header>
+      <p className="lead-chips">
+        {lead.signalLabel && <span>{lead.signalLabel}</span>}
+        <span>{lead.fitLabel}</span>
+        <span data-open={lead.actionable}>{lead.timingLabel}{lead.actionable ? " · open" : ""}</span>
+      </p>
 
       <p className="opportunity-author">
         <a href={`https://x.com/${encodeURIComponent(lead.authorHandle)}`} target="_blank" rel="noreferrer">
@@ -54,14 +69,30 @@ export function LeadCard({ lead }: { lead: LeadView }) {
         · posted {lead.postedLabel} · found {lead.foundLabel}
       </p>
       <blockquote className="opportunity-post">{storedPostText(lead.content)}</blockquote>
+      {lead.relation && <p className="lead-relation">{lead.relation}</p>}
 
       <section className="opportunity-section">
-        <h3>Why it could be a lead</h3>
-        <p>{lead.reason}</p>
-        <p className="lead-evidence">&ldquo;{lead.evidence}&rdquo;</p>
+        <h3>Facts</h3>
+        <ul className="lead-facts">
+          {lead.facts.map((fact) => (
+            <li key={fact}>{fact}</li>
+          ))}
+        </ul>
+        <p className="lead-unknown">{lead.unknownNote}</p>
+      </section>
+      <section className="opportunity-section">
+        <h3>Scout&apos;s read</h3>
+        {lead.read.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
       </section>
       <section className="opportunity-section">
         <h3>Suggested next step</h3>
+        {lead.approach && (
+          <p>
+            <strong>{lead.approach.label}.</strong> {lead.approach.detail}
+          </p>
+        )}
         <p>{lead.suggestedAction}</p>
       </section>
 

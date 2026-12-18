@@ -343,7 +343,18 @@ async function runScoutCharged(
       stats.leads = await classifyLeads((await getProfileById(profileId)) ?? profile, run.id);
     } catch (error) {
       console.error("Lead checks failed", run.id, error instanceof Error ? error.message : error);
-      stats.leads = { checked: 0, leads: 0, high: 0, skippedReason: "Lead checks failed; they run on the next scan." };
+      // Day 62.1: a cap refusal sends nothing and costs nothing; say which cap
+      stats.leads = {
+        checked: 0,
+        leads: 0,
+        high: 0,
+        skippedReason:
+          error instanceof SpendCapError && error.scope === "user"
+            ? "Your plan's monthly AI allowance can't cover a lead check right now; nothing was charged."
+            : error instanceof SpendCapError && error.scope === "daily"
+              ? "Scout's AI capacity for today is used up; lead checks run on a later scan."
+              : "Lead checks failed; they run on the next scan.",
+      };
     }
     // Day 29 Trend Scout: regroup this user's stored posts (no API calls)
     try {

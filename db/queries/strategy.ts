@@ -19,6 +19,8 @@ import {
 import type { ValidExperiment, ValidTask } from "@/lib/strategy/plan";
 import type { StrategyContent, StrategyEvidence } from "@/lib/strategy/types";
 
+import { actionableLeadSql, noDismissedAuthorSql } from "./leads";
+
 // Day 34 Growth Strategist. Every query is scoped by profileId: a user can
 // only ever read or change their own strategies, tasks and experiments.
 
@@ -30,7 +32,8 @@ export async function getStrategyModuleCounts(profileId: string, now: Date) {
   const [leads, drafts, trends, watched] = await Promise.all([
     db
       .select({
-        highIntentNew: sql<number>`count(*) filter (where ${leadsTable.intent} = 'high' and ${leadsTable.status} = 'new')::int`,
+        // Day 62: actionable only (recent, open, worth reaching out to), as Home counts them
+        highIntentNew: sql<number>`count(*) filter (where ${actionableLeadSql(now)} and ${noDismissedAuthorSql(profileId, now)} and ${leadsTable.status} = 'new')::int`,
         total: count(),
       })
       .from(leadsTable)

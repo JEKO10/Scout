@@ -5267,6 +5267,38 @@ textarea {
   padding-left: 10px;
 }
 
+/* Lead Intent Intelligence (Day 62) */
+.lead-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+
+.lead-chips span {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted-ink);
+  font-size: 0.8rem;
+  padding: 2px 10px;
+}
+
+.lead-chips span[data-open="true"] {
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.lead-facts {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.lead-unknown,
+.lead-relation {
+  color: var(--muted-ink);
+  font-size: 0.85rem;
+}
+
 /* Lead CRM (Day 28) */
 .crm-metrics {
   grid-template-columns: repeat(6, minmax(0, 1fr));

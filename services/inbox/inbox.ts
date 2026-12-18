@@ -37,7 +37,7 @@ import {
   setDeclineReason,
   settleAutoSpend,
 } from "@/db/queries/inbox";
-import { getLead } from "@/db/queries/leads";
+import { doNotEngageOpportunityIds, getLead } from "@/db/queries/leads";
 import { getOpportunityForProfile, setOpportunityStatus } from "@/db/queries/opportunities";
 import { getProfileById } from "@/db/queries/profiles";
 import { getActivePublicationForDraft, publicationsForHome } from "@/db/queries/publications";
@@ -69,6 +69,7 @@ import {
   QUICK_EDITS,
   type QuickEdit,
 } from "@/lib/inbox/types";
+import { matchedExclusion } from "@/lib/leads/intent";
 import { replyIntentUrl } from "@/lib/replies/xIntent";
 import { experimentWindow } from "@/lib/strategy/plan";
 import { MODULE_LINK, type StrategyModule } from "@/lib/strategy/types";
@@ -169,7 +170,8 @@ export async function loadInbox(profile: Profile, now = new Date(), caps?: Inbox
       const reply = replies.get(o.id)?.find((r) => r.status !== "discarded");
       return { ...o, reply: reply ? { id: reply.id, content: reply.content } : null };
     }),
-    leads,
+    // Day 62.1: exclusions the user added after a post was checked count too
+    leads: leads.filter((lead) => !matchedExclusion(lead.content, lead.authorHandle, profile.leadProfile?.excluded ?? [])),
     posts: drafts.map((d) => ({ id: d.id, text: d.posts[0] ?? "", why: d.idea?.why || "Based on what you talk about.", topic: d.topic, createdAt: d.createdAt })),
     reminders: [
       ...followUps
@@ -981,8 +983,14 @@ export async function prepareInbox(profile: Profile, now = new Date()): Promise<
       (i) => i.type === "conversation" && i.score >= AUTO_QUALITY.replyMinScore && now.getTime() - Date.parse(i.at) <= AUTO_QUALITY.replyMaxAgeHours * HOUR,
     );
     if (strong.length === 0) result.skipped.push("no strong conversation");
+    // Day 62.1: never automatically around Lead Scout's "don't engage" for the same post (the user can still write one)
+    const leaveAlone = await doNotEngageOpportunityIds(profile.id, strong.map((i) => parseKey(i.key)!.id));
     for (const item of strong) {
       const opportunityId = parseKey(item.key)!.id;
+      if (leaveAlone.has(opportunityId)) {
+        result.skipped.push("reply: Lead Scout advises not engaging");
+        continue;
+      }
       const step = await autoStep(profile, "reply", now, async (auto) => {
         const reply = await writeReply(profile, opportunityId, auto);
         return reply.ok && !reply.already

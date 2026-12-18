@@ -1,6 +1,8 @@
 // Day 38: turns stored Scout data into the Inbox, deterministically. Pure:
 // the service loads the rows, this decides what shows, in what order, once.
 
+import { assessmentOf, SIGNAL_LABEL } from "@/lib/leads/intent";
+import type { LeadScoreBreakdown } from "@/lib/leads/types";
 import { liveScore } from "@/lib/opportunities/radar";
 import type { OpportunityScoreBreakdown } from "@/lib/scout/types";
 
@@ -36,6 +38,8 @@ export type InboxSources = {
     createdAt: Date;
     /** Day 50: the Discovery topic it came from (its segment), for learned lead preferences */
     segment?: string | null;
+    /** Day 62: Lead Scout's assessment lives in the stored breakdown (absent before Day 62) */
+    scoreBreakdown?: LeadScoreBreakdown;
   }[];
   posts: { id: string; text: string; why: string; topic: string | null; createdAt: Date }[];
   reminders: {
@@ -159,7 +163,11 @@ export function assembleInbox(
       text: lead.content,
       why: short(lead.reason, 160),
       signals: [
-        "Scout rated the buying intent high",
+        // Day 62: what kind of signal, when Lead Scout recorded one
+        (() => {
+          const a = lead.scoreBreakdown ? assessmentOf({ scoreBreakdown: lead.scoreBreakdown }) : null;
+          return a ? `Scout rated the buying intent high: ${SIGNAL_LABEL[a.signal].toLowerCase()}` : "Scout rated the buying intent high";
+        })(),
         ...(segmentPoints(lead.segment) > 0
           ? [`Shown higher: you often save leads from "${lead.segment}"`]
           : segmentPoints(lead.segment) < 0

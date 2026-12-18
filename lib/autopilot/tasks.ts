@@ -8,6 +8,17 @@
 //   $0. Not enough evidence is said plainly, never filled in.
 
 import type { ContentGoal } from "@/lib/content/types";
+import {
+  APPROACH_DETAIL,
+  CUSTOMER_FIT_LABEL,
+  customerFit,
+  isActionable,
+  LEAD_TIMING_LABEL,
+  type LeadAssessment,
+  leadTiming,
+  SIGNAL_LABEL,
+  UNKNOWN_NOTE,
+} from "@/lib/leads/intent";
 
 import type { SpecialistRole } from "./team";
 import type { AutopilotTemplate } from "./types";
@@ -254,7 +265,8 @@ export function researchBrief(input: ResearchInputs): { status: "succeeded" | "i
   if (input.strategy) {
     facts.push({ text: `Your growth strategy: ${input.strategy.objective}${input.strategy.priorities[0] ? `; first priority: ${input.strategy.priorities[0]}` : ""}`, ref: { type: "strategy" } });
   }
-  if (input.leads.total) facts.push({ text: `${plural(input.leads.total, "possible customer")} found by Lead Scout, ${input.leads.high} with high buying intent`, ref: { type: "crm" } });
+  // Day 62: "high" is actionable high intent (recent, open, worth reaching out to), as Lead Scout and Home read it
+  if (input.leads.total) facts.push({ text: `${plural(input.leads.total, "possible customer")} found by Lead Scout, ${input.leads.high} with high buying intent and still open`, ref: { type: "crm" } });
   for (const s of (input.structures ?? []).slice(0, 2)) {
     facts.push({ text: `Structure to try: ${s.label}. ${s.approach} ${s.evidence}`, ref: { type: "competitor" } });
   }
@@ -324,6 +336,8 @@ export type LeadInputs = {
   conversations: number;
   /** The user's ideal-customer profile is set up */
   hasLeadProfile: boolean;
+  /** Day 62: Lead Scout's assessment (null for leads found before Day 62) */
+  assessment?: LeadAssessment | null;
   now: Date;
 };
 
@@ -346,6 +360,10 @@ const NEXT_BY_STATUS: Record<string, string> = {
  */
 export function leadBrief(input: LeadInputs): AgentBrief {
   const b = input.breakdown;
+  // Day 62: the same reading as Lead Scout (lib/leads/intent): stated words, signal, fit, timing
+  const a = input.assessment ?? null;
+  const timing = leadTiming(input.postedAt, input.now);
+  const open = isActionable({ intent: input.intent, postedAt: input.postedAt, scoreBreakdown: { ...b, ...(a ? { assessment: a } : {}) } }, input.now);
   const strongest = (
     [
       ["fits your ideal customer", b.icpFit / 30],
@@ -363,7 +381,9 @@ export function leadBrief(input: LeadInputs): AgentBrief {
       section("Who", [{ text: `@${input.handle.replace(/^@/, "")} on X: ${input.intent} buying intent, score ${input.score}/100`, ref: { type: "lead", id: input.id } }]),
       section("Why Scout found them", [
         { text: `Lead Scout: ${input.reason}`, ref: { type: "lead", id: input.id } },
-        { text: `Their post is from ${day(input.postedAt)}.`, ref: { type: "lead", id: input.id } },
+        ...(a ? [{ text: `Signal: ${SIGNAL_LABEL[a.signal].toLowerCase()}; ${CUSTOMER_FIT_LABEL[customerFit(b)].toLowerCase()} with your offer.${a.lowered ? ` ${a.lowered}` : ""}`, ref: { type: "lead" as const, id: input.id } }] : []),
+        ...(a?.stated.request ? [{ text: `They asked for: "${clip(a.stated.request, 120)}"`, ref: { type: "lead" as const, id: input.id } }] : []),
+        { text: `Their post is from ${day(input.postedAt)} (${LEAD_TIMING_LABEL[timing].toLowerCase()}).${open ? "" : " Lead Scout doesn't count it as an open opportunity now."}`, ref: { type: "lead", id: input.id } },
       ]),
       section("Stored signals", [
         { text: strongest.length ? `The post ${strongest.join(", ")}.` : "No single signal is strong; the score comes from several weaker ones.", ref: { type: "lead", id: input.id } },
@@ -376,11 +396,14 @@ export function leadBrief(input: LeadInputs): AgentBrief {
         ...(input.followUpAt ? [{ text: `Follow-up planned: ${day(input.followUpAt)}` }] : []),
       ]),
       section("Unknown", [
-        { text: "Company, role, budget and timing: Scout doesn't know these and doesn't guess. Check their profile yourself." },
+        { text: `${UNKNOWN_NOTE} Check their profile yourself.` },
         ...(input.hasLeadProfile ? [] : [{ text: "Your ideal-customer profile isn't set up, so the fit is less certain." }]),
       ]),
     ],
-    nextAction: `${NEXT_BY_STATUS[input.status] ?? NEXT_BY_STATUS.new} Lead Scout suggested: ${clip(input.suggestedAction, 200)}`,
+    nextAction:
+      a && (a.approach === "do_not_engage" || a.approach === "monitor")
+        ? `${NEXT_BY_STATUS[input.status] ?? NEXT_BY_STATUS.new} Lead Scout's read: ${APPROACH_DETAIL[a.approach]}`
+        : `${NEXT_BY_STATUS[input.status] ?? NEXT_BY_STATUS.new} Lead Scout suggested: ${clip(input.suggestedAction, 200)}`,
   };
 }
 

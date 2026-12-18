@@ -131,7 +131,7 @@ test("lead brief: stored signals only, unknowns stated (no guessed company, budg
   assert.equal(brief.title, "Lead brief: @buyer");
   assert.ok(text.includes("fits your ideal customer, clearly signals a need, says it explicitly"), "strong breakdown parts only");
   assert.ok(!text.includes("problem your product solves"), "a weak signal isn't claimed");
-  assert.ok(text.includes("Company, role, budget and timing: Scout doesn't know these"));
+  assert.ok(text.includes("Budget, company size, role and who decides aren't known unless they wrote them"), "Day 62: the shared unknowns note");
   assert.ok(text.includes("ideal-customer profile isn't set up"));
   assert.ok(text.includes("2 conversations of theirs"));
   assert.match(brief.nextAction!, /^Read their post and decide/);

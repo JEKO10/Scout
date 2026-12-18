@@ -170,7 +170,7 @@ async function missionLanes(profile: Profile, priorities: PriorityView[], lastSc
         return create!;
       case "convert":
         if (leadTopics === 0) return { text: "Lead Scout isn't set up: tell it what you offer to find people asking for it.", action: { kind: "link", href: "/leads", cta: "Set up Lead Scout" } };
-        return { text: "No high-intent lead right now." };
+        return { text: "No open high-intent lead right now. Scout only offers recent requests that aren't solved, and never a weak lead to fill the lane." };
       case "improve":
         if (!strategy) return { text: "No growth plan yet: Scout turns one into daily steps and experiments.", action: { kind: "link", href: "/strategy", cta: "Create a growth plan" } };
         return { text: "Nothing new from your growth plan today.", action: { kind: "link", href: "/strategy", cta: "Review your growth plan" } };

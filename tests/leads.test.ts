@@ -77,6 +77,17 @@ test("evidence: a lead needs words the post actually contains", () => {
     evidenceQuote: "recommendations for an affordable SEO tool",
     reason: "Asking for an SEO tool.",
     suggestedAction: "Share how you'd choose one.",
+    // Day 62
+    signal: "recommendation" as const,
+    speaker: "self" as const,
+    sarcastic: false,
+    resolved: false,
+    declinesHelp: false,
+    problemQuote: "Our traffic is flat",
+    requestQuote: "recommendations for an affordable SEO tool",
+    currentSolution: "",
+    constraintQuotes: ["affordable"],
+    approach: "helpful_answer" as const,
   };
   const lead = toLead("p", candidate, judgment);
   assert.equal(lead?.intent, "high");

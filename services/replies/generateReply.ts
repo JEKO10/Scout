@@ -10,6 +10,7 @@ import { type AutoCallLimits, costCeilingUsd } from "@/lib/ai/ceiling";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
 import { MAX_OUTPUT_TOKENS, outputOrNull } from "@/lib/ai/limits";
 import { replyDraftSchema, replyDraftsSchema } from "@/lib/ai/schemas/reply";
+import { APPROACH_DETAIL, assessmentOf, type EngagementApproach } from "@/lib/leads/intent";
 import type { LeadProfile } from "@/lib/leads/types";
 import { splitQuotedPost } from "@/lib/posts/quotedPost";
 import { REPLY_STYLE_INFO, type ReplyStyle } from "@/lib/replies/styles";
@@ -77,7 +78,7 @@ function buildInput(
   opportunity: { authorHandle: string | null; content: string; reason: string | null; suggestedAngle: string | null },
   styles: [ReplyStyle] | [ReplyStyle, ReplyStyle],
   revision: Revision | null,
-  lead: { product: string; intent: string; evidence: string } | null = null,
+  lead: LeadReplyContext | null = null,
 ): string {
   const [first, second] = styles.map((style) => REPLY_STYLE_INFO[style]);
   const post = splitQuotedPost(opportunity.content);
@@ -102,8 +103,14 @@ function buildInput(
         "## Possible customer (Lead Scout)",
         `What the user offers: ${lead.product}`,
         `Buying intent: ${lead.intent}. Evidence from the post: "${lead.evidence}"`,
-        "Help first with something genuinely useful. Mention what the user offers at most once, briefly, and only if it directly answers the need. No sales pitch, no links unless they asked, no claims beyond the description above, no DM requests.",
-      ].join("\n"),
+        // Day 62: Lead Scout's approach decides whether the product comes up at all
+        lead.approach && `Approach: ${APPROACH_DETAIL[lead.approach]}`,
+        lead.approach && lead.approach !== "product_intro"
+          ? "Help first with something genuinely useful. Don't mention what the user offers. No sales pitch, no links unless they asked, no DM requests."
+          : "Help first with something genuinely useful. Mention what the user offers at most once, briefly, and only if it directly answers the need. No sales pitch, no links unless they asked, no claims beyond the description above, no DM requests.",
+      ]
+        .filter(Boolean)
+        .join("\n"),
     [
       "## Styles",
       `first (${first.label}): ${first.prompt}`,
@@ -258,8 +265,10 @@ async function writeReplies(
 async function leadContext(
   profile: { id: string; leadProfile: LeadProfile | null },
   opportunityId: string,
-): Promise<{ product: string; intent: string; evidence: string } | null> {
+): Promise<LeadReplyContext | null> {
   if (!profile.leadProfile) return null;
   const lead = await getLeadByOpportunity(profile.id, opportunityId);
-  return lead ? { product: profile.leadProfile.product, intent: lead.intent, evidence: lead.evidence } : null;
+  return lead ? { product: profile.leadProfile.product, intent: lead.intent, evidence: lead.evidence, approach: assessmentOf(lead)?.approach ?? null } : null;
 }
+
+type LeadReplyContext = { product: string; intent: string; evidence: string; approach: EngagementApproach | null };

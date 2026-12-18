@@ -18,6 +18,8 @@ import type { AgentBrief, AgentTaskStatus, AgentTaskType } from "@/lib/autopilot
 import { STALE_RUNNING_SECONDS, TASK_HISTORY_LIMIT } from "@/lib/autopilot/tasks";
 import type { SpecialistRole } from "@/lib/autopilot/team";
 
+import { actionableLeadSql, noDismissedAuthorSql } from "./leads";
+
 // Day 54 Agent Execution. Every query is scoped by the user's profile.
 
 const t = agentTasksTable;
@@ -171,9 +173,10 @@ export async function conversationTopics(profileId: string, since: Date, limit =
   return rows.filter((r): r is { topic: string; count: number } => Boolean(r.topic));
 }
 
-export async function leadIntentTotals(profileId: string) {
+/** Day 62: "high" counts actionable high-intent leads only (lib/leads/intent isActionable), as Home does */
+export async function leadIntentTotals(profileId: string, now: Date) {
   const [row] = await db
-    .select({ total: count(), high: sql<number>`count(*) filter (where ${leadsTable.intent} = 'high')::int` })
+    .select({ total: count(), high: sql<number>`count(*) filter (where ${actionableLeadSql(now)} and ${noDismissedAuthorSql(profileId, now)})::int` })
     .from(leadsTable)
     .where(and(eq(leadsTable.profileId, profileId), isNull(leadsTable.contentRemovedAt)));
   return { total: row?.total ?? 0, high: row?.high ?? 0 };

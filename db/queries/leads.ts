@@ -1,9 +1,10 @@
 import "server-only";
 
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 
 import db from "@/db";
 import {
+  inboxDecisionsTable,
   type Lead,
   leadsTable,
   opportunitiesTable,
@@ -11,9 +12,107 @@ import {
   type ScoutCandidate,
   scoutCandidatesTable,
 } from "@/db/schema";
+import { type AuthorHistory, DISMISSED_AUTHOR_DAYS, LEAD_TIMING_HOURS } from "@/lib/leads/intent";
 import type { LeadIntent, LeadProfile } from "@/lib/leads/types";
 
 // Every read and write is scoped by profileId: a lead is only ever its owner's.
+
+/**
+ * Day 62: lib/leads/intent isActionable in SQL, for queries that count or
+ * pick leads (Home, Autopilot, Growth Strategy): high intent, a post at
+ * most 7 days old at `now`, still held, not solved, and an approach that
+ * means reaching out. A lead from before Day 62 has no assessment: only its
+ * intent and timing count. Tests check both agree.
+ */
+export function actionableLeadSql(now: Date): SQL {
+  const oldest = new Date(now.getTime() - LEAD_TIMING_HOURS.aging * 3_600_000);
+  return sql`(${leadsTable.intent} = 'high'
+    and ${leadsTable.contentRemovedAt} is null
+    and ${leadsTable.postedAt} >= ${oldest}
+    and ${leadsTable.postedAt} <= ${new Date(now.getTime() + 5 * 60_000)}
+    and coalesce((${leadsTable.scoreBreakdown} -> 'assessment' ->> 'resolved')::boolean, false) = false
+    and coalesce(${leadsTable.scoreBreakdown} -> 'assessment' ->> 'approach', '') not in ('monitor', 'do_not_engage'))`;
+}
+
+/**
+ * Day 62: for each author on a page, what the user already did with them.
+ * One query; matched on X's account id only (never on a handle or a name,
+ * which can change or collide).
+ */
+export async function authorHistory(profileId: string, leads: Pick<Lead, "id" | "authorPlatformUserId">[], now = new Date()): Promise<Map<string, AuthorHistory>> {
+  const authors = [...new Set(leads.map((l) => l.authorPlatformUserId).filter((a): a is string => Boolean(a)))];
+  const result = new Map<string, AuthorHistory>();
+  if (authors.length === 0) return result;
+  const rows = await db
+    .select({
+      id: leadsTable.id,
+      author: leadsTable.authorPlatformUserId,
+      saved: leadsTable.saved,
+      status: leadsTable.status,
+      // Qualified by hand: in a select list Drizzle renders columns unqualified, and a bare "id" here would be the decision's
+      dismissedAt: sql<string | null>`(select max(d."createdAt") from ${inboxDecisionsTable} as d where d."profileId" = ${profileId} and d."itemKey" = 'lead:' || "leads"."id" and d."decision" = 'dismissed')`,
+    })
+    .from(leadsTable)
+    .where(and(eq(leadsTable.profileId, profileId), inArray(leadsTable.authorPlatformUserId, authors)));
+  for (const lead of leads) {
+    if (!lead.authorPlatformUserId) continue;
+    const same = rows.filter((r) => r.author === lead.authorPlatformUserId);
+    const saved = same.find((r) => r.saved);
+    const dismissals = same.filter((r) => r.dismissedAt !== null).map((r) => new Date(r.dismissedAt!).getTime());
+    result.set(lead.id, {
+      otherLeads: same.filter((r) => r.id !== lead.id).length,
+      saved: saved ? { id: saved.id, status: saved.status } : null,
+      dismissed: dismissals.length > 0,
+      dismissedRecently: dismissals.some((at) => at > now.getTime() - DISMISSED_AUTHOR_DAYS * 86_400_000),
+    });
+  }
+  return result;
+}
+
+/**
+ * No lead from the same author was dismissed by the user on Home in the
+ * last DISMISSED_AUTHOR_DAYS (Day 62: a person the user turned down isn't
+ * offered again right away; Day 62.1: not forever either). Uncorrelated:
+ * the few recent dismissals are read once, then their authors excluded, so
+ * the cost doesn't grow with leads x leads. Safe in a select list too.
+ * A lead the user dismissed itself never comes back, whatever its age.
+ */
+export function noDismissedAuthorSql(profileId: string, now: Date): SQL {
+  const since = new Date(now.getTime() - DISMISSED_AUTHOR_DAYS * 86_400_000);
+  return sql`(${leadsTable.authorPlatformUserId} is null or ${leadsTable.authorPlatformUserId} not in (
+    select earlier."authorPlatformUserId" from ${inboxDecisionsTable} as d
+    join ${leadsTable} as earlier on earlier."profileId" = ${profileId}
+      and earlier.id = (case when substr(d."itemKey", 6) ~ '^[0-9a-f-]{36}$' then substr(d."itemKey", 6)::uuid end)
+    where d."profileId" = ${profileId} and d."decision" = 'dismissed' and left(d."itemKey", 5) = 'lead:'
+      and d."createdAt" > ${since} and earlier."authorPlatformUserId" is not null))
+    and 'lead:' || ${leadsTable.id}::text not in (
+      select d."itemKey" from ${inboxDecisionsTable} as d where d."profileId" = ${profileId} and d."decision" = 'dismissed' and left(d."itemKey", 5) = 'lead:')`;
+}
+
+/**
+ * Day 62.1: conversations whose own post Lead Scout judged "don't engage"
+ * (solved, or they don't want suggestions). Matched on the post itself, so
+ * other conversations from the same author are unaffected. Used to keep
+ * automatic reply preparation from going around that advice.
+ */
+export async function doNotEngageOpportunityIds(profileId: string, opportunityIds: string[]): Promise<Set<string>> {
+  if (opportunityIds.length === 0) return new Set();
+  const rows = await db
+    .select({ id: opportunitiesTable.id })
+    .from(opportunitiesTable)
+    .innerJoin(
+      leadsTable,
+      and(eq(leadsTable.profileId, profileId), eq(leadsTable.platform, opportunitiesTable.platform), eq(leadsTable.platformPostId, opportunitiesTable.platformPostId)),
+    )
+    .where(
+      and(
+        eq(opportunitiesTable.profileId, profileId),
+        inArray(opportunitiesTable.id, opportunityIds),
+        sql`${leadsTable.scoreBreakdown} -> 'assessment' ->> 'approach' = 'do_not_engage'`,
+      ),
+    );
+  return new Set(rows.map((r) => r.id));
+}
 
 export async function saveLeadProfile(profileId: string, leadProfile: LeadProfile): Promise<void> {
   await db.update(profilesTable).set({ leadProfile }).where(eq(profilesTable.id, profileId));

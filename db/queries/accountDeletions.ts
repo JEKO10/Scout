@@ -3,7 +3,7 @@ import "server-only";
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
 
 import db from "@/db";
-import { type AccountDeletion, accountDeletionsTable, automationsTable, profilesTable, scanJobsTable } from "@/db/schema";
+import { type AccountDeletion, accountDeletionsTable, automationsTable, betaGrantsTable, profilesTable, scanJobsTable } from "@/db/schema";
 
 // Day 40.1 account deletion. The record outlives the profile it deletes.
 
@@ -45,7 +45,11 @@ export async function stopProcessing(profileId: string, now: Date): Promise<void
 
 /** Deletes the profile; everything owned by it goes with it (foreign keys cascade) */
 export async function deleteProfileData(profileId: string): Promise<boolean> {
-  const rows = await db.delete(profilesTable).where(eq(profilesTable.id, profileId)).returning({ id: profilesTable.id });
+  const [, rows] = await db.batch([
+    // Day 65: their beta grants hold their email and have no foreign key
+    db.delete(betaGrantsTable).where(sql`${betaGrantsTable.userId} = (select p."userId" from "profiles" p where p."id" = ${profileId})`),
+    db.delete(profilesTable).where(eq(profilesTable.id, profileId)).returning({ id: profilesTable.id }),
+  ]);
   return rows.length > 0;
 }
 

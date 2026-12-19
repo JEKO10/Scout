@@ -38,6 +38,7 @@ import {
   MAX_THREAD_POSTS,
   SECTION_ACTIONS,
 } from "@/lib/content/types";
+import { competitorIntelligenceEnabled } from "@/lib/features";
 import { currentStatus, isPromotable } from "@/lib/trends/lifecycle";
 import { acquireLease, assertStillHeld, BUSY_MESSAGE, type GenerationLease, LEASE_SECONDS } from "@/services/ai/lease";
 import { recordAiUsage } from "@/services/ai/usage";
@@ -188,6 +189,9 @@ function trendContext(trend: Trend) {
   };
 }
 
+/** Day 65: the chosen structure, as the AI gets it; none while comparing accounts is off, whatever the request says */
+const structureFor = (pattern: string | undefined) => (pattern && competitorIntelligenceEnabled() ? patternBrief(pattern as PatternKey) : null);
+
 /** Day 60: a structure the user chose comes from other accounts' patterns: the principle only */
 const STRUCTURE_RULE =
   "structure: a way to open or build the post that the user chose. Apply it as a principle in their own voice and on their own topic. It comes from patterns in other accounts' posts: never imitate any account's wording, and skip it if it would need a claim the user can't support.";
@@ -238,6 +242,7 @@ async function generateIdeasLeased(profile: Profile, raw: z.input<typeof ideasIn
     getRecentLeadProblems(profile.id),
   ]);
 
+  const structure = structureFor(input.data.pattern);
   const result = await callAi(
     profile,
     "content_ideas",
@@ -246,7 +251,7 @@ async function generateIdeasLeased(profile: Profile, raw: z.input<typeof ideasIn
     `${RULES}
 Suggest 5 distinct content ideas for X for this person and goal. Use their topics, expertise and the context given (trends, discovery topics, recurring customer problems). If a trend is given, every idea is about that trend and uses only what it says.
 Recurring customer problems are summaries: use them as themes only, never as quotes, and never refer to specific people.
-hook: a possible opening line. format: "post" or "thread".${input.data.pattern ? `\n${STRUCTURE_RULE}` : ""}`,
+hook: a possible opening line. format: "post" or "thread".${structure ? `\n${STRUCTURE_RULE}` : ""}`,
     {
       user: userContext(profile),
       goal: { id: input.data.goal, label: GOAL_LABEL[input.data.goal], guide: GOAL_GUIDE[input.data.goal] },
@@ -254,7 +259,7 @@ hook: a possible opening line. format: "post" or "thread".${input.data.pattern ?
       trends: trends.map(trendContext),
       discoveryTopics,
       recurringCustomerProblems: leadProblems,
-      structure: input.data.pattern ? patternBrief(input.data.pattern as PatternKey) : null,
+      structure,
     },
   );
   if (!result) return { ok: false, message: "Couldn't come up with ideas this time. Try again." };
@@ -285,6 +290,7 @@ function cleanPosts(posts: string[], format: ContentFormat): string[] {
 }
 
 async function writePosts(profile: Profile, input: z.infer<typeof writeInputSchema>, trend: Trend | undefined, guidance: string[] = [], auto?: AutoCallLimits) {
+  const structure = structureFor(input.pattern);
   return callAi(
     profile,
     "content_generation",
@@ -294,14 +300,15 @@ async function writePosts(profile: Profile, input: z.infer<typeof writeInputSche
 Write ${input.format === "post" ? "one X post" : "an X thread"} for this person.
 ${input.format === "thread" ? "A thread: a first post that makes people want to read on, a logical progression with one point per post, and a clear ending. Don't number posts unless it helps." : ""}
 Length: ${LENGTH_GUIDE[input.format][input.length]}. Tone: ${input.tone}, but still in their own voice.
-title: a short internal name for the draft.${input.pattern ? `\n${STRUCTURE_RULE}` : ""}${guidance.length ? `\nLearned from this user's own choices:\n${guidance.map((line) => `- ${line}`).join("\n")}` : ""}`,
+title: a short internal name for the draft.${structure ? `\n${STRUCTURE_RULE}` : ""}${guidance.length ? `\nLearned from this user's own choices:\n${guidance.map((line) => `- ${line}`).join("\n")}` : ""}`,
     {
       user: userContext(profile),
       goal: { label: GOAL_LABEL[input.goal], guide: GOAL_GUIDE[input.goal] },
       topic: input.topic ?? null,
-      idea: input.idea ?? null,
+      // Scout names the structure it used in a prepared post's reason: gone with the structure itself
+      idea: input.idea ? { ...input.idea, why: competitorIntelligenceEnabled() ? input.idea.why : input.idea.why.replace(/\s*Structure: [^.]*\.\s*$/, "") } : null,
       trend: trend ? trendContext(trend) : null,
-      structure: input.pattern ? patternBrief(input.pattern as PatternKey) : null,
+      structure,
       voiceExamples: await voiceExamples(profile, [input.topic, input.idea?.hook, trend?.label].filter(Boolean).join(" ")),
     },
     auto,

@@ -14,6 +14,8 @@ import {
 } from "@/db/schema";
 import type { PlanId } from "@/lib/billing/plans";
 
+import { hasAccessSql, onFreeStarterSql } from "./betaGrants";
+
 // X OAuth connections and the post metric history they collect. Only called
 // when X OAuth is enabled (lib/x/oauth.ts isXOAuthEnabled), so a database
 // without these tables keeps working while the feature is off.
@@ -135,7 +137,8 @@ export async function getDueXConnections(plans: PlanId[], now: Date, limit: numb
         eq(xConnectionsTable.status, "active"),
         isNotNull(xConnectionsTable.nextCollectionAt),
         lte(xConnectionsTable.nextCollectionAt, now),
-        inArray(profilesTable.plan, plans),
+        hasAccessSql(sql`${profilesTable.id}`),
+        or(inArray(profilesTable.plan, plans), plans.includes("starter") ? onFreeStarterSql(sql`${profilesTable.id}`) : undefined),
       ),
     )
     .orderBy(asc(xConnectionsTable.nextCollectionAt))

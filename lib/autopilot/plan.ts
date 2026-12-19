@@ -5,6 +5,7 @@
 
 import { describePriority, HIGH_INTENT, type PriorityStatus } from "@/lib/briefing/briefing";
 import type { Recommendation } from "@/lib/competitors/analysis";
+import { COMPETITORS_OFF } from "@/lib/features";
 import type { InboxDecision, InboxItem } from "@/lib/inbox/types";
 
 import {
@@ -67,7 +68,8 @@ export type PlanInputs = {
     watchlist: number;
     /** Leads Scout has ever stored for this user */
     leads: number;
-    peers: number;
+    /** Accounts to compare with; null: comparing accounts is off (Day 65), so nothing about it is suggested */
+    peers: number | null;
     hasStrategy: boolean;
   };
   now: Date;
@@ -168,7 +170,7 @@ export function planSteps({ items, ...rest }: PlanInputs): AutopilotStep[] {
       for (const rec of recs) {
         add("competitor_topic", rec.id, rec.action, [short(rec.evidence, 200), ...(rec.preliminary ? ["Preliminary: a small sample"] : [])]);
       }
-      if (recs.length === 0 && stage.fallback) {
+      if (recs.length === 0 && stage.fallback && s.peers !== null) {
         if (s.peers === 0) add("setup_peers", null, "Competitor Intelligence needs a few accounts to compare with. Adding one looks up its public profile on X.");
         else add("competitors", null, `You track ${s.peers} ${s.peers === 1 ? "account" : "accounts"}; there isn't enough data for a specific recommendation yet.`);
       }
@@ -254,7 +256,12 @@ export type StepFacts = {
   setup: { hasBrain: boolean; xConnected: boolean; watchlist: number; latestLeadAt: Date | null; peers: number };
   /** Competitor recommendation ids supported by today's data; null: not loaded (no open competitor step) */
   competitorRecs: Set<string> | null;
+  /** Day 65: comparing accounts is off: steps about it can't be acted on */
+  competitorsOff?: boolean;
 };
+
+/** Steps that lead to, or came from, comparing other accounts */
+export const isCompetitorStep = (kind: StepKind): boolean => PART[kind] === "competitor";
 
 /**
  * What completed a step, kept apart on purpose:
@@ -291,6 +298,7 @@ const idOf = (ref: string | null) => (ref ? ref.slice(ref.indexOf(":") + 1) : ""
 export function stepState(step: AutopilotStep, facts: StepFacts): StepState {
   if (step.skippedAt) return { status: "skipped", detail: null };
   const created = new Date(step.addedAt);
+  if (facts.competitorsOff && isCompetitorStep(step.kind) && !step.doneAt) return { status: "unavailable", detail: COMPETITORS_OFF };
 
   if (RECORD_KINDS.has(step.kind)) {
     const key = step.ref ?? "";

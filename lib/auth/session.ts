@@ -5,10 +5,11 @@ import { connection } from "next/server";
 import { cache } from "react";
 
 import { getDeletionByUserId } from "@/db/queries/accountDeletions";
-import { getOrCreateProfile, getProfileByUserId } from "@/db/queries/profiles";
+import { getProfileByUserId } from "@/db/queries/profiles";
 import { isMissingSchemaError } from "@/db/schemaErrors";
 import { auth } from "@/lib/auth/server";
 import { track } from "@/services/analytics/track";
+import { enterScout } from "@/services/beta/access";
 
 /** Current Neon Auth user, read from the session cookie on the server. */
 export const requireUser = cache(async () => {
@@ -36,13 +37,17 @@ async function deletionStarted(userId: string): Promise<boolean> {
   }
 }
 
-/** Current user plus their Scout profile (created on first access). */
+/**
+ * Current user plus their Scout profile (created on first access). Day 65:
+ * only with a valid beta grant, checked in the database on every request.
+ */
 export const requireProfile = cache(async () => {
   const user = await requireUser();
   // Day 40.1: a deleted (or being deleted) account is never recreated or used
   if (await deletionStarted(user.id)) redirect("/account-deleted");
-  const profile = await getOrCreateProfile(user.id);
-  if (profile.deletionRequestedAt) redirect("/account-deleted");
+  const entry = await enterScout(user);
+  if (!entry.ok) redirect(entry.reason === "deleting" ? "/account-deleted" : "/no-access");
+  const { profile } = entry;
   // A profile created in the last few minutes is a new sign-up (recorded once)
   if (Date.now() - profile.createdAt.getTime() < 10 * 60_000) {
     await track("signup_completed", { profileId: profile.id });

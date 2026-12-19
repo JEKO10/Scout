@@ -26,6 +26,9 @@ process.env.X_CLIENT_ID = "test-x-client";
 process.env.X_CLIENT_SECRET = "test-x-secret";
 process.env.X_OAUTH_ENABLED = "false";
 process.env.X_ANALYTICS_AUTO_ENABLED = "false";
+// Day 65: off in production; on here, so the features stay tested (tests/day65.test.ts turns them off)
+process.env.COMPETITOR_INTELLIGENCE_ENABLED = "true";
+process.env.TREND_HISTORY_ENABLED = "true";
 // Day 47.1: Scout's daily OpenAI cap (required: without it no AI call is sent). Mocked calls cost nothing real
 process.env.OPENAI_DAILY_USD_LIMIT = "100000";
 

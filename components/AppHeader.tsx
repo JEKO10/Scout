@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { requireProfile } from "@/lib/auth/session";
 import { effectiveLimits } from "@/lib/billing/plans";
+import { competitorIntelligenceEnabled } from "@/lib/features";
 
 import { AppNav, NavLinks } from "./AppNav";
 import { FeedbackButton } from "./feedback/FeedbackButton";
@@ -16,7 +17,12 @@ import { SidebarBackdrop, SidebarToggle } from "./SidebarToggle";
 /** Day 47.1: internal-only tools (Brain eval) appear only for plans that include them */
 async function PlanNav() {
   const { profile } = await requireProfile();
-  return <AppNav showInternal={effectiveLimits(profile.plan, profile.usageLimitOverrides).maxBrainEvalRunsPerMonth > 0} />;
+  return (
+    <AppNav
+      showInternal={effectiveLimits(profile.plan, profile.usageLimitOverrides).maxBrainEvalRunsPerMonth > 0}
+      showCompetitors={competitorIntelligenceEnabled()}
+    />
+  );
 }
 
 export function AppHeader() {

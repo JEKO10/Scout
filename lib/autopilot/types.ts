@@ -32,7 +32,7 @@ export const GOAL_DETAIL: Record<AutopilotGoal, string> = {
   find_customers: "Possible customers and conversations Scout already found.",
   grow_audience: "Conversations worth joining, your next post and a growth experiment.",
   build_authority: "Your strategic topics, useful posts and relevant discussions.",
-  improve_content: "Competitor Intelligence, content gaps and your growth plan.",
+  improve_content: "What to improve, your next post and your growth plan.",
   custom: "Your own objective, in a few words.",
 };
 
@@ -48,7 +48,7 @@ export const TEMPLATE_FLOW: Record<AutopilotTemplate, string[]> = {
   customer_discovery: ["Review potential customers", "Join relevant conversations", "Publish useful content", "Review results"],
   audience_growth: ["Join conversations", "Review your next post", "Try a growth experiment", "Review results"],
   authority_building: ["Review strategic topics", "Create educational content", "Join relevant discussions", "Review results"],
-  content_improvement: ["Review competitor insights", "Explore content gaps", "Create a post", "Review performance"],
+  content_improvement: ["Find what to improve", "Create a post", "Review your growth plan", "Review performance"],
 };
 
 export const PLAN_STATUSES = ["draft", "active", "paused", "completed", "archived"] as const;

@@ -110,7 +110,7 @@ export const TASK: Record<AgentTaskType, { label: string; role: SpecialistRole; 
   research_brief: {
     label: "Prepare research brief",
     role: "research",
-    purpose: "Puts together what Scout already knows for this plan: your Brain, trends, recent conversations, Competitor Intelligence and your strategy.",
+    purpose: "Puts together what Scout already knows for this plan: your Brain, trends, recent conversations and your strategy.",
     result: "A short brief: known facts with their sources, angles they support, what's missing and a suggested next step.",
     paid: false,
     button: "Prepare the brief",
@@ -236,6 +236,8 @@ export type ResearchInputs = {
   competitor: { id: string; action: string; evidence: string; topic: string | null; preliminary: boolean }[];
   leads: { total: number; high: number };
   /** Day 60: hooks or formats worth trying (enough evidence, suits the user); a supporting fact, not a source of subjects */
+  /** Day 65: false while comparing accounts is off: then its absence isn't something the user could add */
+  comparing?: boolean;
   structures?: { label: string; approach: string; evidence: string }[];
 };
 
@@ -290,7 +292,7 @@ export function researchBrief(input: ResearchInputs): { status: "succeeded" | "i
   if (!input.topics.length) missing.push({ text: "Your topics: build your Scout Brain or add topics in onboarding." });
   if (!input.trends.length) missing.push({ text: "Trends: Trend Scout finds them in posts from your scans." });
   if (!convTotal) missing.push({ text: "Recent conversations: none found in the last 14 days." });
-  if (!input.competitor.length) missing.push({ text: "Competitor evidence: add accounts to compare with and open Competitor Intelligence." });
+  if (!input.competitor.length && input.comparing !== false) missing.push({ text: "Competitor evidence: add accounts to compare with and open Competitor Intelligence." });
   if (!input.strategy) missing.push({ text: "A growth strategy: create one in Growth Strategy." });
   if (input.competitor.some((c) => c.preliminary)) missing.push({ text: "Competitor evidence is from a small sample; treat it as a hint." });
 
@@ -412,13 +414,17 @@ export function leadBrief(input: LeadInputs): AgentBrief {
  * taken out. A lead brief whose lead is gone or removed from X is not
  * shown at all (null).
  */
-export function visibleBrief(brief: AgentBrief, gone: { trends: Set<string>; leadGone: boolean }): AgentBrief | null {
+export function visibleBrief(brief: AgentBrief, gone: { trends: Set<string>; leadGone: boolean; competitors?: boolean }): AgentBrief | null {
   if (brief.kind === "lead" && gone.leadGone) return null;
+  // Day 65: a research brief kept from when comparing accounts was on: those facts, and what rested on them, aren't shown
+  const competitor = (text: string) => brief.kind === "research" && /\bcompetitor (intelligence|evidence)\b/i.test(text);
+  const hidden = (i: BriefItem) => Boolean(gone.competitors) && (i.ref?.type === "competitor" || competitor(i.text));
   return {
     ...brief,
     sections: brief.sections
-      .map((s) => ({ ...s, items: s.items.filter((i) => !(i.ref?.type === "trend" && i.ref.id && gone.trends.has(i.ref.id))) }))
+      .map((s) => ({ ...s, items: s.items.filter((i) => !(i.ref?.type === "trend" && i.ref.id && gone.trends.has(i.ref.id)) && !hidden(i)) }))
       .filter((s) => s.items.length > 0),
+    nextAction: gone.competitors && brief.nextAction && competitor(brief.nextAction) ? null : brief.nextAction,
   };
 }
 

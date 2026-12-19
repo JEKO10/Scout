@@ -25,7 +25,9 @@ import type { DeclineReason, InboxDecision, InboxItemType, RevisionKind } from "
 import { liveScore, rankOpportunities } from "@/lib/opportunities/radar";
 import { MAX_LEARNING_PAUSES } from "@/lib/personalization/pauses";
 
+import { hasAccessSql } from "./betaGrants";
 import { actionableLeadSql, noDismissedAuthorSql } from "./leads";
+import { readableExperimentSql } from "./strategy";
 
 // Day 38 Approval Inbox. Every query is scoped by profileId; sources only
 // read what Scout modules already stored (nothing here calls X or AI).
@@ -191,7 +193,7 @@ export async function proposedExperiments(profileId: string, limit = 1) {
   return db
     .select()
     .from(growthExperimentsTable)
-    .where(and(eq(growthExperimentsTable.profileId, profileId), eq(growthExperimentsTable.status, "proposed")))
+    .where(and(eq(growthExperimentsTable.profileId, profileId), eq(growthExperimentsTable.status, "proposed"), readableExperimentSql()))
     .orderBy(desc(growthExperimentsTable.createdAt))
     .limit(limit);
 }
@@ -410,6 +412,7 @@ export async function profilesToPrepare(now: Date, spacingHours: number, limit: 
       and(
         eq(profilesTable.autoPrepareEnabled, true),
         eq(profilesTable.onboardingCompleted, true),
+        hasAccessSql(sql`${profilesTable.id}`),
         or(isNull(profilesTable.inboxPreparedAt), lt(profilesTable.inboxPreparedAt, new Date(now.getTime() - spacingHours * HOUR))),
       ),
     )

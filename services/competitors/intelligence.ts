@@ -30,6 +30,7 @@ import {
 } from "@/lib/competitors/analysis";
 import { classifyFormats, knownFormats } from "@/lib/competitors/formats";
 import { patternFit } from "@/lib/content/patterns";
+import { competitorIntelligenceEnabled } from "@/lib/features";
 import { isPromotable } from "@/lib/trends/lifecycle";
 import { type ContentPatterns, loadContentPatterns } from "@/services/content/patterns";
 import { appliedPreferences, explicitPreferences } from "@/services/personalization/personalization";
@@ -81,7 +82,8 @@ export async function loadCompetitorIntelligence(
   /** Day 52: false reads the stored stats only (no write at all), for read-only callers like Autopilot */
   { ingest = true }: { ingest?: boolean } = {},
 ): Promise<CompetitorIntelligence> {
-  const peers = await listPeers(profile.id);
+  // Day 65: off, there are no tracked accounts to speak of, so nothing about them is computed (the user's own posts still are)
+  const peers = competitorIntelligenceEnabled() ? await listPeers(profile.id) : [];
   const topics = userTopics(profile);
   const lowerTopics = new Map(topics.map((t) => [t.toLowerCase(), t]));
   // Copies posts Scout already read (scans, refreshes) into stats: database only, no X call

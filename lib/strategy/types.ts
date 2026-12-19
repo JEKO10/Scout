@@ -109,7 +109,7 @@ export const STAGE_INFO: Record<StrategyStage, { label: string; focus: string }>
   },
   evidence: {
     label: "Evidence-based growth",
-    focus: "Enough of your own data over a meaningful period. The plan builds on what works for you and uses peers only for new ideas.",
+    focus: "Enough of your own data over a meaningful period. The plan builds on what works for you.",
   },
 };
 

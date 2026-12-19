@@ -5,10 +5,11 @@ import "server-only";
 // single conditional statement, so concurrent requests on any number of
 // server instances can't pass a cap together. Amounts are integer
 // micro-USD (1e-6 USD).
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 
 import db from "@/db";
-import { aiDailySpendTable, aiGenerationLeasesTable, apiSpendMonthsTable, type Profile, profilesTable } from "@/db/schema";
+import { aiDailySpendTable, aiGenerationLeasesTable, apiSpendMonthsTable, betaGrantsTable, type Profile, profilesTable } from "@/db/schema";
+import { resolveAccess } from "@/lib/beta/access";
 
 // ---- Per user, per month -----------------------------------------------------
 
@@ -52,14 +53,21 @@ export async function userSpendMicros(profileId: string, month: string): Promise
   return row?.micros ?? 0;
 }
 
-/** The plan fields the cap needs, without loading the whole profile */
+/**
+ * The plan fields the cap needs, without loading the whole profile. The plan
+ * in effect (Day 65); null without a valid beta grant, and then no paid
+ * request is sent, whatever started it.
+ */
 export async function getSpendPlan(profileId: string): Promise<Pick<Profile, "plan" | "usageLimitOverrides"> | null> {
   const [row] = await db
-    .select({ plan: profilesTable.plan, usageLimitOverrides: profilesTable.usageLimitOverrides })
+    .select({ userId: profilesTable.userId, plan: profilesTable.plan, usageLimitOverrides: profilesTable.usageLimitOverrides, grant: betaGrantsTable })
     .from(profilesTable)
+    .innerJoin(betaGrantsTable, and(eq(betaGrantsTable.userId, profilesTable.userId), isNull(betaGrantsTable.revokedAt)))
     .where(eq(profilesTable.id, profileId))
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+  const access = resolveAccess(row.grant, row.userId, row.plan, new Date());
+  return access.allowed ? { plan: access.plan, usageLimitOverrides: row.usageLimitOverrides } : null;
 }
 
 /** Claims one of the month's paid own-post syncs; false when the plan's are used */

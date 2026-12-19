@@ -291,6 +291,7 @@ async function Strategy({ searchParams }: { searchParams: PageProps<"/strategy">
         {!view.isHistory && (
           <StrategyForm
             initial={{ ...view.prefs, peerMode }}
+            comparing={view.comparing}
             hasStrategy={Boolean(strategy)}
             upToDate={view.upToDate}
             allowance={view.allowance}
@@ -318,7 +319,7 @@ async function Strategy({ searchParams }: { searchParams: PageProps<"/strategy">
         <InfoHint label="Where recommendations come from">
           <ul className="strategy-list">
             <li><strong>Your analytics</strong>: your own posts and their numbers. The only basis for &ldquo;Do more&rdquo; and &ldquo;Do less&rdquo;.</li>
-            <li><strong>Peer observations</strong>: what other accounts&apos; posts show, each compared only with itself. Ideas to test, never proof it will work for you.</li>
+            {view.comparing && <li><strong>Peer observations</strong>: what other accounts&apos; posts show, each compared only with itself. Ideas to test, never proof it will work for you.</li>}
             <li><strong>Scout activity</strong>: conversations, trends, leads and drafts Scout found for you.</li>
             <li><strong>Your profile</strong> and <strong>initial hypotheses</strong>: what you told Scout and reasonable first steps, not measurements.</li>
           </ul>
@@ -572,7 +573,7 @@ async function Strategy({ searchParams }: { searchParams: PageProps<"/strategy">
         </section>
       )}
 
-      <section className="dash-card" aria-labelledby="peers-title">
+      {view.comparing && <section className="dash-card" aria-labelledby="peers-title">
         <div className="dash-card-head">
           <h2 id="peers-title">Peer intelligence</h2>
           <span className="strategy-pill">{PEER_MODE_LABEL[peerMode]}</span>
@@ -648,7 +649,7 @@ async function Strategy({ searchParams }: { searchParams: PageProps<"/strategy">
             </ul>
           </details>
         )}
-      </section>
+      </section>}
 
       <section className="dash-card" aria-labelledby="experiments-title">
         <div className="dash-card-head">

@@ -13,6 +13,7 @@ import {
   releaseDailySlot,
   retryDeliveryLater,
 } from "@/db/queries/notifications";
+import { getProfileById } from "@/db/queries/profiles";
 import type { NotificationDelivery } from "@/db/schema";
 import { appUrl } from "@/lib/appUrl";
 import { decryptToken } from "@/lib/crypto/tokens";
@@ -90,6 +91,9 @@ async function deliverOne(
   if (Date.now() - delivery.createdAt.getTime() > DELIVERY.maxAgeHours * 3600_000) {
     return close("failed", "stale");
   }
+
+  // Day 65: nothing is sent for someone whose access ended
+  if (!(await getProfileById(delivery.profileId))) return close("suppressed", "no_access");
 
   const [settings, connection, item] = await Promise.all([
     getNotificationSettings(delivery.profileId),

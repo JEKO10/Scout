@@ -32,6 +32,9 @@ function statusLine(billing: BillingOverview): string {
   const { plan, subscription } = billing;
   const label = (id: PlanId | null) => (id ? PLANS[id].label : "your plan");
   if (plan === "internal") return "Internal account: limits are set for development and never billed.";
+  if (billing.freeStarterUntil) {
+    return `Starter is included with your beta invitation until ${date.format(billing.freeStarterUntil)}. You aren't charged, and nothing renews.`;
+  }
   if (!subscription) return plan === "free" ? "You're on the Free plan." : `You're on ${PLANS[plan].label}.`;
 
   const ends = subscription.currentPeriodEndsAt && date.format(subscription.currentPeriodEndsAt);

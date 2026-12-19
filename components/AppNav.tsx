@@ -88,7 +88,7 @@ const explore = [
   { href: "/trends", label: "Trend Scout", icon: "trend" },
   { href: "/calendar", label: "Calendar", icon: "calendar" },
   { href: "/strategy", label: "Growth Strategy", icon: "flag" },
-  { href: "/competitors", label: "Competitors", icon: "eye" },
+  { href: "/competitors", label: "Competitors", icon: "eye", competitors: true },
   { href: "/automations", label: "Automations", icon: "bolt" },
   { href: "/memory", label: "Memory", icon: "brain" },
   // Day 47.1: a development tool, shown only to plans that include it (Internal)
@@ -96,16 +96,18 @@ const explore = [
 ];
 
 /** Sidebar navigation with the current section highlighted. */
-export function AppNav({ showInternal = false }: { showInternal?: boolean }) {
-  return <NavLinks pathname={usePathname()} showInternal={showInternal} />;
+type Shown = { showInternal?: boolean; /** Day 65: only while the feature is on (the page itself refuses too) */ showCompetitors?: boolean };
+
+export function AppNav(shown: Shown) {
+  return <NavLinks pathname={usePathname()} {...shown} />;
 }
 
 /**
  * The same links without the highlight: the Suspense fallback on dynamic
  * routes (e.g. /opportunities/[id]), where the pathname is only known at request time.
  */
-export function NavLinks({ pathname, showInternal = false }: { pathname?: string; showInternal?: boolean }) {
-  const tools = explore.filter((item) => showInternal || !("internalOnly" in item && item.internalOnly));
+export function NavLinks({ pathname, showInternal = false, showCompetitors = false }: { pathname?: string } & Shown) {
+  const tools = explore.filter((item) => (showInternal || !("internalOnly" in item)) && (showCompetitors || !("competitors" in item)));
   const link = (item: { href: string; label: string; icon: string }) => (
     <Link
       key={item.href}

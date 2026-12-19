@@ -1,6 +1,7 @@
 import "server-only";
 
 import { deleteOldAutomationRecords } from "@/db/queries/automations";
+import { deleteEndedGrants } from "@/db/queries/betaGrants";
 import { deleteOldBetaRequests, deleteOldRateLimits } from "@/db/queries/betaRequests";
 import {
   clearExpiredFetchLocks,
@@ -14,6 +15,7 @@ import { deleteExpiredTrendSnapshots } from "@/db/queries/trends";
 import { isMissingSchemaError, missingSchemaMessage } from "@/db/schemaErrors";
 import {
   ANALYTICS_RETENTION_DAYS,
+  BETA_GRANT_RETENTION_DAYS,
   BETA_REQUEST_RETENTION_DAYS,
   RATE_LIMIT_RETENTION_HOURS,
   RETENTION_BATCH,
@@ -106,11 +108,12 @@ export async function runHourlyRetention(now = new Date(), { force = false } = {
  */
 async function betaRetention(now: Date) {
   try {
-    const [betaRequests, rateLimits] = await Promise.all([
+    const [betaRequests, rateLimits, betaGrants] = await Promise.all([
       deleteOldBetaRequests(BETA_REQUEST_RETENTION_DAYS, now, RETENTION_BATCH),
       deleteOldRateLimits(new Date(now.getTime() - RATE_LIMIT_RETENTION_HOURS * 60 * 60 * 1000)),
+      deleteEndedGrants(BETA_GRANT_RETENTION_DAYS, now, RETENTION_BATCH),
     ]);
-    return { betaRequests, rateLimits };
+    return { betaRequests, rateLimits, betaGrants };
   } catch (error) {
     if (!isMissingSchemaError(error)) throw error;
     console.error(missingSchemaMessage("Beta request retention", "beta_requests"));

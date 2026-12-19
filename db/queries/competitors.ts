@@ -4,6 +4,7 @@ import { and, desc, eq, gte, isNull } from "drizzle-orm";
 
 import db from "@/db";
 import { growthPeersTable, opportunitiesTable, peerPostStatsTable, xPostsTable } from "@/db/schema";
+import { competitorIntelligenceEnabled } from "@/lib/features";
 import { PEER_STATS_RETENTION_DAYS } from "@/lib/strategy/types";
 
 // Day 51 Competitor Intelligence: reads only. Every query is scoped by the
@@ -18,6 +19,8 @@ const DAY_MS = 86_400_000;
  * Day 60.1: `days` narrows the window (content patterns only compare 60 days).
  */
 export async function competitorPostRows(profileId: string, now = new Date(), { days = PEER_STATS_RETENTION_DAYS }: { days?: number } = {}) {
+  // Day 65: the one read behind competitor pages, patterns, plans, briefs and prompts
+  if (!competitorIntelligenceEnabled()) return [];
   return db
     .select({
       peerId: peerPostStatsTable.peerId,

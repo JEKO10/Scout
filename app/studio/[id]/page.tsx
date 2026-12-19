@@ -19,6 +19,7 @@ import { requireProfile } from "@/lib/auth/session";
 import { isValidTimeZone, lifecycle, LIFECYCLE_LABEL, zonedParts } from "@/lib/content/calendar";
 import { isPatternKey, patternLabel } from "@/lib/content/patterns";
 import { GOAL_LABEL } from "@/lib/content/types";
+import { competitorIntelligenceEnabled } from "@/lib/features";
 import { PUBLICATION_LABEL } from "@/lib/x/publishing";
 import { getPublishingState, toPublicationCard } from "@/services/x/publishing";
 
@@ -49,7 +50,7 @@ async function Draft({ params, searchParams }: PageProps<"/studio/[id]">) {
   ]);
   const fromCalendar = query.from === "calendar";
   // Day 60.1: the structure chosen in Studio (untrusted URL input: a known key or nothing)
-  const pattern = isPatternKey(query.pattern) ? { key: query.pattern, label: patternLabel(query.pattern) } : null;
+  const pattern = competitorIntelligenceEnabled() && isPatternKey(query.pattern) ? { key: query.pattern, label: patternLabel(query.pattern) } : null;
   // Shown in the zone it was planned in, else the user's zone
   const tz = [draft.timeZone, savedTz].find((zone): zone is string => Boolean(zone && isValidTimeZone(zone))) ?? "UTC";
   const plannedParts = draft.plannedAt ? zonedParts(draft.plannedAt, tz) : null;

@@ -37,11 +37,14 @@ const hoursLabel = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${mi
 /** Objective, weekly time, and the one button that asks the AI (cached server-side) */
 export function StrategyForm({
   initial,
+  comparing,
   hasStrategy,
   upToDate,
   allowance,
 }: {
   initial: { objective: StrategyObjective; weeklyMinutes: number; peerMode: PeerMode };
+  /** Day 65: whether other accounts may be compared at all */
+  comparing: boolean;
   hasStrategy: boolean;
   upToDate: boolean;
   allowance: { used: number; cap: number };
@@ -76,7 +79,7 @@ export function StrategyForm({
           ))}
         </select>
       </label>
-      <label>
+      {comparing && <label>
         <span>Learn from</span>
         <select value={peerMode} onChange={(event) => setPeerMode(event.target.value as PeerMode)} disabled={pending}>
           {PEER_MODES.map((value) => (
@@ -85,7 +88,7 @@ export function StrategyForm({
             </option>
           ))}
         </select>
-      </label>
+      </label>}
       <button
         type="button"
         className="primary-button"

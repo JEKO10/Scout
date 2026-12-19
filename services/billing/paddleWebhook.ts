@@ -7,7 +7,7 @@ import {
   recordPaddleEvent,
   saveSubscriptionState,
 } from "@/db/queries/billing";
-import { getProfileById, getProfileByUserId } from "@/db/queries/profiles";
+import { getStoredProfileById, getStoredProfileByUserId } from "@/db/queries/profiles";
 import type { BillingSubscription } from "@/db/schema";
 import type { PlanId } from "@/lib/billing/plans";
 import { cancelSubscription, getSubscription, isPaddleApiConfigured } from "@/lib/paddle/api";
@@ -119,7 +119,7 @@ export async function applySubscriptionState(
   if (!profileId) {
     const checkoutAt = state.created_at ? new Date(state.created_at) : version;
     const binding = verifyCheckoutBinding(state.custom_data?.scoutBinding, checkoutAt);
-    const owner = binding ? await getProfileByUserId(binding.userId) : undefined;
+    const owner = binding ? await getStoredProfileByUserId(binding.userId) : undefined;
     if (!owner) {
       if (event) await recordPaddleEvent({ ...event, outcome: "unmatched", profileId: null });
       await billingAlert(
@@ -166,7 +166,7 @@ export async function applySubscriptionState(
   }
 
   const values = subscriptionValues(state, profileId, version);
-  const profile = await getProfileById(profileId);
+  const profile = await getStoredProfileById(profileId);
   const plan = effectivePlan([...others, values]);
   const planChanges = profile && profile.plan !== "internal" && profile.plan !== plan;
 

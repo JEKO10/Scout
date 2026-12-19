@@ -748,6 +748,36 @@ export function citableEvidence(strategy: { evidence: StrategyEvidence } | null,
   return (strategy?.evidence ?? current).items;
 }
 
+/**
+ * Day 65: a stored plan as it's shown and used while comparing accounts is
+ * off. What rests on other accounts' posts is left out (read time only; the
+ * row keeps it). The AI's summary and roadmap cite nothing, so when the plan
+ * had such evidence they can't be told apart and are left out too.
+ */
+export function withoutPeerEvidence<T extends { evidence: StrategyEvidence; content: StrategyContent | null }>(strategy: T): T {
+  const isPeer = (item: EvidenceItem) => evidenceTypeOf(item) === "peer_observation";
+  const peerIds = new Set(strategy.evidence.items.filter(isPeer).map((item) => item.id));
+  const evidence = { ...strategy.evidence, items: strategy.evidence.items.filter((item) => !isPeer(item)) };
+  const { content } = strategy;
+  if (!content || peerIds.size === 0) return { ...strategy, evidence };
+  const clean = <R extends { evidenceIds: string[]; sources?: SourceType[]; influencedBy?: string[] }>(list: R[]) =>
+    list.filter((r) => !r.evidenceIds.some((id) => peerIds.has(id)) && !r.sources?.includes("peer_observation") && !r.influencedBy?.length);
+  return {
+    ...strategy,
+    evidence,
+    content: {
+      ...content,
+      summary: "Parts of this plan compared other accounts, which isn't available right now. Update the plan to rebuild it from your own data.",
+      priorities: clean(content.priorities),
+      doMore: clean(content.doMore),
+      toTest: content.toTest && clean(content.toTest),
+      doLess: clean(content.doLess),
+      experimentReviews: [],
+      roadmap: content.roadmap?.every((week) => week.source === "template") ? content.roadmap : undefined,
+    },
+  };
+}
+
 /** Starting an experiment: at least the 14-day minimum, also for proposals made before it */
 export function experimentWindow(durationDays: number, now = new Date()): { durationDays: number; startedAt: Date; endsAt: Date } {
   const days = Math.max(durationDays, MIN_EXPERIMENT_DAYS);

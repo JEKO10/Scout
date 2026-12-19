@@ -10,6 +10,8 @@ import {
   scoutRunsTable,
 } from "@/db/schema";
 
+import { hasAccessSql } from "./betaGrants";
+
 // Durable state for Automatic Scout. Every step is one SQL statement, so any
 // number of scheduler instances can run at once without double work.
 
@@ -26,6 +28,7 @@ export async function enqueueDueJobs(limit: number): Promise<number> {
     where p."autoScanEnabled" = true
       and p."onboardingCompleted" = true
       and p."nextScanAt" <= now()
+      and ${hasAccessSql(sql`p."id"`)}
       and not exists (
         select 1 from ${scanJobsTable} j
         where j."profileId" = p."id" and j."status" in ('pending', 'running')

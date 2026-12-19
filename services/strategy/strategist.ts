@@ -28,6 +28,7 @@ import { estimateCostUsd } from "@/lib/ai/pricing";
 import { withUntrustedRule } from "@/lib/ai/untrusted";
 import { effectiveLimits } from "@/lib/billing/plans";
 import { isValidTimeZone, zonedParts } from "@/lib/content/calendar";
+import { competitorIntelligenceEnabled } from "@/lib/features";
 import type { GrowthPost } from "@/lib/growth/analyze";
 import { buildEvidence, experimentResult, maxMinutesPerDay, planDays, type RawStrategy, validateStrategy } from "@/lib/strategy/plan";
 import type { PeerMode } from "@/lib/strategy/types";
@@ -319,7 +320,7 @@ export async function generateStrategy(profile: Profile, prefs: StrategyPreferen
       },
       mode: evidence.mode,
       stage: evidence.stage,
-      peerMode: peerMode === "selected" ? "the user's selected accounts only" : "Scout's most comparable saved peers",
+      peerMode: !competitorIntelligenceEnabled() ? "none: no other accounts are compared" : peerMode === "selected" ? "the user's selected accounts only" : "Scout's most comparable saved peers",
       // Handles are already in the peer observation texts
       evidence: evidence.items,
       missingData: evidence.missing,
@@ -415,7 +416,8 @@ export async function loadStrategyView(profile: Profile, strategyId: string | nu
   const prefs: StrategyPreferences = active
     ? { objective: active.objective as StrategyObjective, weeklyMinutes: active.weeklyMinutes, peerMode }
     : { objective: defaultObjective(profile), weeklyMinutes: 120, peerMode };
-  const suggestions = peersUnavailable ? [] : await getPeerSuggestions(
+  const comparing = competitorIntelligenceEnabled();
+  const suggestions = peersUnavailable || !comparing ? [] : await getPeerSuggestions(
     profile.id,
     peers.map((p) => p.peer.platformUserId),
     now,
@@ -432,6 +434,8 @@ export async function loadStrategyView(profile: Profile, strategyId: string | nu
     prefs,
     allowance: { used, cap },
     upToDate: Boolean(active && active.evidenceKey === evidenceKey(evidence, prefs)),
+    /** Day 65: false hides everything about other accounts */
+    comparing,
     peers,
     peersUnavailable,
     peersUsed: peersUsed.map((p) => p.peer.id),

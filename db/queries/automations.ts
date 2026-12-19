@@ -20,6 +20,9 @@ import {
 import type { AutomationInput } from "@/lib/automations/rules";
 import { MAX_RUN_ATTEMPTS } from "@/lib/automations/types";
 
+import { hasAccessSql } from "./betaGrants";
+import { readableTaskSql } from "./strategy";
+
 // Day 36 Automation Scout. Every user-facing query is scoped by profileId.
 // Event queries read data Scout already stored; none calls X.
 
@@ -121,6 +124,7 @@ export async function nextAutomations(now: Date, limit: number, onlyProfileIds?:
     .where(
       and(
         eq(automationsTable.enabled, true),
+        hasAccessSql(sql`${automationsTable.profileId}`),
         or(isNull(automationsTable.lockedUntil), lt(automationsTable.lockedUntil, now)),
         onlyProfileIds ? inArray(automationsTable.profileId, [...onlyProfileIds]) : undefined,
       ),
@@ -138,6 +142,7 @@ export async function claimAutomation(id: string, now: Date, minutes = 5): Promi
       and(
         eq(automationsTable.id, id),
         eq(automationsTable.enabled, true),
+        hasAccessSql(sql`${automationsTable.profileId}`),
         or(isNull(automationsTable.lockedUntil), lt(automationsTable.lockedUntil, now)),
       ),
     )
@@ -392,6 +397,7 @@ export async function strategyTasksDue(profileId: string, fromDay: string, toDay
         eq(growthPlanTasksTable.profileId, profileId),
         eq(growthStrategiesTable.status, "active"),
         eq(growthPlanTasksTable.status, "todo"),
+        readableTaskSql(),
         ids ? inArray(growthPlanTasksTable.id, ids) : and(gte(growthPlanTasksTable.day, fromDay), lte(growthPlanTasksTable.day, toDay)),
       ),
     )

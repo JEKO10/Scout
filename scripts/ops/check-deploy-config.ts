@@ -46,7 +46,7 @@ for (const name of ["OPENAI_SCORING_MODEL", "OPENAI_REPLY_MODEL", "OPENAI_BRAIN_
 }
 
 // 3. Things that must stay off before launch
-for (const name of ["NEXT_PUBLIC_REGISTRATION_OPEN", "X_PUBLISHING_ENABLED", "INBOX_AUTO_PREPARE_ENABLED", "PEER_REFRESH_ENABLED"]) {
+for (const name of ["NEXT_PUBLIC_REGISTRATION_OPEN", "X_PUBLISHING_ENABLED", "INBOX_AUTO_PREPARE_ENABLED", "PEER_REFRESH_ENABLED", "COMPETITOR_INTELLIGENCE_ENABLED", "TREND_HISTORY_ENABLED"]) {
   line(env[name] !== "true", `${name} is not "true"`);
 }
 
@@ -65,6 +65,7 @@ for (const name of ["DATABASE_URL", "OPENAI_API_KEY", "X_BEARER_TOKEN", "TOKEN_E
 if (env.DATABASE_URL && !env.DATABASE_URL.includes("ep-lingering-grass")) console.log("note  DATABASE_URL is not the production host");
 // Day 64: db/guard.ts recognises the deployment by these; without them the deployed app refuses its database
 console.log('note  confirm in Vercel: "Enable access to System Environment Variables" is on (VERCEL, VERCEL_DEPLOYMENT_ID)');
+console.log("note  Day 65: before this code goes live, migration beta_grants must be applied and scripts/ops/beta-grants.ts missing must list 0 profiles");
 console.log(`note  SCOUT_TEST_MODE is ${env.SCOUT_TEST_MODE === "true" ? "on (closed beta)" : "off"}`);
 
 console.log(problems.length ? `\n${problems.length} problem(s): do not deploy.` : "\nConfiguration OK.");

@@ -147,8 +147,7 @@ export function AutopilotView({ data }: { data: AutopilotData }) {
             title="Your growth, organized."
             hint={
               <>
-                Autopilot organizes what Scout already found (possible customers, conversations, drafts, your growth plan and Competitor
-                Intelligence) into steps for one goal. Building or managing a plan uses no AI and reads nothing from X. It never posts, replies,
+                Autopilot organizes what Scout already found (possible customers, conversations, drafts and your growth plan) into steps for one goal. Building or managing a plan uses no AI and reads nothing from X. It never posts, replies,
                 messages, follows or schedules anything: each step opens the Scout page where you decide.
               </>
             }

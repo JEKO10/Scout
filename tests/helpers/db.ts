@@ -190,7 +190,14 @@ export async function newProfile(overrides: Partial<UsageLimits> = {}) {
     })
     .returning();
   created.push(p.id);
+  // Day 65: access only, the stored plan stays; tests about access change this row
+  await db.insert(s.betaGrantsTable).values({ email: `${p.userId}@example.test`, userId: p.userId, acceptedAt: new Date(), grantedBy: "tests" });
   return p;
+}
+
+/** A profile a test created through the app itself; deleted at cleanup */
+export function trackProfile(id: string) {
+  if (!created.includes(id)) created.push(id);
 }
 
 export async function getProfile(id: string) {
@@ -268,6 +275,8 @@ export async function cleanup() {
     await db.delete(s.paddleWebhookEventsTable).where(inArray(s.paddleWebhookEventsTable.profileId, created));
     await db.delete(s.accountDeletionsTable).where(inArray(s.accountDeletionsTable.profileId, created));
     await db.delete(s.profilesTable).where(inArray(s.profilesTable.id, created));
+    // Every test user's grants, by their "test-" id (also of accounts a test deleted) or the tests' mark
+    await db.delete(s.betaGrantsTable).where(eq(s.betaGrantsTable.grantedBy, "tests"));
     created.length = 0;
   }
   await deleteOwnComplianceJobs();

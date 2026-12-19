@@ -1,5 +1,6 @@
 import "server-only";
 
+import { getFreeStarterEnd } from "@/db/queries/betaGrants";
 import { findGrantingSubscriptionSince, getSubscriptionsForProfile } from "@/db/queries/billing";
 import type { BillingSubscription, Profile } from "@/db/schema";
 import type { PlanId } from "@/lib/billing/plans";
@@ -30,7 +31,10 @@ export type SubscriptionSummary = {
 };
 
 export type BillingOverview = {
+  /** The plan in effect */
   plan: PlanId;
+  /** Day 65: Starter comes free with the beta invitation, until then (null: it doesn't) */
+  freeStarterUntil: Date | null;
   subscription: SubscriptionSummary | null;
   /** Whether there's a Paddle customer to open the billing portal for */
   hasBillingAccount: boolean;
@@ -61,10 +65,14 @@ function changeBlockedBy(subscription: BillingSubscription): string | null {
 }
 
 export async function getBillingOverview(profile: Pick<Profile, "id" | "plan">): Promise<BillingOverview> {
-  const subscriptions = await getSubscriptionsForProfile(profile.id);
+  const [subscriptions, freeStarterUntil] = await Promise.all([
+    getSubscriptionsForProfile(profile.id),
+    profile.plan === "starter" ? getFreeStarterEnd(profile.id) : null,
+  ]);
   const chosen = pickSubscription(subscriptions);
   return {
     plan: profile.plan,
+    freeStarterUntil,
     hasBillingAccount: subscriptions.length > 0,
     subscription: chosen && {
       id: chosen.paddleSubscriptionId,

@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { AppHeader } from "@/components/AppHeader";
 import { CompetitorIntelligenceView } from "@/components/competitors/CompetitorIntelligenceView";
 import { requireProfile } from "@/lib/auth/session";
 import { TOP_SORTS, type TopSort } from "@/lib/competitors/analysis";
+import { competitorIntelligenceEnabled } from "@/lib/features";
 import { loadCompetitorIntelligence } from "@/services/competitors/intelligence";
 
 export const metadata: Metadata = { title: "Competitor Intelligence" };
@@ -25,6 +26,7 @@ export default function CompetitorsPage({ searchParams }: PageProps<"/competitor
 
 async function Competitors({ searchParams }: { searchParams: PageProps<"/competitors">["searchParams"] }) {
   const { profile } = await requireProfile();
+  if (!competitorIntelligenceEnabled()) notFound();
   if (!profile.onboardingCompleted) redirect("/onboarding");
   const params = await searchParams;
   const one = (value: string | string[] | undefined) => (typeof value === "string" ? value : "");

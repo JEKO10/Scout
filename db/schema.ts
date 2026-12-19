@@ -2336,3 +2336,42 @@ export const agentTasksTable = pgTable(
 );
 
 export type AgentTask = typeof agentTasksTable.$inferSelect;
+
+/**
+ * Day 65 private beta: who may use Scout, and until when. One open row per
+ * person; extending closes the old row and opens a new one, so the history
+ * stays. Written only by scripts/ops/beta-grants.ts, and claimed by the
+ * invited person's own verified sign-in. No foreign key: an invitation exists
+ * before the profile (account deletion removes the person's rows itself).
+ */
+export const betaGrantsTable = pgTable(
+  "beta_grants",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    /** Who it was meant for, lowercased */
+    email: text().notNull(),
+    /** The Neon Auth user it belongs to, once claimed (like profiles.userId) */
+    userId: text(),
+    /** "starter": free Starter until it expires; null: access only, the stored plan stays */
+    plan: planEnum(),
+    grantedBy: text().notNull(),
+    note: text(),
+    expiresAt: timestamp({ withTimezone: true }),
+    acceptedAt: timestamp({ withTimezone: true }),
+    revokedAt: timestamp({ withTimezone: true }),
+    revokedReason: text(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("beta_grants_open_email").on(t.email).where(sql`${t.revokedAt} is null`),
+    uniqueIndex("beta_grants_open_user").on(t.userId).where(sql`${t.revokedAt} is null`),
+    index("beta_grants_user_index").on(t.userId),
+    index("beta_grants_expires_index").on(t.expiresAt),
+    check("beta_grants_email", sql`${t.email} = lower(btrim(${t.email})) and ${t.email} <> ''`),
+    check("beta_grants_plan", sql`${t.plan} is null or ${t.plan} = 'starter'`),
+    check("beta_grants_starter_ends", sql`${t.plan} is null or ${t.expiresAt} is not null`),
+    check("beta_grants_claim", sql`(${t.userId} is null) = (${t.acceptedAt} is null)`),
+  ],
+);
+
+export type BetaGrantRow = typeof betaGrantsTable.$inferSelect;

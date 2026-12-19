@@ -15,6 +15,7 @@ import {
 import type { GrowthPeer, Profile } from "@/db/schema";
 import { effectiveLimits } from "@/lib/billing/plans";
 import { spendAs } from "@/lib/billing/spend";
+import { competitorIntelligenceEnabled, COMPETITORS_OFF } from "@/lib/features";
 import { keywords, peerEvidence, type PeerFinding, peerFindings, type PeerScore, type PeerStat, scorePeer } from "@/lib/strategy/peers";
 import type { EvidenceItem } from "@/lib/strategy/types";
 import { MAX_PEERS_PER_STRATEGY, PEER_MIN_POSTS, type PeerMode } from "@/lib/strategy/types";
@@ -38,7 +39,7 @@ export const PEER_REFRESH_POSTS = 20;
 const DAY_MS = 86_400_000;
 
 export function isPeerRefreshEnabled(): boolean {
-  return process.env.PEER_REFRESH_ENABLED === "true";
+  return competitorIntelligenceEnabled() && process.env.PEER_REFRESH_ENABLED === "true";
 }
 
 /** Words describing the user, for topic similarity with a peer's bio */
@@ -78,6 +79,7 @@ export async function addPeer(
   source: GrowthPeer["source"] = "manual",
   now = new Date(),
 ): Promise<AddPeerResult> {
+  if (!competitorIntelligenceEnabled()) return { ok: false, message: COMPETITORS_OFF };
   const limit = effectiveLimits(profile.plan, profile.usageLimitOverrides).maxSavedPeers;
   if ((await countPeers(profile.id)) >= limit) {
     return { ok: false, message: `Your plan can compare with ${limit} accounts. Remove one to add another.` };
@@ -171,6 +173,7 @@ export type ScoredPeer = {
  * Reads the database only (posts Scout already has are copied into stats first).
  */
 export async function loadPeers(profile: Profile, userFollowers: number | null, now = new Date()): Promise<ScoredPeer[]> {
+  if (!competitorIntelligenceEnabled()) return [];
   const peers = await listPeers(profile.id);
   if (peers.length === 0) return [];
   const topics = userTopics(profile);
@@ -221,6 +224,7 @@ export function strategyPeerEvidence(peers: ScoredPeer[], mode: PeerMode) {
     used.map((p) => ({ handle: p.peer.handle, category: p.score.category, findings: p.findings, postsAnalyzed: p.stats.length })),
   );
   const missing: string[] = [];
+  if (!competitorIntelligenceEnabled()) return { items, missing, used };
   if (peers.length === 0) {
     missing.push("No peer accounts yet: add accounts you'd like to learn from, and Scout can compare what works for them.");
   } else if (used.length === 0) {

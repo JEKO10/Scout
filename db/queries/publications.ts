@@ -6,6 +6,8 @@ import db from "@/db";
 import { contentDraftsTable, inboxDecisionsTable, type XPublication, xPublicationsTable, xPublishBudgetsTable } from "@/db/schema";
 import type { PublicationStatus } from "@/lib/x/publishing";
 
+import { hasAccessSql } from "./betaGrants";
+
 // Day 40 X publishing. Every user-facing query is scoped by profileId. State
 // changes are conditional updates, so two workers (or two clicks) can never
 // both move the same publication forward.
@@ -177,7 +179,7 @@ export async function duePublications(now: Date, limit: number): Promise<XPublic
   return db
     .select()
     .from(t)
-    .where(and(eq(t.status, "scheduled"), lte(t.scheduledAt, now), or(isNull(t.nextAttemptAt), lte(t.nextAttemptAt, now))))
+    .where(and(eq(t.status, "scheduled"), lte(t.scheduledAt, now), hasAccessSql(sql`${t.profileId}`), or(isNull(t.nextAttemptAt), lte(t.nextAttemptAt, now))))
     .orderBy(asc(t.scheduledAt))
     .limit(limit);
 }

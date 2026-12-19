@@ -14,6 +14,7 @@ import {
   updatePlanTask,
 } from "@/db/queries/strategy";
 import { requireProfile } from "@/lib/auth/session";
+import { competitorIntelligenceEnabled, COMPETITORS_OFF } from "@/lib/features";
 import { experimentWindow, planDays } from "@/lib/strategy/plan";
 import {
   EXPERIMENT_MIN_PER_VARIANT,
@@ -174,6 +175,7 @@ export async function removePeerAction(peerId: string): Promise<ActionResult> {
 /** In "My selected accounts" mode, exactly the selected peers are analyzed */
 export async function setPeerSelectedAction(peerId: string, selected: boolean): Promise<ActionResult> {
   const { profile } = await requireProfile();
+  if (!competitorIntelligenceEnabled()) return { ok: false, message: COMPETITORS_OFF };
   const parsed = id.safeParse(peerId);
   if (!parsed.success || typeof selected !== "boolean" || !(await setPeerSelected(profile.id, parsed.data, selected))) {
     return { ok: false, message: "Account not found." };

@@ -15,6 +15,7 @@ import { getTrend, getTrendPosts } from "@/db/queries/trends";
 import { requireProfile } from "@/lib/auth/session";
 import { storedPostText } from "@/lib/compliance/retention";
 import { evidenceText, STRENGTH_LABEL, trendApproach } from "@/lib/content/patterns";
+import { competitorIntelligenceEnabled } from "@/lib/features";
 import { formatRelative } from "@/lib/format";
 import { OBSERVATION_DAYS } from "@/lib/trends/detect";
 import { CONFIDENCE_LABEL, momentumText, opportunityExplanation } from "@/lib/trends/labels";
@@ -61,7 +62,7 @@ async function TrendDetail({ params }: PageProps<"/trends/[id]">) {
   // Day 60: how to write about it, only for a trend Scout would put forward and only from real evidence.
   // Day 60.1: patterns are read only for such a trend (a cooling one never shows a suggestion)
   const promotable = PROMOTABLE.has(read.lifecycle.lifecycle);
-  const patterns = promotable ? await loadContentPatterns(profile, now) : null;
+  const patterns = promotable && competitorIntelligenceEnabled() ? await loadContentPatterns(profile, now) : null;
   const approach = patterns
     ? trendApproach({ trend, promotable, posts: patterns.posts, niche: patterns.guidance, ctx: patterns.ctx, now })
     : null;
@@ -134,8 +135,12 @@ async function TrendDetail({ params }: PageProps<"/trends/[id]">) {
           </h2>
           <p className="memory-note">{momentumText(trend.momentum)}</p>
           <TrendBars counts={trend.dailyCounts} />
-          <h3 className="eyebrow">Last 30 days</h3>
-          <TrendHistory history={history} />
+          {history && (
+            <>
+              <h3 className="eyebrow">Last 30 days</h3>
+              <TrendHistory history={history} />
+            </>
+          )}
           <TrendEvidence evidence={read.evidence} />
           <ul className="memory-list">
             <li>

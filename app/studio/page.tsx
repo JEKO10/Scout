@@ -18,6 +18,7 @@ import { isValidTimeZone } from "@/lib/content/calendar";
 import { CONTENT_REPLY_GENERATIONS_HINT } from "@/lib/content/hints";
 import { evidenceText, FIT_LABEL, isPatternKey, patternBrief, SAMPLE_NOTE, STRENGTH_LABEL } from "@/lib/content/patterns";
 import { type ContentGoal, DRAFT_STATUSES,type DraftStatus } from "@/lib/content/types";
+import { competitorIntelligenceEnabled } from "@/lib/features";
 import { formatRelative } from "@/lib/format";
 import { LIFECYCLE_LABEL } from "@/lib/trends/lifecycle";
 import { loadContentPatterns } from "@/services/content/patterns";
@@ -60,13 +61,14 @@ async function Studio({ searchParams }: { searchParams: PageProps<"/studio">["se
   const q = one(params.q).trim().slice(0, 80);
   // Day 51: a topic handed over from Competitor Intelligence. Untrusted URL input:
   // kept only when it names one of the user's own topics, prefilled only, nothing generated
-  const fromCompetitors = one(params.from) === "competitors";
+  const comparing = competitorIntelligenceEnabled();
+  const fromCompetitors = comparing && one(params.from) === "competitors";
   const initialTopic = fromCompetitors ? handoffTopic(params.topic, [...userTopics(profile), ...explicitPreferences(profile).want]) : "";
   const status = (DRAFT_STATUSES as readonly string[]).includes(one(params.status)) ? (one(params.status) as DraftStatus) : undefined;
 
   // Day 60: a structure the user picked (untrusted URL input: a known pattern key or nothing)
   const patternParam = one(params.pattern);
-  const brief = isPatternKey(patternParam) ? patternBrief(patternParam) : null;
+  const brief = comparing && isPatternKey(patternParam) ? patternBrief(patternParam) : null;
   const pattern = brief ? { key: patternParam, label: brief.name, approach: brief.principle } : null;
 
   const [drafts, trends] = await Promise.all([getDrafts(profile.id, { q: q || undefined, status }), getTrendsForContent(profile.id)]);
@@ -94,9 +96,11 @@ async function Studio({ searchParams }: { searchParams: PageProps<"/studio">["se
           <InfoHint text="About costs">{CONTENT_REPLY_GENERATIONS_HINT}</InfoHint>
 
           {/* Day 60.1: streamed separately, so the pattern read never holds up the editor and drafts */}
-          <Suspense fallback={null}>
-            <StructuresPanel profile={profile} />
-          </Suspense>
+          {comparing && (
+            <Suspense fallback={null}>
+              <StructuresPanel profile={profile} />
+            </Suspense>
+          )}
 
           {trends.length > 0 && (
             <section className="crm-panel" aria-labelledby="inspiration-title">

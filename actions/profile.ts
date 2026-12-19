@@ -1,7 +1,7 @@
 "use server";
 
 import { updateProfileByUserId } from "@/db/queries/profiles";
-import { requireUser } from "@/lib/auth/session";
+import { requireProfile } from "@/lib/auth/session";
 import { onboardingFieldNames, onboardingSchema } from "@/schemas/onboarding";
 
 export type ProfileFormState = {
@@ -24,7 +24,7 @@ export async function updateProfile(
   _prev: ProfileFormState,
   formData: FormData,
 ): Promise<ProfileFormState> {
-  const user = await requireUser();
+  const { user } = await requireProfile();
   const result = readFields(formData);
   if (!result.success) {
     return {

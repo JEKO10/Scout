@@ -16,7 +16,8 @@ import {
   leadsTable,
   watchlistAccountsTable,
 } from "@/db/schema";
-import type { ValidExperiment, ValidTask } from "@/lib/strategy/plan";
+import { competitorIntelligenceEnabled } from "@/lib/features";
+import { type ValidExperiment, type ValidTask, withoutPeerEvidence } from "@/lib/strategy/plan";
 import type { StrategyContent, StrategyEvidence } from "@/lib/strategy/types";
 
 import { actionableLeadSql, noDismissedAuthorSql } from "./leads";
@@ -70,6 +71,23 @@ export async function getStrategyModuleCounts(profileId: string, now: Date) {
 
 // ---- Strategies ------------------------------------------------------------------
 
+/** Day 65: every read of a stored plan; without what rests on other accounts while that's off */
+const readable = (row: GrowthStrategy | undefined) => (row && !competitorIntelligenceEnabled() ? withoutPeerEvidence(row) : row);
+
+const PEER_ITEM = sql`(i->>'kind' = 'peer' or i->>'evidenceType' = 'peer_observation')`;
+
+/** A plan task that cites no other account's posts; undefined (no condition) while comparing accounts is on */
+export function readableTaskSql() {
+  if (competitorIntelligenceEnabled()) return undefined;
+  return sql`not exists (select 1 from "growth_strategies" gs, jsonb_array_elements(gs."evidence"->'items') i where gs."id" = ${growthPlanTasksTable.strategyId} and ${PEER_ITEM} and i->>'id' = any(${growthPlanTasksTable.evidenceIds}))`;
+}
+
+/** A proposal carries no citation: one from a plan that had such evidence is left out; the user's own started ones stay */
+export function readableExperimentSql() {
+  if (competitorIntelligenceEnabled()) return undefined;
+  return sql`(${growthExperimentsTable.status} <> 'proposed' or not exists (select 1 from "growth_strategies" gs, jsonb_array_elements(gs."evidence"->'items') i where gs."id" = ${growthExperimentsTable.strategyId} and ${PEER_ITEM}))`;
+}
+
 export async function getActiveStrategy(profileId: string): Promise<GrowthStrategy | undefined> {
   const [row] = await db
     .select()
@@ -77,7 +95,7 @@ export async function getActiveStrategy(profileId: string): Promise<GrowthStrate
     .where(and(eq(growthStrategiesTable.profileId, profileId), eq(growthStrategiesTable.status, "active")))
     .orderBy(desc(growthStrategiesTable.createdAt))
     .limit(1);
-  return row;
+  return readable(row);
 }
 
 export async function getStrategy(profileId: string, id: string): Promise<GrowthStrategy | undefined> {
@@ -86,7 +104,7 @@ export async function getStrategy(profileId: string, id: string): Promise<Growth
     .from(growthStrategiesTable)
     .where(and(eq(growthStrategiesTable.profileId, profileId), eq(growthStrategiesTable.id, id)))
     .limit(1);
-  return row;
+  return readable(row);
 }
 
 /** Past and current strategies with how much of each plan got done */
@@ -201,7 +219,7 @@ export async function getPlanTasks(profileId: string, strategyId: string) {
   return db
     .select()
     .from(growthPlanTasksTable)
-    .where(and(eq(growthPlanTasksTable.profileId, profileId), eq(growthPlanTasksTable.strategyId, strategyId)))
+    .where(and(eq(growthPlanTasksTable.profileId, profileId), eq(growthPlanTasksTable.strategyId, strategyId), readableTaskSql()))
     .orderBy(asc(growthPlanTasksTable.day), asc(growthPlanTasksTable.position));
 }
 
@@ -229,7 +247,7 @@ export async function getPlanTask(profileId: string, taskId: string) {
     .select({ task: growthPlanTasksTable, weekStart: growthStrategiesTable.weekStart })
     .from(growthPlanTasksTable)
     .innerJoin(growthStrategiesTable, eq(growthStrategiesTable.id, growthPlanTasksTable.strategyId))
-    .where(and(eq(growthPlanTasksTable.profileId, profileId), eq(growthPlanTasksTable.id, taskId)))
+    .where(and(eq(growthPlanTasksTable.profileId, profileId), eq(growthPlanTasksTable.id, taskId), readableTaskSql()))
     .limit(1);
   return row;
 }
@@ -253,7 +271,7 @@ export async function getExperiments(profileId: string): Promise<GrowthExperimen
   return db
     .select()
     .from(growthExperimentsTable)
-    .where(eq(growthExperimentsTable.profileId, profileId))
+    .where(and(eq(growthExperimentsTable.profileId, profileId), readableExperimentSql()))
     .orderBy(desc(growthExperimentsTable.createdAt))
     .limit(30);
 }
@@ -262,7 +280,7 @@ export async function getExperiment(profileId: string, id: string): Promise<Grow
   const [row] = await db
     .select()
     .from(growthExperimentsTable)
-    .where(and(eq(growthExperimentsTable.profileId, profileId), eq(growthExperimentsTable.id, id)))
+    .where(and(eq(growthExperimentsTable.profileId, profileId), eq(growthExperimentsTable.id, id), readableExperimentSql()))
     .limit(1);
   return row;
 }

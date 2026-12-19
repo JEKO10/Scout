@@ -13,6 +13,7 @@ import {
   xPostsTable,
 } from "@/db/schema";
 import { classifyFormats } from "@/lib/competitors/formats";
+import { competitorIntelligenceEnabled } from "@/lib/features";
 import { hookType, lengthBucket } from "@/lib/growth/analyze";
 import type { PeerStat } from "@/lib/strategy/peers";
 import { PEER_STATS_RETENTION_DAYS } from "@/lib/strategy/types";
@@ -116,7 +117,8 @@ export function matchTopics(text: string, topics: string[]): string[] {
  * one. Rows from before Day 62.5 (both times unknown) keep the old merge.
  */
 export async function ingestPeerStats(peers: Pick<GrowthPeer, "id" | "platformUserId">[], topics: string[], now = new Date()): Promise<number> {
-  if (peers.length === 0) return 0;
+  // Day 65: every collection of peer stats goes through here; off, nothing is recorded
+  if (peers.length === 0 || !competitorIntelligenceEnabled()) return 0;
   const since = new Date(now.getTime() - PEER_STATS_RETENTION_DAYS * DAY_MS);
   const posts = await db
     .select()

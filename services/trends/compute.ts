@@ -2,6 +2,7 @@ import "server-only";
 
 import { countScanSources, getOpenOpportunityPostIds, getScanCoverage, getTrendCandidates, replaceTrends } from "@/db/queries/trends";
 import { isMissingSchemaError, missingSchemaMessage } from "@/db/schemaErrors";
+import { trendHistoryEnabled } from "@/lib/features";
 import { buildTrends, OBSERVATION_DAYS, WINDOW_HOURS } from "@/lib/trends/detect";
 import { noTrendsMarker, snapshotValues } from "@/lib/trends/history";
 
@@ -82,7 +83,8 @@ export async function computeTrends(
   const context = { now, scanHours: coverage.scanHoursToday, sourceCount };
   const top = snapshotValues(drafts, context);
   // No trends, from a complete scan: a marker row supersedes the day's earlier rows (an incomplete one changes nothing)
-  const snapshots = top.length === 0 && complete ? [noTrendsMarker(context)] : top;
+  // Day 65: history off, the trends are still computed and no snapshot is made
+  const snapshots = !trendHistoryEnabled() ? [] : top.length === 0 && complete ? [noTrendsMarker(context)] : top;
   try {
     await replaceTrends(profileId, values, snapshots);
   } catch (error) {

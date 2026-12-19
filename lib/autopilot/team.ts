@@ -26,7 +26,7 @@ export const ROLE_LABEL: Record<SpecialistRole, string> = {
 /** What each role adds, and from which existing Scout tool */
 export const ROLE_CONTRIBUTION: Record<SpecialistRole, string> = {
   trend: "Topics gaining attention in posts Scout already collected (Trend Scout).",
-  research: "What Scout knows: your Scout Brain, your growth strategy and Competitor Intelligence.",
+  research: "What Scout knows: your Scout Brain and your growth strategy.",
   writing: "The post to write or review in Content Studio.",
   creative: "The format that fits. Scout doesn't make images or video.",
   engagement: "Possible customers and conversations worth your reply (Lead Scout, Opportunities).",
@@ -222,7 +222,7 @@ const OBJECTIVE: Record<AutopilotTemplate, Partial<Record<SpecialistRole, string
     analytics: "See what changed.",
   },
   content_improvement: {
-    research: "Learn from Competitor Intelligence.",
+    research: "Find what to improve.",
     writing: "Create a better post.",
     creative: "Use the formats that work in your niche.",
     analytics: "Review performance.",

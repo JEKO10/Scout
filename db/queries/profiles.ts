@@ -1,27 +1,54 @@
 import "server-only";
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
 
 import db from "@/db";
-import { type Profile, profilesTable } from "@/db/schema";
+import { betaGrantsTable, type Profile, profilesTable } from "@/db/schema";
 import type {
   BrainListEdits,
   BrainName,
   MeasuredVoice,
   ScoutBrainAnalysis,
 } from "@/lib/ai/schemas/scoutBrain";
+import { resolveAccess } from "@/lib/beta/access";
 import type { LearningProfile } from "@/lib/scout/learning";
 import type { ReplyPreferences } from "@/lib/scout/replyPreferences";
 
-export async function getProfileByUserId(
-  userId: string,
-): Promise<Profile | undefined> {
+/**
+ * Day 65: a profile as Scout may use it now, with the plan in effect (a beta
+ * grant's free Starter included). Undefined without a valid grant, so every
+ * service and background job that loads its profile here stops with access.
+ */
+async function usable(where: SQL): Promise<Profile | undefined> {
+  const [row] = await db
+    .select({ profile: profilesTable, grant: betaGrantsTable })
+    .from(profilesTable)
+    .innerJoin(betaGrantsTable, and(eq(betaGrantsTable.userId, profilesTable.userId), isNull(betaGrantsTable.revokedAt)))
+    .where(where)
+    .limit(1);
+  if (!row) return undefined;
+  const access = resolveAccess(row.grant, row.profile.userId, row.profile.plan, new Date());
+  return access.allowed ? { ...row.profile, plan: access.plan } : undefined;
+}
+
+export async function getProfileByUserId(userId: string): Promise<Profile | undefined> {
+  return usable(eq(profilesTable.userId, userId));
+}
+
+export async function getProfileById(id: string): Promise<Profile | undefined> {
+  return usable(eq(profilesTable.id, id));
+}
+
+/**
+ * The row as stored, whether or not the user may use Scout: for billing
+ * (which writes `plan`), account deletion and access itself. Nothing that
+ * spends money or works for the user reads it here.
+ */
+export async function getStoredProfileByUserId(userId: string): Promise<Profile | undefined> {
   return db.query.profilesTable.findFirst({ where: { userId } });
 }
 
-export async function getProfileById(
-  id: string,
-): Promise<Profile | undefined> {
+export async function getStoredProfileById(id: string): Promise<Profile | undefined> {
   return db.query.profilesTable.findFirst({ where: { id } });
 }
 
@@ -36,11 +63,12 @@ export async function updateProfileXHandle(
 }
 
 /**
- * Returns the Scout profile for a Neon Auth user, creating it on first access.
+ * Returns the stored profile for a Neon Auth user, creating it on first
+ * access. Only services/beta/access.ts calls it, after checking the grant.
  * `userId` must come from the server-side session, never from the client.
  */
 export async function getOrCreateProfile(userId: string): Promise<Profile> {
-  const existing = await getProfileByUserId(userId);
+  const existing = await getStoredProfileByUserId(userId);
   if (existing) return existing;
 
   // Two concurrent requests can both miss the read above. The UNIQUE(userId)
@@ -53,11 +81,12 @@ export async function getOrCreateProfile(userId: string): Promise<Profile> {
     .returning();
   if (created) return created;
 
-  const profile = await getProfileByUserId(userId);
+  const profile = await getStoredProfileByUserId(userId);
   if (!profile) throw new Error(`Failed to get or create profile for ${userId}`);
   return profile;
 }
 
+/** Changes an existing profile; never creates one (Day 65: only a valid grant does) */
 export async function updateProfileByUserId(
   userId: string,
   values: Partial<
@@ -77,14 +106,8 @@ export async function updateProfileByUserId(
       | "opportunitySensitivity"
     >
   >,
-): Promise<Profile> {
-  await getOrCreateProfile(userId);
-  const [profile] = await db
-    .update(profilesTable)
-    .set(values)
-    .where(eq(profilesTable.userId, userId))
-    .returning();
-  return profile;
+): Promise<void> {
+  await db.update(profilesTable).set(values).where(eq(profilesTable.userId, userId));
 }
 
 /** Stores a fresh AI analysis while keeping the user's existing edits. */

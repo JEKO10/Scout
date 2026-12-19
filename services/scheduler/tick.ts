@@ -218,8 +218,10 @@ async function processJob(job: ScanJob, workerId: string): Promise<JobOutcome> {
   };
 
   const profile = await getProfileById(job.profileId);
+  // Access ended after the job was queued (Day 65)
+  if (!profile) return skip("no_access", null);
   // Turned off after the job was queued: nothing to schedule
-  if (!profile?.autoScanEnabled) return skip("disabled", null);
+  if (!profile.autoScanEnabled) return skip("disabled", null);
   const interval = autoScanInterval(profile);
 
   // Checked before anything costs money. Recorded as skips, not silence.

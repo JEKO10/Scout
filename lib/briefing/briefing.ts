@@ -51,7 +51,9 @@ export function laneOf(entry: BriefingEntry): MissionLane | null {
  * A card the user can act on right now. A post that's scheduled, being
  * published or that X didn't confirm needs nothing from the user today.
  */
-export function isActionable(item: Pick<InboxItem, "type" | "publication">): boolean {
+export function isActionable(item: Pick<InboxItem, "type" | "publication" | "hold">): boolean {
+  // Day 63: shown on Home with a caution, never recommended
+  if (item.hold) return false;
   if (item.type !== "publish") return true;
   const status = item.publication?.status;
   return status === "approved" || status === "failed";
@@ -116,8 +118,11 @@ export const STATUS_LABEL: Record<PriorityStatus, string> = {
   done: "Marked done",
   started: "Experiment started",
   snoozed: "Moved to tomorrow",
-  gone: "No longer on Home",
+  gone: "No longer available",
 };
+
+/** Day 63: a pick that left without a decision stays in today's mission, and says so */
+export const GONE_NOTE = "Picked earlier today, but it has expired, was removed or was handled elsewhere. There's nothing to do here.";
 
 export function priorityStatus(
   entry: BriefingEntry,
@@ -188,6 +193,9 @@ export type PriorityView = {
   status: PriorityStatus;
 };
 
+/** How a lead's first signal starts (lib/inbox/assemble), followed by the kind of signal when Lead Scout recorded one */
+export const HIGH_INTENT = "Scout rated the buying intent high";
+
 /** One priority, described from the inbox item and nothing else */
 export function describePriority(entry: BriefingEntry, item: InboxItem | undefined, status: PriorityStatus): PriorityView {
   if (!item) {
@@ -217,12 +225,14 @@ export function describePriority(entry: BriefingEntry, item: InboxItem | undefin
               : item.type === "recommendation"
                 ? (item.headline ?? "Try a growth experiment")
                 : item.text;
+  // Day 63: the recorded signal is the fuller version of the same fact, so it's said once
+  const intent = item.type === "lead" ? item.signals?.find((s) => s.startsWith(HIGH_INTENT)) : undefined;
   const selected = urgent
     ? "Posted in the last 12 hours and scored 80+ for your Scout Brain."
     : {
         reply: "A reply is already written; it only needs your decision.",
         conversation: "Scored relevant to your Scout Brain. No reply is written yet.",
-        lead: "Scout rated the buying intent high.",
+        lead: `${intent ?? HIGH_INTENT}.`,
         post: "Scout prepared this draft; it's waiting for your review.",
         publish: "You approved it; it hasn't been published yet.",
         reminder: item.key.startsWith("followup:")
@@ -236,8 +246,8 @@ export function describePriority(entry: BriefingEntry, item: InboxItem | undefin
     item.type === "reminder" ? (item.why === "Due now." ? null : short(item.why, 140)) : short(item.context?.text ?? item.text, 140);
   const why = item.type === "reminder" ? null : short(item.why, 160);
   // Facts behind it that "selected" doesn't already say
-  const repeated = new Set(["Scout rated the buying intent high", ...(urgent ? ["Strong match for your Scout Brain"] : [])]);
-  const source = [...(item.signals ?? []).filter((s) => !repeated.has(s)), item.meta].filter((s): s is string => Boolean(s)).slice(0, 2);
+  const repeated = new Set([...(intent ? [intent] : []), ...(urgent ? ["Strong match for your Scout Brain"] : [])]);
+  const source = [...(item.signals ?? []).filter((s) => !repeated.has(s) && s !== item.hold), item.meta].filter((s): s is string => Boolean(s)).slice(0, 2);
   return { key: entry.key, type: entry.type, title: short(title, 90), context, why, selected, source, status };
 }
 

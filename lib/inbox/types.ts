@@ -1,6 +1,8 @@
 // Day 38 Approval Inbox: the shapes shared by the assembler, the service,
 // the schema and the cards. No server code here.
 
+import type { CustomerFit } from "@/lib/leads/intent";
+
 export const INBOX_ITEM_TYPES = ["post", "reply", "conversation", "lead", "recommendation", "reminder", "publish"] as const;
 export type InboxItemType = (typeof INBOX_ITEM_TYPES)[number];
 
@@ -132,6 +134,14 @@ export type InboxItem = {
   prepare?: ("post" | "reply")[];
   /** Day 40: an approved post on its way to X */
   publication?: PublicationCard;
+  /** Day 63: its topic as Scout stored it, to match trends about exactly that topic */
+  topic?: string | null;
+  /** Day 63: the topic is one of the user's core topics */
+  coreTopic?: boolean;
+  /** Day 63, leads: how well the need matches the offer; absent when Scout didn't record it */
+  fit?: CustomerFit;
+  /** Day 63: why Scout shows it but doesn't recommend it (never a mission priority, a plan step or prepared automatically) */
+  hold?: string;
 };
 
 /** What a "Ready to publish" card needs; formatted on the server, never a token */

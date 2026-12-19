@@ -3,7 +3,7 @@
 // Approval Inbox stays the source of truth for decisions); where a step
 // stands is read from the stored facts of its source, never assumed.
 
-import { describePriority, type PriorityStatus } from "@/lib/briefing/briefing";
+import { describePriority, HIGH_INTENT, type PriorityStatus } from "@/lib/briefing/briefing";
 import type { Recommendation } from "@/lib/competitors/analysis";
 import type { InboxDecision, InboxItem } from "@/lib/inbox/types";
 
@@ -95,9 +95,6 @@ const short = (text: string, max: number) => {
   return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
 };
 
-/** "Possible customers" facts that the step's reason already says */
-const REPEATED = new Set(["Scout rated the buying intent high"]);
-
 /**
  * The plan's steps, from stored data only: at most MAX_STEPS, one per
  * underlying record, in the template's order. Within a part, Home's order
@@ -105,7 +102,9 @@ const REPEATED = new Set(["Scout rated the buying intent high"]);
  * names go first. Missing data becomes a setup or page step, never an
  * invented lead, conversation or draft.
  */
-export function planSteps(input: PlanInputs): AutopilotStep[] {
+export function planSteps({ items, ...rest }: PlanInputs): AutopilotStep[] {
+  // Day 63: what Scout shows but doesn't recommend (a weak fit, "don't engage") never becomes a step
+  const input = { ...rest, items: items.filter((item) => !item.hold) };
   const at = input.now.toISOString();
   const steps: Omit<AutopilotStep, "id">[] = [];
   const used = new Set<string>();
@@ -127,7 +126,7 @@ export function planSteps(input: PlanInputs): AutopilotStep[] {
   };
   const addRecord = (kind: StepKind, item: InboxItem, match: string | null) => {
     const view = describePriority({ key: item.key, type: item.type }, item, "pending");
-    const facts = [...(match ? [`Matches your goal: ${match}`] : []), ...(item.signals ?? []).filter((s) => !REPEATED.has(s))];
+    const facts = [...(match ? [`Matches your goal: ${match}`] : []), ...(item.signals ?? []).filter((s) => !s.startsWith(HIGH_INTENT))];
     return add(kind, item.key, view.selected, facts);
   };
 

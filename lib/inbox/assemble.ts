@@ -1,13 +1,29 @@
 // Day 38: turns stored Scout data into the Inbox, deterministically. Pure:
 // the service loads the rows, this decides what shows, in what order, once.
 
-import { assessmentOf, SIGNAL_LABEL } from "@/lib/leads/intent";
+import { assessmentOf, type CustomerFit, customerFit, SIGNAL_LABEL } from "@/lib/leads/intent";
 import type { LeadScoreBreakdown } from "@/lib/leads/types";
 import { liveScore } from "@/lib/opportunities/radar";
 import type { OpportunityScoreBreakdown } from "@/lib/scout/types";
 
 import { POINTS } from "./learning";
 import { INBOX_CAPS, type InboxCaps, type InboxItem, type InboxPreferences, type InboxSummary, URGENT } from "./types";
+
+/**
+ * Day 63: what's known about a conversation whose post is also a lead:
+ * - "dismissed": the user said this person isn't a fit;
+ * - "in_crm": saved or worked on in the CRM;
+ * - "leave_alone": Lead Scout read it as solved, or not wanting suggestions.
+ */
+export type ConversationLeadState = "dismissed" | "in_crm" | "leave_alone";
+
+export const LEAVE_ALONE_HOLD = "Lead Scout advises not engaging: they solved it or don't want suggestions.";
+export const WEAK_FIT_HOLD = "Weak fit: they're asking for something, but it doesn't match what you offer well.";
+
+/** A lead's fit, only when its parts were recorded (older rows may lack them: unknown isn't weak) */
+export function recordedFit(b: LeadScoreBreakdown | undefined): CustomerFit | undefined {
+  return b && Number.isFinite(b.icpFit) && Number.isFinite(b.problemFit) ? customerFit(b) : undefined;
+}
 
 export type InboxSources = {
   conversations: {
@@ -25,6 +41,8 @@ export type InboxSources = {
     createdAt: Date;
     /** The first live reply draft, if one exists */
     reply: { id: string; content: string } | null;
+    /** Day 63: what Lead Scout or the user already concluded about this same post */
+    leadState?: ConversationLeadState;
   }[];
   leads: {
     id: string;
@@ -138,8 +156,10 @@ export function assembleInbox(
   const segmentPoints = (segment: string | null | undefined) => (segment ? (prefs.segmentPoints?.[segment.trim().toLowerCase()] ?? 0) : 0);
 
   // Leads first: a lead and its conversation are the same event. Day 50: learned segment nudges reorder, bounded.
+  // Day 63: a weak fit never takes a slot from a lead that fits, however strong its intent
+  const weak = (l: InboxSources["leads"][number]) => recordedFit(l.scoreBreakdown) === "weak";
   const leads = [...sources.leads].sort(
-    (a, b) => b.score + segmentPoints(b.segment) - (a.score + segmentPoints(a.segment)) || b.createdAt.getTime() - a.createdAt.getTime() || a.id.localeCompare(b.id),
+    (a, b) => Number(weak(a)) - Number(weak(b)) || b.score + segmentPoints(b.segment) - (a.score + segmentPoints(a.segment)) || b.createdAt.getTime() - a.createdAt.getTime() || a.id.localeCompare(b.id),
   );
   const leadPosts = new Set<string>();
   for (const lead of leads) {
@@ -151,10 +171,12 @@ export function assembleInbox(
     if (lead.opportunityId) leadPosts.add(`opportunity:${lead.opportunityId}`);
     shownEntities.add(lead.id);
     if (lead.opportunityId) shownEntities.add(lead.opportunityId);
+    const fit = recordedFit(lead.scoreBreakdown);
     items.push({
       key,
       type: "lead",
-      rank: RANK.lead,
+      // Day 63: high intent alone doesn't put a weak fit at the top of Home
+      rank: fit === "weak" ? RANK.reminder : RANK.lead,
       // Day 50: the order Home shows (bounded nudge); the stored lead score never changes
       score: lead.score + segmentPoints(lead.segment),
       at: lead.createdAt.toISOString(),
@@ -173,7 +195,10 @@ export function assembleInbox(
           : segmentPoints(lead.segment) < 0
             ? [`Shown lower: you marked leads from "${lead.segment}" not a fit`]
             : []),
+        ...(fit === "weak" ? [WEAK_FIT_HOLD] : []),
       ],
+      ...(fit ? { fit } : {}),
+      ...(fit === "weak" ? { hold: WEAK_FIT_HOLD } : {}),
       context: { author: lead.authorHandle, text: lead.content, url: lead.postUrl },
       href: `/crm/${lead.id}`,
       externalUrl: lead.postUrl,
@@ -182,14 +207,20 @@ export function assembleInbox(
 
   // Conversations: the best fresh ones; learned topics nudge the order (bounded), the stored score stays.
   // Day 58: "best" is the Radar's live score (freshness recomputed for now), not the score at scan time
+  type RankedConversation = { id: string; adjusted: number; createdAt: Date; leadState?: ConversationLeadState };
+  // Day 63: one Lead Scout advises leaving alone never takes a slot from one worth joining
+  const held = (c: RankedConversation) => Number(c.leadState === "leave_alone");
+  const byLive = (a: RankedConversation, b: RankedConversation) => held(a) - held(b) || b.adjusted - a.adjusted || b.createdAt.getTime() - a.createdAt.getTime() || a.id.localeCompare(b.id);
   const ranked = sources.conversations
     .filter((c) => !hidden.has(`opportunity:${c.id}`) && !leadPosts.has(c.platformPostId) && !leadPosts.has(`opportunity:${c.id}`))
+    // Day 63: a dismissed person doesn't come back as a conversation, and work in the CRM isn't offered twice (a reply already written stays)
+    .filter((c) => c.leadState !== "dismissed" && !(c.leadState === "in_crm" && !c.reply))
     .map((c) => {
       const points = topicPoints(c.topic);
       const live = liveScore(c, now);
       return { ...c, live, avoided: points < 0, favored: points > 0, adjusted: live + points };
     })
-    .sort((a, b) => b.adjusted - a.adjusted || b.createdAt.getTime() - a.createdAt.getTime() || a.id.localeCompare(b.id));
+    .sort(byLive);
   // Day 50: variety. A learned favorite fills at most two of the slots while other good conversations wait
   const conversations: typeof ranked = [];
   for (const pass of [MAX_FAVORED_CONVERSATIONS, Infinity]) {
@@ -199,11 +230,12 @@ export function assembleInbox(
       conversations.push(c);
     }
   }
-  conversations.sort((a, b) => b.adjusted - a.adjusted || b.createdAt.getTime() - a.createdAt.getTime() || a.id.localeCompare(b.id));
+  conversations.sort(byLive);
   let replies = 0;
   for (const c of conversations) {
     const ageHours = (now.getTime() - (c.postedAt ?? c.createdAt).getTime()) / 3_600_000;
-    const urgent = c.live >= URGENT.score && ageHours <= URGENT.hours;
+    const hold = c.leadState === "leave_alone" ? LEAVE_ALONE_HOLD : null;
+    const urgent = !hold && c.live >= URGENT.score && ageHours <= URGENT.hours;
     const withReply = c.reply && replies < caps.replies;
     if (withReply) replies++;
     shownEntities.add(c.id);
@@ -217,7 +249,10 @@ export function assembleInbox(
       href: `/opportunities/${c.id}`,
       externalUrl: c.postUrl,
       replyToPostId: c.platformPostId,
-      signals: conversationSignals(c, coreTopics, c.avoided, c.favored),
+      signals: hold ? [hold] : conversationSignals(c, coreTopics, c.avoided, c.favored),
+      topic: c.topic,
+      coreTopic: Boolean(c.topic && coreTopics.has(c.topic.trim().toLowerCase())),
+      ...(hold ? { hold } : {}),
     };
     // Why it matters: the scoring's own stored reason, never a prediction
     const reason = short(c.reason ?? "It fits what you talk about.", 160);
@@ -235,7 +270,7 @@ export function assembleInbox(
             ...base,
             type: "conversation",
             rank: urgent ? RANK.urgent : RANK.conversation,
-            label: urgent ? "Join now" : "Worth joining",
+            label: hold ? "Conversation" : urgent ? "Join now" : "Worth joining",
             text: c.content,
             why: reason,
           },
@@ -255,6 +290,7 @@ export function assembleInbox(
       text: post.text,
       why: post.why,
       href: `/studio/${post.id}`,
+      topic: post.topic,
     });
   }
 

@@ -8788,6 +8788,48 @@ a.stat-card:hover {
   line-height: 1.4;
 }
 
+.brief-source span {
+  font-weight: 650;
+}
+
+/* Day 63: the mission's goal, and the facts behind a recommendation */
+.brief-goal {
+  margin-top: 6px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.brief-goal span {
+  font-weight: 650;
+}
+
+.brief-goal a {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.brief-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.brief-chips li {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  padding: 2px 9px;
+}
+
 .brief-side {
   display: flex;
   flex-direction: column;

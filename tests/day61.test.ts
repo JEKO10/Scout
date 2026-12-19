@@ -452,6 +452,8 @@ test("static: the analysis stays pure; Daily Mission gets no competitor lane; no
   const service = readFileSync("services/competitors/intelligence.ts", "utf8");
   assert.doesNotMatch(lib, /from "@\/db|from "@\/services|from "@\/lib\/ai\/|from "@\/lib\/x\//);
   assert.doesNotMatch(service, /from "@\/lib\/ai\/|from "@\/lib\/x\/|from "@\/services\/x\/|getOpenAI/);
-  assert.doesNotMatch(readFileSync("services/briefing/dailyBriefing.ts", "utf8"), /loadCompetitorIntelligence/, "Daily Mission integration is deferred");
+  // Day 63: the Create lane may cite a gap that passed every check here, from stored data only (read once, no ingestion)
+  const briefing = readFileSync("services/briefing/dailyBriefing.ts", "utf8");
+  assert.deepEqual(briefing.match(/loadCompetitorIntelligence\(.*\)/g), ["loadCompetitorIntelligence(profile, now, { ingest: false })"]);
   assert.doesNotMatch(lib, /accountLift|MIN_ACCOUNT_LIFT/, "the Day 51 lift is gone: one methodology");
 });

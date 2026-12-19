@@ -492,9 +492,8 @@ export async function loadAutopilot(
   };
 }
 
-/** For Home: whether there's a plan to link to (no statuses computed) */
-export async function openPlanSummary(profileId: string): Promise<{ goalLabel: string; status: AutopilotPlanStatus } | null> {
-  const plan = await getOpenPlan(profileId);
+/** For Home: the open plan's link (no statuses computed) */
+export function planSummary(plan: Pick<AutopilotPlan, "goal" | "customGoal" | "status"> | null): { goalLabel: string; status: AutopilotPlanStatus } | null {
   return plan ? { goalLabel: plan.customGoal ?? GOAL_LABEL[plan.goal], status: plan.status } : null;
 }
 

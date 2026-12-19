@@ -37,7 +37,7 @@ import {
   setDeclineReason,
   settleAutoSpend,
 } from "@/db/queries/inbox";
-import { doNotEngageOpportunityIds, getLead } from "@/db/queries/leads";
+import { conversationLeadStates, getLead } from "@/db/queries/leads";
 import { getOpportunityForProfile, setOpportunityStatus } from "@/db/queries/opportunities";
 import { getProfileById } from "@/db/queries/profiles";
 import { getActivePublicationForDraft, publicationsForHome } from "@/db/queries/publications";
@@ -79,8 +79,10 @@ import { recordAiUsage } from "@/services/ai/usage";
 import { track } from "@/services/analytics/track";
 import { replyStyles } from "@/services/automations/engine";
 import { BUDGET_MESSAGES, getUsageBudget } from "@/services/billing/budget";
+import { loadContentPatterns } from "@/services/content/patterns";
 import { choosePostBasis } from "@/services/content/postBasis";
 import { createDraft, RULES, userContext } from "@/services/content/studio";
+import { loadGrowthGoal } from "@/services/fusion/goal";
 import { finishFollowUp, saveLeadToCrm } from "@/services/leads/crm";
 import { detectEditPatterns } from "@/services/memory/editPatterns";
 import { appliedPreferences, type PersonalizationProfile } from "@/services/personalization/personalization";
@@ -160,15 +162,13 @@ export async function loadInbox(profile: Profile, now = new Date(), caps?: Inbox
     proposedExperiments(profile.id),
     loadPreferences(profile),
   ]);
-  const replies = await getCurrentReplies(
-    profile.id,
-    opportunities.map((o) => o.id),
-  );
+  const opportunityIds = opportunities.map((o) => o.id);
+  const [replies, leadStates] = await Promise.all([getCurrentReplies(profile.id, opportunityIds), conversationLeadStates(profile.id, opportunityIds)]);
 
   const sources: InboxSources = {
     conversations: opportunities.map((o) => {
       const reply = replies.get(o.id)?.find((r) => r.status !== "discarded");
-      return { ...o, reply: reply ? { id: reply.id, content: reply.content } : null };
+      return { ...o, reply: reply ? { id: reply.id, content: reply.content } : null, leadState: leadStates.get(o.id) };
     }),
     // Day 62.1: exclusions the user added after a post was checked count too
     leads: leads.filter((lead) => !matchedExclusion(lead.content, lead.authorHandle, profile.leadProfile?.excluded ?? [])),
@@ -886,8 +886,13 @@ export async function preparePost(
   const { basis, prefs, strategy } = await postBasisFor(profile, now, Boolean(auto));
   if (!basis.ok) return basis;
   const { topic, trendId, why } = basis;
+  // Day 63: the structure the Daily Mission names before the click (on request only; the reason says which one was used)
+  const [growthGoal, patterns] = await Promise.all([loadGrowthGoal(profile.id, { strategy: async () => strategy }), auto ? null : loadContentPatterns(profile, now)]);
+  const structure = patterns?.guidance[0];
 
-  let goal: ContentGoal = (prefs.favoredGoal as ContentGoal | null) ?? OBJECTIVE_GOAL[strategy?.objective ?? ""] ?? "build_authority";
+  // Day 63: a started Autopilot plan's goal is the user's explicit choice, so it comes before what Scout learned
+  const planGoal = growthGoal?.source === "autopilot" ? OBJECTIVE_GOAL[growthGoal.kind] : undefined;
+  let goal: ContentGoal = planGoal ?? (prefs.favoredGoal as ContentGoal | null) ?? OBJECTIVE_GOAL[strategy?.objective ?? ""] ?? "build_authority";
   if (prefs.lessPromotional && goal === "promote_product") goal = "build_authority";
   const result = await createDraft(
     profile,
@@ -898,7 +903,8 @@ export async function preparePost(
       length: prefs.shorter ? "short" : "medium",
       topic,
       trendId,
-      idea: { hook: topic.slice(0, 280), description: "", format: "post", audience: "", why },
+      idea: { hook: topic.slice(0, 280), description: "", format: "post", audience: "", why: structure ? `${why} Structure: ${structure.label}.` : why },
+      pattern: structure?.key,
     },
     { origin: "scout", guidance: preferenceGuidance(prefs), auto },
   );
@@ -984,10 +990,9 @@ export async function prepareInbox(profile: Profile, now = new Date()): Promise<
     );
     if (strong.length === 0) result.skipped.push("no strong conversation");
     // Day 62.1: never automatically around Lead Scout's "don't engage" for the same post (the user can still write one)
-    const leaveAlone = await doNotEngageOpportunityIds(profile.id, strong.map((i) => parseKey(i.key)!.id));
     for (const item of strong) {
       const opportunityId = parseKey(item.key)!.id;
-      if (leaveAlone.has(opportunityId)) {
+      if (item.hold) {
         result.skipped.push("reply: Lead Scout advises not engaging");
         continue;
       }

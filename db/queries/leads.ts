@@ -12,6 +12,7 @@ import {
   type ScoutCandidate,
   scoutCandidatesTable,
 } from "@/db/schema";
+import type { ConversationLeadState } from "@/lib/inbox/assemble";
 import { type AuthorHistory, DISMISSED_AUTHOR_DAYS, LEAD_TIMING_HOURS } from "@/lib/leads/intent";
 import type { LeadIntent, LeadProfile } from "@/lib/leads/types";
 
@@ -90,28 +91,32 @@ export function noDismissedAuthorSql(profileId: string, now: Date): SQL {
 }
 
 /**
- * Day 62.1: conversations whose own post Lead Scout judged "don't engage"
- * (solved, or they don't want suggestions). Matched on the post itself, so
- * other conversations from the same author are unaffected. Used to keep
- * automatic reply preparation from going around that advice.
+ * Day 63 (Day 62.1's "don't engage" check, generalized): what's already
+ * concluded about conversations whose own post is also a lead. Matched on
+ * the post itself, so other conversations from the same author are
+ * unaffected. The user's decision comes before Lead Scout's advice.
  */
-export async function doNotEngageOpportunityIds(profileId: string, opportunityIds: string[]): Promise<Set<string>> {
-  if (opportunityIds.length === 0) return new Set();
+export async function conversationLeadStates(profileId: string, opportunityIds: string[]): Promise<Map<string, ConversationLeadState>> {
+  const states = new Map<string, ConversationLeadState>();
+  if (opportunityIds.length === 0) return states;
+  const assessment = sql`${leadsTable.scoreBreakdown} -> 'assessment'`;
   const rows = await db
-    .select({ id: opportunitiesTable.id })
+    .select({
+      id: opportunitiesTable.id,
+      state: sql<ConversationLeadState | null>`case
+        when exists (select 1 from ${inboxDecisionsTable} as d where d."profileId" = ${profileId} and d."decision" = 'dismissed' and d."itemKey" = 'lead:' || ${leadsTable.id}::text) then 'dismissed'
+        when ${leadsTable.saved} or ${leadsTable.status} <> 'new' then 'in_crm'
+        when ${assessment} ->> 'approach' = 'do_not_engage' or coalesce((${assessment} ->> 'resolved')::boolean, false) then 'leave_alone'
+      end`,
+    })
     .from(opportunitiesTable)
     .innerJoin(
       leadsTable,
       and(eq(leadsTable.profileId, profileId), eq(leadsTable.platform, opportunitiesTable.platform), eq(leadsTable.platformPostId, opportunitiesTable.platformPostId)),
     )
-    .where(
-      and(
-        eq(opportunitiesTable.profileId, profileId),
-        inArray(opportunitiesTable.id, opportunityIds),
-        sql`${leadsTable.scoreBreakdown} -> 'assessment' ->> 'approach' = 'do_not_engage'`,
-      ),
-    );
-  return new Set(rows.map((r) => r.id));
+    .where(and(eq(opportunitiesTable.profileId, profileId), inArray(opportunitiesTable.id, opportunityIds)));
+  for (const row of rows) if (row.state) states.set(row.id, row.state);
+  return states;
 }
 
 export async function saveLeadProfile(profileId: string, leadProfile: LeadProfile): Promise<void> {

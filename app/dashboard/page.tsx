@@ -10,8 +10,9 @@ import { WritePostButton } from "@/components/inbox/WritePostButton";
 import { isMissingSchemaError } from "@/db/schemaErrors";
 import { requireProfile } from "@/lib/auth/session";
 import { cardAnchor } from "@/lib/briefing/briefing";
-import { openPlanSummary } from "@/services/autopilot/autopilot";
+import { planSummary } from "@/services/autopilot/autopilot";
 import { loadDailyBriefing } from "@/services/briefing/dailyBriefing";
+import { openPlanOrNull } from "@/services/fusion/goal";
 import { loadInbox } from "@/services/inbox/inbox";
 
 export const metadata: Metadata = { title: "Home" };
@@ -54,8 +55,10 @@ async function Home({ searchParams }: { searchParams: PageProps<"/dashboard">["s
   const firstName = (profile.displayName ?? user.name ?? "").split(" ")[0];
 
   let inbox: Awaited<ReturnType<typeof loadInbox>>;
+  let plan: Awaited<ReturnType<typeof openPlanOrNull>>;
   try {
-    inbox = await loadInbox(profile);
+    // Day 63: the open Autopilot plan gives the mission its goal (and the link below), read once
+    [inbox, plan] = await Promise.all([loadInbox(profile), openPlanOrNull(profile.id)]);
   } catch (error) {
     if (!isMissingSchemaError(error)) throw error;
     console.error("Home inbox is unavailable: the database is missing migration 'approval_inbox'.");
@@ -70,12 +73,9 @@ async function Home({ searchParams }: { searchParams: PageProps<"/dashboard">["s
   }
   const { items } = inbox;
   // Day 49: today's priorities, from the same items (no AI, no X); each points at its card below
-  const briefing = await loadDailyBriefing(profile, inbox);
-  // Day 52: a link to the user's Autopilot plan, if one is open (the briefing itself is unchanged)
-  const autopilot = await openPlanSummary(profile.id).catch((error: unknown) => {
-    if (isMissingSchemaError(error)) return null;
-    throw error;
-  });
+  const briefing = await loadDailyBriefing(profile, inbox, undefined, plan);
+  // Day 52: a link to the user's Autopilot plan, if one is open
+  const autopilot = planSummary(plan);
   // Day 57: the mission lane it fills, on the cards still waiting
   const priorityOf = new Map(briefing.lanes.flatMap((l) => (l.priority?.status === "pending" ? [[l.priority.key, l.label] as const] : [])));
   // The mission's empty Create lane already offers "Prepare a post"

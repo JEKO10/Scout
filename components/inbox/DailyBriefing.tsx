@@ -3,7 +3,8 @@ import Link from "next/link";
 import { PriorityList } from "@/components/inbox/PriorityList";
 import { WritePostButton } from "@/components/inbox/WritePostButton";
 import { RunScoutButton } from "@/components/watchlist/RunScoutButton";
-import { ACTION_LABEL, cardAnchor, STATUS_LABEL } from "@/lib/briefing/briefing";
+import { ACTION_LABEL, cardAnchor, GONE_NOTE, STATUS_LABEL } from "@/lib/briefing/briefing";
+import type { Insight } from "@/lib/fusion/fusion";
 import type { DailyBriefing as Briefing, MissionLaneView } from "@/services/briefing/dailyBriefing";
 
 /**
@@ -16,7 +17,7 @@ import type { DailyBriefing as Briefing, MissionLaneView } from "@/services/brie
 export function DailyBriefing({ briefing, greeting, dateLabel }: { briefing: Briefing; greeting: string; dateLabel: string }) {
   const { state, lanes, progress } = briefing;
   const allReviewed = progress.total > 0 && progress.reviewed === progress.total;
-  const lead = lanes.findIndex((l) => l.priority?.status === "pending");
+  const lead = lanes.findIndex((l) => l.lane === briefing.leadLane && l.priority?.status === "pending");
   const headline =
     state === "setup"
       ? "Let's build your first growth plan."
@@ -41,6 +42,19 @@ export function DailyBriefing({ briefing, greeting, dateLabel }: { briefing: Bri
             {greeting}. <span className="brief-title-sub">{headline}</span>
           </h1>
           {lede && <p className="brief-lede">{lede}</p>}
+          {state === "plan" && (
+            <p className="brief-goal">
+              {briefing.goal ? (
+                <>
+                  <span>Your goal:</span> {briefing.goal.label}
+                </>
+              ) : (
+                <>
+                  No growth goal set, so priorities follow Home&apos;s order. <Link href="/autopilot">Choose a goal</Link>
+                </>
+              )}
+            </p>
+          )}
           {briefing.scan && <p className="brief-scan">{briefing.scan}</p>}
         </div>
         {state === "plan" && progress.total > 0 && <Progress reviewed={progress.reviewed} total={progress.total} />}
@@ -122,7 +136,7 @@ function Progress({ reviewed, total }: { reviewed: number; total: number }) {
 }
 
 function Lane({ lane, lead }: { lane: MissionLaneView; lead: boolean }) {
-  const { priority, empty } = lane;
+  const { priority, empty, insight } = lane;
   if (!priority) {
     const action = empty?.action;
     return (
@@ -130,7 +144,9 @@ function Lane({ lane, lead }: { lane: MissionLaneView; lead: boolean }) {
         <span className="brief-lane">{lane.label}</span>
         <div className="brief-body">
           <p className="brief-item-title">{empty?.text}</p>
+          {insight && <Chips insight={insight} />}
           {empty?.detail && <p className="brief-context">{empty.detail}</p>}
+          {insight && <Evidence insight={insight} />}
         </div>
         {action && (
           <div className="brief-side">
@@ -154,6 +170,8 @@ function Lane({ lane, lead }: { lane: MissionLaneView; lead: boolean }) {
       <span className="brief-lane">{lane.label}</span>
       <div className="brief-body">
         <p className="brief-item-title">{priority.title}</p>
+        {insight && <Chips insight={insight} />}
+        {priority.status === "gone" && <p className="brief-context">{GONE_NOTE}</p>}
         {priority.context && <p className="brief-context">{priority.context}</p>}
         {priority.why && (
           <p className="brief-why">
@@ -165,6 +183,7 @@ function Lane({ lane, lead }: { lane: MissionLaneView; lead: boolean }) {
             {[priority.selected, ...priority.source].filter(Boolean).join(" · ")}
           </p>
         )}
+        {insight && <Evidence insight={insight} />}
       </div>
       <div className="brief-side">
         <span className="brief-status" data-status={priority.status}>
@@ -177,5 +196,36 @@ function Lane({ lane, lead }: { lane: MissionLaneView; lead: boolean }) {
         )}
       </div>
     </li>
+  );
+}
+
+/** Day 63: short labels, each backed by a stored fact */
+function Chips({ insight }: { insight: Insight }) {
+  if (insight.chips.length === 0) return null;
+  return (
+    <ul className="brief-chips" aria-label="What supports it">
+      {insight.chips.map((chip) => (
+        <li key={chip}>{chip}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** Day 63: facts from the rest of Scout, how it serves the goal, and what isn't known */
+function Evidence({ insight }: { insight: Insight }) {
+  return (
+    <>
+      {insight.facts.length > 0 && <p className="brief-source">{insight.facts.join(" ")}</p>}
+      {insight.goalFit && (
+        <p className="brief-source">
+          <span>For your goal:</span> {insight.goalFit}
+        </p>
+      )}
+      {insight.unknown && (
+        <p className="brief-source">
+          <span>Not known:</span> {insight.unknown}
+        </p>
+      )}
+    </>
   );
 }

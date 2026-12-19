@@ -11,7 +11,9 @@
 // printed): BACKUP_ENCRYPTION_KEY (32 bytes, base64; generate with
 // `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
 // and keep it in a password manager, NOT in the repository or next to the
-// backups) and DATABASE_URL (the database to back up).
+// backups) and DATABASE_URL (the database to back up). Every command that
+// connects prints which kind of database that is. `load` writes, so it needs
+// SCOUT_DB_TARGET (Day 64, db/guard.ts) to name the target.
 //
 //   npx tsx scripts/ops/backup.ts create --dir "D:/secure/scout-backups"
 //   npx tsx scripts/ops/backup.ts verify --file <file> [--live]
@@ -26,6 +28,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
+import { databaseKind, explicitTargetProblem } from "../../db/guard";
 import {
   type BackupContents,
   backupKey,
@@ -65,9 +68,12 @@ function arg(name: string): string | undefined {
   return index >= 0 ? process.argv[index + 1] : undefined;
 }
 
+let announced = false;
 function databaseUrl(): string {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set.");
+  if (!announced) console.log(`Database: ${databaseKind(url)}`);
+  announced = true;
   return url;
 }
 
@@ -210,6 +216,8 @@ function prune() {
 function load() {
   const dir = arg("dir");
   if (!dir) throw new Error("--dir is required (a folder made by restore).");
+  const problem = explicitTargetProblem(process.env);
+  if (problem) throw new Error(`Refusing to load: ${problem}.`);
   const quoted = (t: string) => `"${t.split(".")[0]}"."${t.split(".")[1]}"`;
   const lines = (text: string) => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const files = readdirSync(dir).filter((f) => f.endsWith(".csv"));

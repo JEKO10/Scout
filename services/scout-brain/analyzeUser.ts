@@ -5,16 +5,16 @@ import { zodTextFormat } from "openai/helpers/zod";
 import { getRecentPostsForProfile } from "@/db/queries/posts";
 import { getProfileById, updateProfileBrain } from "@/db/queries/profiles";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
-import { MAX_OUTPUT_TOKENS, outputOrNull } from "@/lib/ai/limits";
+import { MAX_OUTPUT_TOKENS } from "@/lib/ai/limits";
 import {
   type ScoutBrainAnalysis,
   scoutBrainAnalysisSchema,
 } from "@/lib/ai/schemas/scoutBrain";
+import { withUntrustedRule } from "@/lib/ai/untrusted";
 import { effectiveLimits } from "@/lib/billing/plans";
-import { assertStillHeld, LEASE_SECONDS, withLease } from "@/services/ai/lease";
-import { recordAiUsage } from "@/services/ai/usage";
 import { assertBrainBuildAllowed, assertBrainInputChanged, brainInputHash } from "@/services/billing/aiCaps";
 
+import { buildBrain } from "./buildAttempt";
 import { splitHoldout } from "./holdout";
 import { measureVoice, phraseFrequency } from "./measureVoice";
 import {
@@ -60,46 +60,40 @@ export async function analyzeUser(
   // Day 47: the plan's monthly Brain builds, checked before the call
   await assertBrainBuildAllowed(profile);
 
-  // Day 47.1: one build per user at a time (two tabs, onboarding and Settings)
-  return withLease(profileId, "brain_creation", "brain", LEASE_SECONDS.brain, async (lease) => {
-    const response = await getOpenAI(profileId).responses.parse({
-      model: AI_MODELS.brain,
-      instructions: SCOUT_BRAIN_INSTRUCTIONS,
-      input,
-      max_output_tokens: MAX_OUTPUT_TOKENS.brain,
-      text: { format: zodTextFormat(scoutBrainAnalysisSchema, "scout_brain") },
-  });
-
-  // zodTextFormat already validated the JSON against the schema
-  await recordAiUsage({ profileId, operation: "brain_creation" }, response);
-  // An incomplete (cut-off) analysis is never saved: the previous Brain stays
-  const analysis = outputOrNull(response, "brain_creation");
-  if (!analysis) {
-    throw new Error("OpenAI returned no structured Scout Brain output.");
-  }
-
-  // The model picks the phrases; code counts how often they're really used
-  analysis.voice.signaturePhrases = analysis.voice.signaturePhrases.map(
-    ({ phrase }) => ({ phrase, frequency: phraseFrequency(phrase, training) }),
-  );
-
-  const knownPostIds = new Set(training.map((post) => post.platformPostId));
-  await assertStillHeld(lease);
-  await updateProfileBrain(profileId, {
-    analysis: dropUnknownPostIds(analysis, knownPostIds),
-    measured: measureVoice(training),
-    postCount: training.length,
-    holdoutPostIds: holdout.map((post) => post.platformPostId),
-    model: response.model,
+  return buildBrain(
+    profileId,
     inputHash,
-  });
+    () =>
+      getOpenAI(profileId).responses.parse({
+        model: AI_MODELS.brain,
+        instructions: withUntrustedRule(SCOUT_BRAIN_INSTRUCTIONS),
+        input,
+        max_output_tokens: MAX_OUTPUT_TOKENS.brain,
+        text: { format: zodTextFormat(scoutBrainAnalysisSchema, "scout_brain") },
+      }),
+    async (analysis, model) => {
+      // The model picks the phrases; code counts how often they're really used
+      analysis.voice.signaturePhrases = analysis.voice.signaturePhrases.map(
+        ({ phrase }) => ({ phrase, frequency: phraseFrequency(phrase, training) }),
+      );
 
-  return {
-    status: "analyzed" as const,
-    postCount: training.length,
-    holdoutCount: holdout.length,
-  };
-  });
+      const knownPostIds = new Set(training.map((post) => post.platformPostId));
+      await updateProfileBrain(profileId, {
+        analysis: dropUnknownPostIds(analysis, knownPostIds),
+        measured: measureVoice(training),
+        postCount: training.length,
+        holdoutPostIds: holdout.map((post) => post.platformPostId),
+        model,
+        inputHash,
+      });
+
+      return {
+        status: "analyzed" as const,
+        postCount: training.length,
+        holdoutCount: holdout.length,
+      };
+    },
+  );
 }
 
 /** The model can hallucinate IDs; keep only ones that were actually sent. */

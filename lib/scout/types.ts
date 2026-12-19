@@ -33,6 +33,8 @@ export type XRunUsage = {
   userLookups?: number;
   /** Why the run stopped calling X, e.g. out of credits; later accounts used imports */
   stoppedReason?: string;
+  /** Day 64: X wasn't asked at all this run, on purpose (the reason says why); not an interruption */
+  heldBack?: boolean;
 };
 
 /** Why a run was refused before it started, or a reply wasn't generated. */
@@ -44,7 +46,10 @@ export type BudgetExhausted =
   | "x_reads_today"
   | "scoring_today"
   // Free used its share of Scout's global daily X caps
-  | "free_capacity";
+  | "free_capacity"
+  // Day 64: what's left can't cover scoring one post, so X isn't paid for any
+  | "api_cap"
+  | "ai_today";
 
 export type ScoutRunStats = {
   accountsTotal: number;

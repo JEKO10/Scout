@@ -255,8 +255,10 @@ test("guidance: Next actions and the timeline follow the Chief's pick in the pla
 
 test("test database guard: fails closed, rejects production's endpoint and the app's own database, never echoes the URL", () => {
   const test = "postgresql://user:secret@ep-test-branch-123-pooler.c-2.eu-west-2.aws.neon.tech/neondb?sslmode=require";
+  const local = "postgresql://user:secret@localhost:5432/scout_test";
   const app = "postgresql://owner:prodsecret@ep-app-main-999-pooler.c-2.eu-west-2.aws.neon.tech/neondb";
-  assert.equal(testDatabaseProblem(test, [app]), null);
+  assert.equal(testDatabaseProblem(local, [app]), null);
+  assert.match(testDatabaseProblem(test, [app])!, /isn't the local scout_test/, "Day 64: a hosted branch is no longer a test database");
   assert.match(testDatabaseProblem(undefined, [app])!, /no test database/);
   assert.match(testDatabaseProblem("not a url", [app])!, /can't be read/);
   assert.match(testDatabaseProblem("https://ep-test.neon.tech/db", [app])!, /isn't a Postgres URL/);

@@ -24,9 +24,10 @@ import { formatRelative } from "@/lib/format";
 import { detectPreferenceConflicts, normalizeReplyPreferences } from "@/lib/scout/replyPreferences";
 import { SCOPE_LABEL } from "@/lib/x/permissions";
 import { getBillingOverview } from "@/services/billing/account";
-import { BUDGET_MESSAGES, getUsageBudget, maxActiveWatchlist, scanBlockedBy } from "@/services/billing/budget";
+import { BUDGET_MESSAGES, getUsageBudget, maxActiveWatchlist } from "@/services/billing/budget";
 import { autoPrepareAvailable } from "@/services/inbox/inbox";
 import { getNotificationOverview } from "@/services/notifications/overview";
+import { scanBlockedNow } from "@/services/opportunities/scoringBudget";
 import { learnedForSettings } from "@/services/personalization/settings";
 import { getAutoScoutStatus } from "@/services/scheduler/autoScoutStatus";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
@@ -85,7 +86,7 @@ async function ScoutSettings() {
     getPublishingState(profile),
   ]);
 
-  const blockedBy = scanBlockedBy(budget);
+  const blockedBy = await scanBlockedNow(profile, budget);
 
   // Reply preferences and anything in "avoid" that would also hide what the user wants
   const replyPreferences = normalizeReplyPreferences(profile.replyPreferences);

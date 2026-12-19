@@ -37,8 +37,9 @@ import {
 } from "@/lib/onboarding/progress";
 import { suggestAccounts } from "@/lib/onboarding/suggestedAccounts";
 import { getScoutLimits } from "@/lib/scout/testLimits";
-import { BUDGET_MESSAGES, getUsageBudget, maxActiveWatchlist, scanBlockedBy } from "@/services/billing/budget";
+import { BUDGET_MESSAGES, getUsageBudget, maxActiveWatchlist } from "@/services/billing/budget";
 import { ENOUGH_POSTS, getOnboardingFacts } from "@/services/onboarding/facts";
+import { scanBlockedNow } from "@/services/opportunities/scoringBudget";
 import { autoScanInterval } from "@/services/scheduler/tick";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
 import { isUnverified, WATCHLIST_LIMIT } from "@/services/watchlist/addAccount";
@@ -339,7 +340,7 @@ async function ScanStep({ profile }: { profile: Profile }) {
   const latest = runs[0];
 
   // Why a scan can't start right now, said plainly instead of a broken spinner
-  const blockedBy = scanBlockedBy(budget);
+  const blockedBy = await scanBlockedNow(profile, budget);
   const limits = getScoutLimits(profile.plan);
   const blocked =
     activeAccounts === 0

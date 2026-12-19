@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getAiCostByOperation, getScoringCostPerCandidate } from "@/db/queries/aiUsage";
+import { countBrainBuilds, getAiCostByOperation, getScoringCostPerCandidate } from "@/db/queries/aiUsage";
 import { userSpendMicros } from "@/db/queries/apiSpend";
 import { sumGrowthXPostReads } from "@/db/queries/growth";
 import { sumPeerXPostReads } from "@/db/queries/peers";
@@ -82,7 +82,7 @@ export async function getUsageBudget(
   now = new Date(),
 ): Promise<UsageBudget> {
   const periodStart = currentPeriodStart(now);
-  const [scanXPostReads, growthXPostReads, peerXPostReads, publishCheckReads, aiRows, perCandidate, apiSpendMicros] = await Promise.all([
+  const [scanXPostReads, growthXPostReads, peerXPostReads, publishCheckReads, aiRows, perCandidate, apiSpendMicros, brainBuilds] = await Promise.all([
     sumRunXPostReads(profile.id, periodStart),
     // Day 33: Growth refreshes read the user's own posts from the same allowance
     sumGrowthXPostReads(profile.id, periodStart),
@@ -103,6 +103,8 @@ export async function getUsageBudget(
     getAiCostByOperation(profile.id, periodStart),
     getScoringCostPerCandidate(profile.id, new Date(now.getTime() - 30 * 86_400_000)),
     userSpendMicros(profile.id, periodStart.toISOString().slice(0, 10)),
+    // Day 64: only the builds whose Brain was saved
+    countBrainBuilds(profile.id, periodStart, now),
   ]);
   const cost = (operation: string) =>
     aiRows.find((row) => row.operation === operation)?.costUsd ?? 0;
@@ -135,7 +137,7 @@ export async function getUsageBudget(
     },
     periodStart,
     scoringUsdPerCandidate: perCandidate ?? DEFAULT_SCORING_USD_PER_CANDIDATE,
-    brainBuilds: aiRows.find((row) => row.operation === "brain_creation")?.calls ?? 0,
+    brainBuilds: brainBuilds.saved,
     apiSpendUsd: apiSpendMicros / 1_000_000,
   };
 }
@@ -160,7 +162,7 @@ export function scanBlockedBy(budget: UsageBudget): BudgetExhausted | null {
 
 /** Whether a blocked scan can run again tomorrow (paced) or only next month */
 export function blockedUntilTomorrow(reason: BudgetExhausted): boolean {
-  return reason === "x_reads_today" || reason === "scoring_today" || reason === "free_capacity";
+  return reason === "x_reads_today" || reason === "scoring_today" || reason === "free_capacity" || reason === "ai_today";
 }
 
 /** Candidates one run may score: the plan's cap, or fewer when money is short. */
@@ -202,5 +204,9 @@ export const BUDGET_MESSAGES: Record<BudgetExhausted, string> = {
     "Today's share of your AI scoring budget is used up. More becomes available tomorrow (00:00 UTC); unused days carry over.",
   free_capacity:
     "Scout's shared capacity for Free scans is used up for today. Free scans resume tomorrow (00:00 UTC); paid plans aren't affected.",
+  api_cap:
+    "What's left of your plan's monthly AI and X allowance can't cover scoring new posts, so Scout read nothing from X. Scans resume next month; posts already found stay here.",
+  ai_today:
+    "Scout's AI capacity for today is used up, so a scan couldn't score anything and Scout read nothing from X. Try again tomorrow (after 00:00 UTC).",
   replies: "Your monthly reply generation budget is used up. It resets next month.",
 };

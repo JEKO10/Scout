@@ -20,6 +20,7 @@ import type { AiOperation } from "@/db/schema";
 import { type AutoCallLimits, costCeilingUsd } from "@/lib/ai/ceiling";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
 import { outputOrNull } from "@/lib/ai/limits";
+import { withUntrustedRule } from "@/lib/ai/untrusted";
 import { AiLimitError } from "@/lib/billing/limitError";
 import { isPatternKey, patternBrief, type PatternKey } from "@/lib/content/patterns";
 import {
@@ -124,11 +125,12 @@ async function callAi<T extends z.ZodType>(
   auto?: AutoCallLimits,
 ): Promise<z.infer<T> | null> {
   const body = JSON.stringify(input);
+  const guarded = withUntrustedRule(instructions);
   // Day 38 automatic preparation: the call's worst case is reserved first (the gate throws to stop it)
-  if (auto) await auto.gate(costCeilingUsd(AI_MODELS.reply, [instructions, body], auto.maxOutputTokens));
+  if (auto) await auto.gate(costCeilingUsd(AI_MODELS.reply, [guarded, body], auto.maxOutputTokens));
   const response = await getOpenAI(profile.id).responses.parse({
     model: AI_MODELS.reply,
-    instructions,
+    instructions: guarded,
     input: body,
     max_output_tokens: auto?.maxOutputTokens ?? MAX_OUTPUT_TOKENS,
     ...(auto ? { reasoning: { effort: "low" as const } } : {}),

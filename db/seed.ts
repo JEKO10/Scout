@@ -1,5 +1,6 @@
 import "dotenv/config";
 
+import { explicitTargetProblem } from "./guard";
 import db from "./index";
 import {
   opportunitiesTable,
@@ -10,6 +11,11 @@ import {
   socialAccountsTable,
   watchlistAccountsTable,
 } from "./schema";
+
+// Day 64: demo rows go only into the local QA database, never wherever .env happens to point
+//   SCOUT_DB_TARGET=local-qa DATABASE_URL=<local scout_qa> npm run db:seed
+const problem = explicitTargetProblem(process.env, ["local-qa"]);
+if (problem) throw new Error(`Refusing to seed: ${problem}.`);
 
 async function seed() {
   console.log("🌱 Seeding database...");

@@ -33,7 +33,7 @@ export default function PrivacyPage() {
           <strong>Beta access requests:</strong> if you request access on our home page, your email address and, if
           you give them, your X handle and what you&apos;d use Scout for. We use them only to review your request and
           to email you about access. A request doesn&apos;t create an account and isn&apos;t used for marketing; it
-          is handled only by the providers that run Scout (Neon and Vercel, see is stored with our database provider (see &quot;Who we share it with&quot;) and not shared with anyone else.quot;Who we share it withis stored with our database provider (see &quot;Who we share it with&quot;) and not shared with anyone else.quot;). To stop abuse of the form, Scout counts requests per network and per email address using
+          is handled only by the providers that run Scout (Neon and Vercel, see &quot;Who we share it with&quot;). To stop abuse of the form, Scout counts requests per network and per email address using
           keyed hashes (never the IP address or the email itself); those counters are deleted after two days.
         </li>
         <li>

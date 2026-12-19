@@ -5,7 +5,8 @@
 // Usage (prints counts only, never content):
 //   npx tsx --conditions react-server scripts/ops/remove-x-content.ts --posts 123,456 --confirm
 //   npx tsx --conditions react-server scripts/ops/remove-x-content.ts --authors 789 --reason suspended --confirm
-// Without --confirm it only says what it would do. Runs against DATABASE_URL.
+// Without --confirm it only says what it would do. Runs against DATABASE_URL;
+// from a developer machine production needs SCOUT_DB_TARGET=production (db/guard.ts).
 import "dotenv/config";
 
 import { type RemovalReason,removeXContent } from "../../db/queries/compliance";

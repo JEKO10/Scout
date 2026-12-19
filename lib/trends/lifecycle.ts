@@ -129,6 +129,9 @@ export function trendLifecycle(t: LifecycleInput, now: Date): LifecycleRead {
   const checkedHoursAgo = Math.max(0, now.getTime() - t.updatedAt.getTime()) / HOUR_MS;
   const read = (lifecycle: TrendLifecycle, reason: string, stale = false): LifecycleRead => ({ ...base, lifecycle, reason, hoursSinceLast, checkedHoursAgo, stale });
 
+  if (t.postCount === 0) {
+    return read("insufficient", "The posts it was based on are no longer available. Scout fills it in again when a scan finds new ones.");
+  }
   if (checkedHoursAgo >= LIFECYCLE.staleDataHours) {
     return read("insufficient", `Scout last checked it ${hoursLabel(checkedHoursAgo)} ago. Run Scout to see where it stands now.`, true);
   }
@@ -226,8 +229,9 @@ export function liveBreakdown(b: TrendOpportunityBreakdown, lifecycle: TrendLife
  */
 export const PROMOTABLE: ReadonlySet<TrendLifecycle> = new Set<TrendLifecycle>(["emerging", "rising", "established"]);
 
-export function isPromotable(t: { saved: boolean; lifecycle: TrendLifecycle }): boolean {
-  return t.saved || PROMOTABLE.has(t.lifecycle);
+/** Day 64: a saved trend whose posts were removed from X has nothing left to promote it on (until a scan refills it) */
+export function isPromotable(t: { saved: boolean; lifecycle: TrendLifecycle; postCount?: number }): boolean {
+  return t.postCount !== 0 && (t.saved || PROMOTABLE.has(t.lifecycle));
 }
 
 export type Ranked<T> = T & { lifecycle: TrendLifecycle; liveScore: number };

@@ -354,14 +354,15 @@ test("the app refuses the test database outside the tests; production, local dev
   const testBranch = "postgresql://u:p@ep-withered-rice-123-pooler.c-2.eu-west-2.aws.neon.tech/neondb";
   const app = "postgresql://u:p@ep-app-main-999-pooler.c-2.eu-west-2.aws.neon.tech/neondb";
   const local = "postgresql://postgres:p@localhost:5432/scout_test";
+  const qa = "postgresql://postgres:p@localhost:5432/scout_qa";
   // The known test branch, even with DATABASE_TEST_URL removed from .env
   assert.match(appDatabaseProblem(testBranch, {})!, /test database/);
   // Whatever DATABASE_TEST_URL names (a local test database too)
   assert.match(appDatabaseProblem(local, { DATABASE_TEST_URL: local })!, /test database/);
   assert.match(appDatabaseProblem("postgresql://u:p@ep-other-1.neon.tech/db", { TEST_DATABASE_URL: "postgresql://u:p@ep-other-1-pooler.neon.tech/db" })!, /test database/, "pooled and direct are one endpoint");
-  assert.equal(appDatabaseProblem(app, { DATABASE_TEST_URL: testBranch }), null, "the app's own database");
-  assert.equal(appDatabaseProblem(local, { DATABASE_TEST_URL: testBranch }), null, "a local development database");
-  assert.equal(appDatabaseProblem(testBranch, { SCOUT_TESTS_ISOLATED_DB: "true" }), null, "the test runner");
+  assert.equal(appDatabaseProblem(app, { DATABASE_TEST_URL: testBranch, NODE_ENV: "production", VERCEL: "1", VERCEL_DEPLOYMENT_ID: "dpl_test" }, "linux"), null, "the app's own database, deployed");
+  assert.equal(appDatabaseProblem(qa, { DATABASE_TEST_URL: local }), null, "the local QA database, next to the tests' on one server");
+  assert.equal(appDatabaseProblem(local, { SCOUT_TESTS_ISOLATED_DB: "true" }), null, "the test runner");
   assert.equal(appDatabaseProblem(testBranch, { NEXT_PHASE: "phase-production-build" }), null, "a build serves no one");
   assert.equal(appDatabaseProblem(testBranch, { NEXT_PHASE: "phase-development-server" }) !== null, true, "next dev is refused");
   const message = appDatabaseProblem(testBranch, {})!;

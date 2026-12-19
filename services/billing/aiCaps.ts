@@ -11,7 +11,7 @@ import "server-only";
 // the Day 43 lease proposal for the atomic version).
 import { createHash } from "node:crypto";
 
-import { getAiCostByOperation } from "@/db/queries/aiUsage";
+import { countBrainBuilds, getAiCostByOperation } from "@/db/queries/aiUsage";
 import type { Profile } from "@/db/schema";
 import { AiLimitError } from "@/lib/billing/limitError";
 import { effectiveLimits } from "@/lib/billing/plans";
@@ -22,15 +22,33 @@ export { AiLimitError };
 /** Test posts one eval run sends to the model (two calls each) */
 export const MAX_EVAL_CASES_PER_RUN = 20;
 
-async function callsThisMonth(profileId: string, operation: "brain_creation" | "brain_eval", now: Date): Promise<number> {
+async function callsThisMonth(profileId: string, operation: "brain_eval", now: Date): Promise<number> {
   const rows = await getAiCostByOperation(profileId, currentPeriodStart(now));
   return rows.find((row) => row.operation === operation)?.calls ?? 0;
 }
 
-/** Throws before the AI call when the month's Brain builds are used */
-export async function assertBrainBuildAllowed(profile: Pick<Profile, "id" | "plan" | "usageLimitOverrides">, now = new Date()): Promise<void> {
+/** Day 64: paid builds that may fail in 24 hours before the user has to wait */
+export const MAX_FAILED_BRAIN_BUILDS_PER_DAY = 3;
+
+/**
+ * Throws before the AI call when the month's Brain builds are used. Day 64:
+ * only builds whose Brain was saved count; failed ones are bounded on their
+ * own. A user without a Brain never had a build saved, whatever was
+ * recorded (a crash between the answer and saving it, or a cut-off build
+ * from before Day 64), so those count as failures: onboarding can't stay
+ * blocked by them.
+ */
+export async function assertBrainBuildAllowed(profile: Pick<Profile, "id" | "plan" | "usageLimitOverrides" | "voiceBrain">, now = new Date()): Promise<void> {
   const max = effectiveLimits(profile.plan, profile.usageLimitOverrides).maxBrainBuildsPerMonth;
-  if ((await callsThisMonth(profile.id, "brain_creation", now)) >= max) {
+  const dayAgo = new Date(now.getTime() - 24 * 3_600_000);
+  const { saved, failed } = await countBrainBuilds(profile.id, currentPeriodStart(now), dayAgo);
+  const unsaved = profile.voiceBrain === null ? (await countBrainBuilds(profile.id, dayAgo, dayAgo)).saved : 0;
+  if (failed + unsaved >= MAX_FAILED_BRAIN_BUILDS_PER_DAY) {
+    throw new AiLimitError(
+      `Building your Scout Brain didn't work ${MAX_FAILED_BRAIN_BUILDS_PER_DAY} times in the last 24 hours, so Scout is pausing to protect your allowance. None of them used a build from your plan: your answers are kept, and you can try again tomorrow.`,
+    );
+  }
+  if (profile.voiceBrain !== null && saved >= max) {
     throw new AiLimitError(`Your Scout Brain was rebuilt ${max} times this month, your plan's limit. Edit it by hand in Settings; rebuilding opens again next month.`);
   }
 }

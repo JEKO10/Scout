@@ -48,6 +48,7 @@ import { isMissingSchemaError } from "@/db/schemaErrors";
 import { AutoBudgetRefused, type AutoCallLimits } from "@/lib/ai/ceiling";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
 import { outputOrNull } from "@/lib/ai/limits";
+import { withUntrustedRule } from "@/lib/ai/untrusted";
 import { AiLimitError } from "@/lib/billing/limitError";
 import { effectiveLimits } from "@/lib/billing/plans";
 import { windowStart } from "@/lib/billing/windows";
@@ -739,9 +740,9 @@ async function reviseLeased(
   const learned = preferenceGuidance(prefs);
   const response = await getOpenAI(profile.id).responses.parse({
     model: AI_MODELS.reply,
-    instructions: `${REVISE_RULES}${target.kind === "reply" ? `\n${REPLY_RULES}` : ""}
+    instructions: withUntrustedRule(`${REVISE_RULES}${target.kind === "reply" ? `\n${REPLY_RULES}` : ""}
 ${guide}
-Return only the new text.${learned.length ? `\nLearned from this user's own choices:\n${learned.map((line) => `- ${line}`).join("\n")}` : ""}`,
+Return only the new text.${learned.length ? `\nLearned from this user's own choices:\n${learned.map((line) => `- ${line}`).join("\n")}` : ""}`),
     input: JSON.stringify({
       user: userContext(profile),
       kind: target.kind === "reply" ? "reply" : "post",

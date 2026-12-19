@@ -501,7 +501,7 @@ test("peer bios and trend texts: removed with their author or posts, and after t
     .values({ profileId: p.id, platformUserId: nextId(), handle: "oldpeer", bio: "Old bio", source: "manual", lookedUpAt: beforeEpoch(40) })
     .returning();
   const post = await storedPost(p.id, { author });
-  const trend = (opts: { lastPostAt: Date; ids: string[] }) =>
+  const trend = (opts: { lastPostAt: Date; ids: string[]; saved?: boolean }) =>
     db
       .insert(s.trendsTable)
       .values({
@@ -520,25 +520,30 @@ test("peer bios and trend texts: removed with their author or posts, and after t
         postCount: 3,
         authorCount: 2,
         engagement: 10,
+        saved: opts.saved ?? false,
         representativeCandidateIds: opts.ids,
         firstPostAt: opts.lastPostAt,
         lastPostAt: opts.lastPostAt,
         insight: { summary: "x" } as never,
       })
       .returning();
-  const [linked] = await trend({ lastPostAt: new Date(), ids: [post.candidate.id] });
+  const [linked] = await trend({ lastPostAt: new Date(), ids: [post.candidate.id], saved: true });
+  const [unsaved] = await trend({ lastPostAt: new Date(), ids: [post.candidate.id] });
   const [old] = await trend({ lastPostAt: beforeEpoch(40), ids: [] });
 
   const counts = await removeXContent({ authorIds: [author] }, "suspended");
   assert.equal(counts.peerBios, 1);
-  assert.equal(counts.trendTexts, 1);
+  // Day 64: the live trend goes with its posts, not only its texts; a saved one stays as an empty label
+  assert.equal(counts.trends, 2);
+  assert.equal((await db.select().from(s.trendsTable).where(eq(s.trendsTable.id, unsaved.id))).length, 0);
   const [peerAfter] = await db.select().from(s.growthPeersTable).where(eq(s.growthPeersTable.id, peer.id));
   assert.equal(peerAfter.bio, null);
   assert.equal(peerAfter.handle, "peer", "the handle and counts stay");
   const [linkedAfter] = await db.select().from(s.trendsTable).where(eq(s.trendsTable.id, linked.id));
   assert.equal(linkedAfter.summary, null);
   assert.equal(linkedAfter.insight, null);
-  assert.equal(linkedAfter.label, "AI onboarding", "labels and counts stay");
+  assert.equal(linkedAfter.label, "AI onboarding", "a saved trend keeps its label");
+  assert.equal(linkedAfter.postCount, 0, "and nothing counted from the removed post");
 
   await applyRetention(RETENTION_EPOCH);
   assert.equal((await db.select().from(s.growthPeersTable).where(eq(s.growthPeersTable.id, oldPeer.id)))[0].bio, null);

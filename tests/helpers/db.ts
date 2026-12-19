@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, gte, inArray, isNull, notInArray, sql } from "drizzle-orm";
 
 import db from "@/db";
+import { databaseKind, LOCAL_TEST_DATABASE } from "@/db/guard";
 import { isLocalDatabase } from "@/db/local";
 import * as s from "@/db/schema";
 import type { UsageLimits } from "@/lib/billing/plans";
@@ -125,11 +126,16 @@ let isolation: Promise<void> | undefined;
 export function assertIsolatedDatabase() {
   isolation ??= (async () => {
     if (process.env.SCOUT_TESTS_ISOLATED_DB !== "true") {
-      throw new Error("Refusing to run: tests need an isolated database. Set TEST_DATABASE_URL to a Neon test branch.");
+      throw new Error("Refusing to run: tests need an isolated database. Set DATABASE_TEST_URL to the local scout_test database.");
     }
     const endpoint = endpointOf(process.env.DATABASE_URL);
     if (!endpoint || KNOWN_PRODUCTION_ENDPOINTS.some((prefix) => endpoint.startsWith(prefix))) {
       throw new Error("Refusing to run: the database connection isn't the isolated test endpoint.");
+    }
+    // Day 64: the server's own answer, not only the URL's
+    const [{ name }] = (await db.execute<{ name: string }>(sql`select current_database() as name`)).rows;
+    if (databaseKind(process.env.DATABASE_URL) !== "local-test" || name !== LOCAL_TEST_DATABASE) {
+      throw new Error("Refusing to run: the connection didn't reach the local test database.");
     }
     // A Postgres on this machine has no Neon branches (and no production data): nothing more to check
     if (isLocalDatabase(process.env.DATABASE_URL)) return;

@@ -10,6 +10,7 @@ import { type AutoCallLimits, costCeilingUsd } from "@/lib/ai/ceiling";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
 import { MAX_OUTPUT_TOKENS, outputOrNull } from "@/lib/ai/limits";
 import { replyDraftSchema, replyDraftsSchema } from "@/lib/ai/schemas/reply";
+import { untrustedText, withUntrustedRule } from "@/lib/ai/untrusted";
 import { APPROACH_DETAIL, assessmentOf, type EngagementApproach } from "@/lib/leads/intent";
 import type { LeadProfile } from "@/lib/leads/types";
 import { splitQuotedPost } from "@/lib/posts/quotedPost";
@@ -92,9 +93,9 @@ function buildInput(
     ].join("\n"),
     context.newCreator &&
       "## New creator\nLittle or no posting history: write conservatively and invent no personal experience.",
-    `## Post to reply to (by @${opportunity.authorHandle ?? "unknown"})\n${post.own}`,
+    `## Post to reply to (by @${opportunity.authorHandle ?? "unknown"})\n${untrustedText(post.own)}`,
     post.quoted &&
-      `## The post they are quoting (by another account; context only, not their words)\n${post.quoted}`,
+      `## The post they are quoting (by another account; context only, not their words)\n${untrustedText(post.quoted)}`,
     `## Why they should join\n${opportunity.reason ?? "-"}`,
     `## Suggested angle\n${opportunity.suggestedAngle ?? "-"}`,
     // Day 27 Lead Scout: the author may need what the user offers
@@ -102,7 +103,7 @@ function buildInput(
       [
         "## Possible customer (Lead Scout)",
         `What the user offers: ${lead.product}`,
-        `Buying intent: ${lead.intent}. Evidence from the post: "${lead.evidence}"`,
+        `Buying intent: ${lead.intent}. Evidence from the post: ${untrustedText(lead.evidence)}`,
         // Day 62: Lead Scout's approach decides whether the product comes up at all
         lead.approach && `Approach: ${APPROACH_DETAIL[lead.approach]}`,
         lead.approach && lead.approach !== "product_intro"
@@ -222,7 +223,7 @@ async function writeReplies(
     : null;
 
   const used: [ReplyStyle] | [ReplyStyle, ReplyStyle] = count === 1 ? [styles[0]] : styles;
-  const instructions = replyInstructions(count);
+  const instructions = withUntrustedRule(replyInstructions(count));
   const input = buildInput(context, opportunity, used, revision, await leadContext(profile, opportunity.id));
   // The worst case is reserved before an automatic call (the gate throws to stop it)
   if (auto) await auto.gate(costCeilingUsd(AI_MODELS.reply, [instructions, input], auto.maxOutputTokens));

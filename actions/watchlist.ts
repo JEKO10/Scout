@@ -145,7 +145,7 @@ export async function runScoutAction(): Promise<WatchlistActionState> {
             ? ` ${scoring.unscored} more are queued for scoring; run Scout again.`
             : "") +
           (accountsFailed ? ` ${accountsFailed} account(s) failed; they retry next run.` : "") +
-          (result.stats.xApi?.stoppedReason ? ` X stopped: ${result.stats.xApi.stoppedReason}` : ""),
+          (result.stats.xApi?.stoppedReason ? ` ${result.stats.xApi.heldBack ? "" : "X stopped: "}${result.stats.xApi.stoppedReason}` : ""),
         run: { analyzed: scoring?.scored ?? 0, opportunities: surfaced },
       };
     }

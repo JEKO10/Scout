@@ -17,15 +17,16 @@ export type AiUsageContext = {
 /**
  * Records one OpenAI call from the usage the API returned. Never throws:
  * losing a usage row must not fail the scan or reply that just succeeded.
+ * Returns the row's id, or null when nothing was recorded.
  */
 export async function recordAiUsage(
   context: AiUsageContext,
   response: { model: string; usage?: ResponseUsage | null },
-): Promise<void> {
+): Promise<string | null> {
   const usage = response.usage;
   if (!usage) {
     console.warn("OpenAI response without usage", context.operation, response.model);
-    return;
+    return null;
   }
   const tokens = {
     inputTokens: usage.input_tokens,
@@ -34,7 +35,7 @@ export async function recordAiUsage(
   };
   const costUsd = estimateCostUsd(response.model, tokens);
   try {
-    await insertAiUsage({
+    return await insertAiUsage({
       profileId: context.profileId,
       scoutRunId: context.scoutRunId ?? null,
       operation: context.operation,
@@ -47,5 +48,6 @@ export async function recordAiUsage(
     });
   } catch (error) {
     console.error("Recording AI usage failed", context.operation, error);
+    return null;
   }
 }

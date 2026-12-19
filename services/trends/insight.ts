@@ -14,6 +14,7 @@ import {
 import type { Profile, Trend } from "@/db/schema";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
 import { MAX_OUTPUT_TOKENS, outputOrNull } from "@/lib/ai/limits";
+import { withUntrustedRule } from "@/lib/ai/untrusted";
 import { effectiveLimits } from "@/lib/billing/plans";
 import { currentStatus } from "@/lib/trends/lifecycle";
 import type { TrendInsight } from "@/lib/trends/types";
@@ -128,7 +129,7 @@ export async function generateTrendInsight(profile: Profile, trendId: string): P
 
     const response = await getOpenAI(profile.id).responses.parse({
       model: AI_MODELS.scoring,
-      instructions: INSTRUCTIONS,
+      instructions: withUntrustedRule(INSTRUCTIONS),
       input: JSON.stringify(input),
       reasoning: { effort: "low" },
       max_output_tokens: MAX_OUTPUT_TOKENS.trendInsight,

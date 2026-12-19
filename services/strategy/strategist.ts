@@ -25,6 +25,7 @@ import { isMissingSchemaError, missingSchemaMessage } from "@/db/schemaErrors";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
 import { outputOrNull } from "@/lib/ai/limits";
 import { estimateCostUsd } from "@/lib/ai/pricing";
+import { withUntrustedRule } from "@/lib/ai/untrusted";
 import { effectiveLimits } from "@/lib/billing/plans";
 import { isValidTimeZone, zonedParts } from "@/lib/content/calendar";
 import type { GrowthPost } from "@/lib/growth/analyze";
@@ -338,7 +339,7 @@ export async function generateStrategy(profile: Profile, prefs: StrategyPreferen
 
     const response = await getOpenAI(profile.id).responses.parse({
       model: AI_MODELS.scoring,
-      instructions: INSTRUCTIONS,
+      instructions: withUntrustedRule(INSTRUCTIONS),
       input: JSON.stringify(input),
       reasoning: { effort: "low" },
       max_output_tokens: MAX_OUTPUT_TOKENS,

@@ -2,7 +2,7 @@ import "server-only";
 
 import { getActiveDiscoveryTopics, markTopicSearched } from "@/db/queries/discovery";
 import { getProfileById } from "@/db/queries/profiles";
-import { getSeenPlatformPostIds, saveCandidates } from "@/db/queries/scoutCandidates";
+import { countUnscoredCandidates, getSeenPlatformPostIds, saveCandidates } from "@/db/queries/scoutCandidates";
 import {
   failStaleScoutRuns,
   finishScoutRun,
@@ -27,16 +27,16 @@ import type { NormalizedCandidatePost } from "@/lib/posts/types";
 import { getScoutLimits, type ScoutLimits } from "@/lib/scout/testLimits";
 import type { BudgetExhausted, ScoutRunStats, XRunUsage } from "@/lib/scout/types";
 import { searchRecentXPosts, XApiBudgetError } from "@/lib/x/client";
+import { X_PRICING } from "@/lib/x/pricing";
 import { track } from "@/services/analytics/track";
 import {
   freeCapacityReached,
   getUsageBudget,
   maxActiveWatchlist,
-  scanBlockedBy,
-  scoringAllowance,
 } from "@/services/billing/budget";
 import { classifyLeads } from "@/services/leads/classify";
 import { rankCandidates } from "@/services/opportunities/rankCandidates";
+import { planScan } from "@/services/opportunities/scoringBudget";
 import { importedSource } from "@/services/post-sources/imported";
 import { PostSourceUnavailableError } from "@/services/post-sources/types";
 import { xApiSource } from "@/services/post-sources/xApi";
@@ -75,6 +75,9 @@ type AccountScan = {
   /** Not fetched from X this run: the user's budget couldn't cover it (cached posts still delivered) */
   skippedForBudget?: boolean;
 };
+
+/** Day 64: unscored posts this recent are still worth scoring before X is asked for more */
+const RECENT_BACKLOG_HOURS = 24;
 
 /** X won't return fewer than this many posts per request */
 const MIN_X_PAGE = 5;
@@ -179,8 +182,9 @@ async function runScoutCharged(
   // Checked before a run row exists: a refused scan costs and records nothing.
   // Only one run per profile can be active, so this budget can't be spent twice.
   const budget = await getUsageBudget(profile);
-  const blockedBy = scanBlockedBy(budget);
-  if (blockedBy) return { status: "budget_exhausted", reason: blockedBy };
+  // Day 64: X is paid for posts only when at least one can be scored with what's left
+  const plan = await planScan(profile, budget);
+  if (!plan.ok) return { status: "budget_exhausted", reason: plan.reason };
   if (await freeCapacityReached(profile.plan)) return { status: "budget_exhausted", reason: "free_capacity" };
 
   // What X may still be asked for: today's budget minus cached posts already
@@ -191,7 +195,14 @@ async function runScoutCharged(
     { postedAfter: new Date(Date.now() - MAX_POST_AGE_DAYS * 86_400_000), limit: budget.remaining.xPostReads + 1 },
   );
   const waitingResources = waiting.reduce((sum, post) => sum + (post.quotedContent ? 2 : 1), 0);
-  const fetchCaps = planFetchCaps(accounts, budget.remaining.xPostReads - waitingResources, limits, topics);
+  // Day 64: recent posts already here and not scored yet come first. When they fill what this scan
+  // can score, more would only go stale unscored: no X request at all
+  const recent = new Date(Date.now() - RECENT_BACKLOG_HOURS * 3_600_000);
+  const backlog = (await countUnscoredCandidates(profileId, recent)) + waiting.filter((post) => post.postedAt >= recent).length;
+  const enoughWaiting = backlog >= plan.candidates;
+  // Part of the user's month stays free for scoring what the scan finds
+  const affordableReads = Math.floor(plan.xUsd / X_PRICING.postRead);
+  const fetchCaps = planFetchCaps(accounts, enoughWaiting ? 0 : Math.min(budget.remaining.xPostReads - waitingResources, affordableReads), limits, topics);
 
   await failStaleScoutRuns(
     profileId,
@@ -223,6 +234,10 @@ async function runScoutCharged(
       postsReturned: 0,
       includedReturned: 0,
       userLookups: 0,
+      // Set before anything is fetched: verifying a new account is an X request too
+      ...(enoughWaiting
+        ? { heldBack: true, stoppedReason: "Enough recent posts were already waiting to be scored, so Scout read no new ones this time." }
+        : affordableReads <= 0 && { heldBack: true, stoppedReason: resolveScoutBrain(profile) ? "What's left of your monthly allowance is kept for scoring." : "Scout needs your Scout Brain before it reads posts from X." }),
     },
   };
 
@@ -326,7 +341,7 @@ async function runScoutCharged(
     // A scoring failure never fails the scan; unscored candidates retry later.
     try {
       stats.scoring = await rankCandidates(profileId, run.id, {
-        maxCandidates: scoringAllowance(budget),
+        maxCandidates: plan.candidates,
       });
     } catch (error) {
       console.error("Opportunity scoring failed", run.id, error);

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 
 import db from "@/db";
 import { type ScoutCandidate, scoutCandidatesTable } from "@/db/schema";
@@ -180,7 +180,7 @@ export async function rejectCandidates(
     );
 }
 
-export async function countUnscoredCandidates(profileId: string): Promise<number> {
+export async function countUnscoredCandidates(profileId: string, postedAfter?: Date): Promise<number> {
   const [row] = await db
     .select({ value: count() })
     .from(scoutCandidatesTable)
@@ -189,6 +189,7 @@ export async function countUnscoredCandidates(profileId: string): Promise<number
         eq(scoutCandidatesTable.profileId, profileId),
         isNull(scoutCandidatesTable.scoredAt),
         isNull(scoutCandidatesTable.rejectedReason),
+        postedAfter ? gte(scoutCandidatesTable.postedAt, postedAfter) : undefined,
       ),
     );
   return row.value;

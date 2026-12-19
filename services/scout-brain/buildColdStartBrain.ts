@@ -7,12 +7,12 @@ import { getPostedReplies } from "@/db/queries/replies";
 import { getVoiceSamples } from "@/db/queries/voiceSamples";
 import type { Profile, VoiceSample } from "@/db/schema";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
-import { MAX_OUTPUT_TOKENS, outputOrNull } from "@/lib/ai/limits";
+import { MAX_OUTPUT_TOKENS } from "@/lib/ai/limits";
 import { scoutBrainAnalysisSchema } from "@/lib/ai/schemas/scoutBrain";
-import { assertStillHeld, LEASE_SECONDS, withLease } from "@/services/ai/lease";
-import { recordAiUsage } from "@/services/ai/usage";
+import { untrustedText, withUntrustedRule } from "@/lib/ai/untrusted";
 import { assertBrainBuildAllowed, assertBrainInputChanged, brainInputHash } from "@/services/billing/aiCaps";
 
+import { buildBrain } from "./buildAttempt";
 import { measureVoice, phraseFrequency } from "./measureVoice";
 
 /** Recent posted replies sent along: enough voice evidence, bounded prompt */
@@ -86,7 +86,7 @@ function buildInput(
           `## Replies they posted through Scout (${posted.length}, final text after their edits)`,
           ...posted.map(
             (item, index) =>
-              `${index + 1}. Post by @${item.authorHandle ?? "unknown"}: ${item.post}\n   Their reply: ${item.reply}`,
+              `${index + 1}. Post by @${item.authorHandle ?? "unknown"}: ${untrustedText(item.post)}\n   Their reply: ${item.reply}`,
           ),
         ]
       : []),
@@ -115,47 +115,46 @@ export async function buildColdStartBrain(
   // Day 47: the plan's monthly Brain builds, checked before the call
   await assertBrainBuildAllowed(profile);
 
-  // Day 47.1: one build per user at a time
-  return withLease(profileId, "brain_creation", "brain", LEASE_SECONDS.brain, async (lease) => {
-    const response = await getOpenAI(profileId).responses.parse({
-      model: AI_MODELS.brain,
-      instructions: INSTRUCTIONS,
-      input,
-      max_output_tokens: MAX_OUTPUT_TOKENS.coldStartBrain,
-      text: { format: zodTextFormat(scoutBrainAnalysisSchema, "scout_brain") },
-  });
-  await recordAiUsage({ profileId, operation: "brain_creation" }, response);
-  const analysis = outputOrNull(response, "brain_creation");
-  if (!analysis) throw new Error("OpenAI returned no structured Scout Brain output.");
-
-  // Counted in code from what they actually wrote, never estimated
-  const writing = [
-    ...samples.map((sample) => ({ content: sample.userReply })),
-    ...posted.map((item) => ({ content: item.reply })),
-  ];
-  analysis.voice.signaturePhrases = analysis.voice.signaturePhrases.map(({ phrase }) => ({
-    phrase,
-    frequency: phraseFrequency(phrase, writing),
-  }));
-  // There are no posts to reference
-  analysis.voice.examplePostIds = [];
-  for (const topic of analysis.interests.topics) topic.examplePostIds = [];
-  for (const opinion of analysis.interests.opinions) opinion.examplePostIds = [];
-
-  await assertStillHeld(lease);
-  await updateProfileBrain(profileId, {
-    analysis,
-    measured: measureVoice(writing, { allReplies: true }),
-    postCount: 0,
-    holdoutPostIds: [],
-    model: response.model,
-    basis: "onboarding",
+  return buildBrain(
+    profileId,
     inputHash,
-  });
-  return {
-    sampleCount: samples.filter((sample) => sample.source === "onboarding").length,
-    opinionCount: samples.filter((sample) => sample.source === "opinion").length,
-    postedCount: posted.length,
-  };
-  });
+    () =>
+      getOpenAI(profileId).responses.parse({
+        model: AI_MODELS.brain,
+        instructions: withUntrustedRule(INSTRUCTIONS),
+        input,
+        max_output_tokens: MAX_OUTPUT_TOKENS.coldStartBrain,
+        text: { format: zodTextFormat(scoutBrainAnalysisSchema, "scout_brain") },
+      }),
+    async (analysis, model) => {
+      // Counted in code from what they actually wrote, never estimated
+      const writing = [
+        ...samples.map((sample) => ({ content: sample.userReply })),
+        ...posted.map((item) => ({ content: item.reply })),
+      ];
+      analysis.voice.signaturePhrases = analysis.voice.signaturePhrases.map(({ phrase }) => ({
+        phrase,
+        frequency: phraseFrequency(phrase, writing),
+      }));
+      // There are no posts to reference
+      analysis.voice.examplePostIds = [];
+      for (const topic of analysis.interests.topics) topic.examplePostIds = [];
+      for (const opinion of analysis.interests.opinions) opinion.examplePostIds = [];
+
+      await updateProfileBrain(profileId, {
+        analysis,
+        measured: measureVoice(writing, { allReplies: true }),
+        postCount: 0,
+        holdoutPostIds: [],
+        model,
+        basis: "onboarding",
+        inputHash,
+      });
+      return {
+        sampleCount: samples.filter((sample) => sample.source === "onboarding").length,
+        opinionCount: samples.filter((sample) => sample.source === "opinion").length,
+        postedCount: posted.length,
+      };
+    },
+  );
 }

@@ -1,12 +1,58 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
+
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 
 import db from "@/db";
-import { type AiOperation, aiUsageTable, scoutRunsTable } from "@/db/schema";
+import { aiGenerationLeasesTable, type AiOperation, aiUsageTable, scoutRunsTable } from "@/db/schema";
 
-export async function insertAiUsage(values: typeof aiUsageTable.$inferInsert): Promise<void> {
-  await db.insert(aiUsageTable).values(values);
+export async function insertAiUsage(values: typeof aiUsageTable.$inferInsert): Promise<string> {
+  const [row] = await db.insert(aiUsageTable).values(values).returning({ id: aiUsageTable.id });
+  return row.id;
+}
+
+// ---- Day 64: Scout Brain builds that failed ---------------------------------------------
+//
+// A failed build leaves a marker among the generation leases (no new table):
+// operation "brain_failed", target = the ai_usage row it paid for, or
+// "unanswered:<id>" when no answer came back to record. Markers are never
+// taken over or released; they go with the account.
+
+const FAILED_BUILD = "brain_failed";
+const UNANSWERED = "unanswered:";
+
+export async function markBrainBuildFailed(profileId: string, usageId: string | null): Promise<void> {
+  const owner = randomUUID();
+  try {
+    await db
+      .insert(aiGenerationLeasesTable)
+      .values({ profileId, operation: FAILED_BUILD, target: usageId ?? `${UNANSWERED}${owner}`, owner, lockedUntil: new Date() })
+      .onConflictDoNothing();
+  } catch (error) {
+    // Without its marker the call counts as a build: the safe side for spending
+    console.error("Marking a failed Scout Brain build failed", error);
+  }
+}
+
+/** Builds whose Brain was saved since `monthStart`, and paid builds that failed since `failedSince` */
+export async function countBrainBuilds(profileId: string, monthStart: Date, failedSince: Date): Promise<{ saved: number; failed: number }> {
+  const [usage] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(aiUsageTable)
+    .where(
+      and(
+        eq(aiUsageTable.profileId, profileId),
+        eq(aiUsageTable.operation, "brain_creation"),
+        gte(aiUsageTable.createdAt, monthStart),
+        sql`not exists (select 1 from ${aiGenerationLeasesTable} f where f."profileId" = ${profileId} and f."operation" = ${FAILED_BUILD} and f."target" = ${aiUsageTable.id}::text)`,
+      ),
+    );
+  const [failures] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(aiGenerationLeasesTable)
+    .where(and(eq(aiGenerationLeasesTable.profileId, profileId), eq(aiGenerationLeasesTable.operation, FAILED_BUILD), gte(aiGenerationLeasesTable.createdAt, failedSince)));
+  return { saved: usage.n, failed: failures.n };
 }
 
 /**

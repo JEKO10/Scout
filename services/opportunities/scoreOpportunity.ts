@@ -10,6 +10,7 @@ import {
   type CandidateJudgment,
   candidateJudgmentBatchSchema,
 } from "@/lib/ai/schemas/opportunity";
+import { UNTRUSTED_RULE } from "@/lib/ai/untrusted";
 import { type AiUsageContext, recordAiUsage } from "@/services/ai/usage";
 import type {
   BrainItem,
@@ -169,7 +170,7 @@ export function productionScoringStage(effort = process.env.OPENAI_SCORING_REASO
   return { ...BASELINE_STAGE, reasoningEffort: effort as ReasoningEffort };
 }
 
-/** The exact request one batch sends. For v1 it is the Day 9 request, unchanged. */
+/** The exact request one batch sends. For v1 it is the Day 9 request plus the Day 64 note on other people's text. */
 export function buildJudgmentRequest(
   stage: ScoringStage,
   brain: RankingBrain,
@@ -197,6 +198,8 @@ export function buildJudgmentRequest(
     input: [
       `## Scout Brain\n${prompt.formatJson(brain)}`,
       ...examples,
+      // Day 64: in the input, so prompt v1 itself stays the evaluated text
+      UNTRUSTED_RULE,
       `## Candidates (${candidates.length})`,
       prompt.formatJson(candidates),
     ].join("\n\n"),
@@ -290,9 +293,10 @@ export async function judgeCandidates(
   candidates: CandidateForJudgment[],
   usage: AiUsageContext,
   stage: ScoringStage = BASELINE_STAGE,
+  maxOutputTokens: number = MAX_OUTPUT_TOKENS.scoring,
 ): Promise<JudgmentResponse> {
   // Day 43: a runaway guard; a cut-off batch parses to nothing and its candidates stay unscored
-  const result = await requestJudgments(stage, brain, candidates, { cacheKey: usage.profileId, maxOutputTokens: MAX_OUTPUT_TOKENS.scoring, chargeTo: usage.profileId });
+  const result = await requestJudgments(stage, brain, candidates, { cacheKey: usage.profileId, maxOutputTokens, chargeTo: usage.profileId });
   await recordAiUsage(usage, { model: result.model, usage: result.usage });
   if (!result.parsed) throw new Error("No candidate judgments returned.");
   return result;

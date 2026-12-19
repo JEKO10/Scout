@@ -1,5 +1,6 @@
 import { AI_MODELS } from "@/lib/ai/client";
 import type { CandidateJudgment } from "@/lib/ai/schemas/opportunity";
+import { SpendCapError } from "@/lib/billing/spend";
 import {
   prefilterCandidates,
   type PrefilterReason,
@@ -120,6 +121,8 @@ export type StrategyResult = {
   /** Reasoning efforts the successful calls actually sent ("default": none sent) */
   reasoningEfforts: string[];
   errors: string[];
+  /** Day 64: a batch a spending cap refused before it was sent (safe to show) */
+  capRefusal?: string;
 };
 
 /** Parallel model calls per stage, as before Day 20 */
@@ -151,6 +154,7 @@ export async function scoreWithStrategy(
     freshness,
     threshold,
     userWriting,
+    concurrency = CONCURRENCY,
   }: {
     judge: Judge;
     /** Freshness points per candidate id (code, not AI) */
@@ -158,6 +162,8 @@ export async function scoreWithStrategy(
     /** The user's surface threshold; hybrid escalates near it */
     threshold: number;
     userWriting: string[];
+    /** Day 64: one at a time when the budget only fits one batch's worst case */
+    concurrency?: number;
   },
 ): Promise<StrategyResult> {
   const result: StrategyResult = {
@@ -190,7 +196,7 @@ export async function scoreWithStrategy(
     const batches: CandidateForJudgment[][] = [];
     for (let i = 0; i < items.length; i += stage.batchSize)
       batches.push(items.slice(i, i + stage.batchSize));
-    const settled = await mapSettled(batches, CONCURRENCY, (batch) =>
+    const settled = await mapSettled(batches, concurrency, (batch) =>
       judge(stage, batch),
     );
     const judgments = new Map<string, CandidateJudgment>();
@@ -198,6 +204,7 @@ export async function scoreWithStrategy(
       result.calls++;
       if (outcome.status === "rejected") {
         result.failedCalls++;
+        if (outcome.reason instanceof SpendCapError) result.capRefusal = outcome.reason.message;
         result.errors.push(
           outcome.reason instanceof Error
             ? outcome.reason.message

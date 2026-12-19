@@ -7,7 +7,7 @@ const of = (value: number, max: number | null) =>
 /** Dashboard: X API Testing Mode limits and where they stand. */
 export function XTestingPanel({ status }: { status: ScoutTestStatus }) {
   const { lastRun } = status;
-  const stopped = lastRun?.stats?.xApi?.stoppedReason;
+  const stopped = lastRun?.stats?.xApi?.heldBack ? undefined : lastRun?.stats?.xApi?.stoppedReason;
 
   return (
     <div className="aside-section scout-run-summary x-testing">

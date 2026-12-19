@@ -32,6 +32,7 @@ export type BasisTrend = {
    * insufficient data); a saved one is the user's choice.
    */
   lifecycle?: TrendLifecycle;
+  postCount?: number;
 };
 
 export type BasisInput = {
@@ -106,6 +107,8 @@ export function choosePostBasis(input: BasisInput): PostBasis {
   const trend = input.trends.find(
     (t) =>
       !input.usedTrendIds.has(t.id) &&
+      // Day 64: saved, but its posts were removed from X: nothing to write from until a scan refills it
+      t.postCount !== 0 &&
       !avoid.has(t.label.trim().toLowerCase()) &&
       (t.saved || (t.lastPostAt.getTime() >= oldest && (t.lifecycle === undefined || PROMOTABLE.has(t.lifecycle)))) &&
       (!input.auto || t.saved || t.relevance >= input.autoMinTrendRelevance),

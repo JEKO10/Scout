@@ -18,7 +18,8 @@ import { countActiveWatchlist } from "@/db/queries/watchlist";
 import { requireProfile } from "@/lib/auth/session";
 import { effectiveLimits } from "@/lib/billing/plans";
 import { formatRelative } from "@/lib/format";
-import { BUDGET_MESSAGES, getUsageBudget, scanBlockedBy } from "@/services/billing/budget";
+import { BUDGET_MESSAGES, getUsageBudget } from "@/services/billing/budget";
+import { scanBlockedNow } from "@/services/opportunities/scoringBudget";
 
 export const metadata: Metadata = { title: "Smart Discovery" };
 
@@ -73,7 +74,7 @@ async function Discovery({ searchParams }: { searchParams: PageProps<"/discovery
   const maxTopics = effectiveLimits(profile.plan, profile.usageLimitOverrides).maxDiscoveryTopics;
   const activeTopics = topics.filter((topic) => topic.isActive).length;
   const topicNames = new Map(topics.map((topic) => [topic.id, topic.name]));
-  const blocked = scanBlockedBy(budget);
+  const blocked = await scanBlockedNow(profile, budget);
   const filtered = Boolean(topicId || minScore || days);
 
   return (

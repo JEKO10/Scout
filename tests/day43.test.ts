@@ -240,10 +240,13 @@ test("every OpenAI call has an output cap and handles a cut-off answer", () => {
     const text = readFileSync(file, "utf8");
     assert.match(text, /max_output_tokens|maxOutputTokens/, `${file}: no output cap`);
     // Scoring parses its own batch (a cut-off batch parses to nothing); the rest go through outputOrNull
+    // Day 64: both Scout Brain builders share buildAttempt, which does
+    if (file.includes("scout-brain") && /buildBrain\(/.test(text)) continue;
     if (!file.includes("scoreOpportunity") && !file.includes(join("lib", "ai"))) {
       assert.match(text, /outputOrNull(<[^>]*>)?\(/, `${file}: a cut-off answer isn't handled`);
     }
   }
+  assert.match(readFileSync(join(root, "services", "scout-brain", "buildAttempt.ts"), "utf8"), /outputOrNull\(/);
 });
 
 // ---- Own-post sync: paid from the plan's monthly X reads --------------------------

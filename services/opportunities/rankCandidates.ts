@@ -31,7 +31,12 @@ import {
   type CandidateForJudgment,
   judgeCandidates,
 } from "./scoreOpportunity";
+import { affordableBatch, aiUsdLeft } from "./scoringBudget";
 import { getScoringStrategy, scoreWithStrategy } from "./scoringStrategy";
+
+/** Day 64: why found posts weren't scored; they stay queued */
+const NO_CAPACITY_TODAY = "Scout's AI capacity for today is used up; these posts wait to be scored on a later scan.";
+const NO_ALLOWANCE = "What's left of your plan's monthly AI and X allowance can't cover scoring; these posts wait until it resets.";
 
 /** Upper bound per run without a plan limit; the rest wait for the next run */
 const MAX_CANDIDATES_PER_RUN = 60;
@@ -108,15 +113,29 @@ export async function rankCandidates(
   };
 
   // Day 20: baseline (the Day 9 pipeline) unless SCOUT_SCORING_STRATEGY says otherwise
-  const strategy = getScoringStrategy();
+  let strategy = getScoringStrategy();
+  // Day 64: what's left now decides the batch; a full one needs nothing changed
+  const left = await aiUsdLeft(profile!);
+  const availableUsd = Math.min(left.userUsd, left.dailyUsd);
+  const planned = affordableBatch(strategy.primary, rankingBrain, candidates.length, availableUsd);
+  if (!planned) {
+    return {
+      scored: 0,
+      unscored: await countUnscoredCandidates(profileId),
+      surfaced: 0,
+      skippedReason: left.dailyUsd < left.userUsd ? NO_CAPACITY_TODAY : NO_ALLOWANCE,
+    };
+  }
+  if (planned.size < strategy.primary.batchSize) strategy = { ...strategy, primary: { ...strategy.primary, batchSize: planned.size } };
   const result = await scoreWithStrategy(
     strategy,
     candidates.map((candidate) => toJudgmentInput(candidate, history, voiceSamples, now)),
     {
       judge: (stage, batch) =>
-        judgeCandidates(rankingBrain, batch, { profileId, scoutRunId, operation: "opportunity_scoring" }, stage),
+        judgeCandidates(rankingBrain, batch, { profileId, scoutRunId, operation: "opportunity_scoring" }, stage, planned.maxOutputTokens),
       freshness: new Map(candidates.map((candidate) => [candidate.id, freshnessPoints(candidate.postedAt, now)])),
       threshold,
+      concurrency: availableUsd < 2 * planned.ceilingUsd ? 1 : undefined,
       userWriting: history.length
         ? history.map((post) => post.content)
         : voiceSamples.map((sample) => sample.userReply),
@@ -197,6 +216,8 @@ export async function rankCandidates(
     escalated: result.escalated,
     prefiltered: result.prefiltered.length,
     latencyMs: result.latencyMs,
+    // Refused between the check above and the request: say so instead of "run Scout again"
+    ...(scored === 0 && result.capRefusal && { skippedReason: result.capRefusal }),
   };
 }
 

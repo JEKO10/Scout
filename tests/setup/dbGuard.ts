@@ -3,8 +3,9 @@
 // application's database stops the run before anything connects. Messages
 // never include a URL, host, user or password.
 
-/** Production's Neon endpoint (a hostname prefix, not a secret) */
-export const KNOWN_PRODUCTION_ENDPOINTS = ["ep-lingering"];
+import { databaseKind, KNOWN_PRODUCTION_ENDPOINTS, LOCAL_TEST_DATABASE, sameDatabase } from "../../db/guard";
+
+export { KNOWN_PRODUCTION_ENDPOINTS };
 
 /** The Neon endpoint of a host: the pooled and direct hosts of one database are the same endpoint */
 export function endpointOf(url: string | undefined | null): string | null {
@@ -36,7 +37,9 @@ export function testDatabaseProblem(testUrl: string | undefined, appUrls: (strin
   if (!endpoint) return "the test database host can't be identified";
   const forbidden = [...KNOWN_PRODUCTION_ENDPOINTS, ...extraEndpoints.map((e) => e.trim().toLowerCase()).filter(Boolean)];
   if (forbidden.some((prefix) => endpoint.startsWith(prefix))) return "the test database is a known production endpoint";
-  if (appUrls.some((url) => endpointOf(url) === endpoint)) return "the test database is the application's own database";
+  if (appUrls.some((url) => sameDatabase(url, testUrl))) return "the test database is the application's own database";
+  // Day 64: host and name must both say so; a hosted branch or another local database is never it
+  if (databaseKind(testUrl) !== "local-test") return `the test database isn't the local ${LOCAL_TEST_DATABASE} database`;
   return null;
 }
 
@@ -47,7 +50,7 @@ export function testDatabaseProblem(testUrl: string | undefined, appUrls: (strin
 export function pickTestDatabaseUrl(env: { TEST_DATABASE_URL?: string; DATABASE_TEST_URL?: string }): { url: string | undefined; problem: string | null } {
   const a = env.TEST_DATABASE_URL?.trim() || undefined;
   const b = env.DATABASE_TEST_URL?.trim() || undefined;
-  if (a && b && a !== b && endpointOf(a) !== endpointOf(b)) {
+  if (a && b && a !== b && !sameDatabase(a, b)) {
     return { url: undefined, problem: "TEST_DATABASE_URL and DATABASE_TEST_URL point at different databases" };
   }
   return { url: a ?? b, problem: null };

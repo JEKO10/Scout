@@ -8,6 +8,7 @@ import { getLeadCandidates, insertLeads, markCandidatesLeadChecked, type NewLead
 import type { Profile, ScoutCandidate } from "@/db/schema";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
 import { MAX_OUTPUT_TOKENS, outputOrNull } from "@/lib/ai/limits";
+import { withUntrustedRule } from "@/lib/ai/untrusted";
 import { effectiveLimits } from "@/lib/billing/plans";
 import { APPROACH_DETAIL, assessJudgment, ENGAGEMENT_APPROACHES, LEAD_SIGNALS, type LeadJudgment, SPEAKERS, type StoredBreakdown } from "@/lib/leads/intent";
 import { type LeadProfile, leadScore, recencyPoints } from "@/lib/leads/types";
@@ -99,7 +100,7 @@ export async function classifyLeads(profile: Profile, scoutRunId: string): Promi
 
   const response = await getOpenAI(profile.id).responses.parse({
     model: AI_MODELS.scoring,
-    instructions: INSTRUCTIONS,
+    instructions: withUntrustedRule(INSTRUCTIONS),
     input: buildInput(icp, candidates),
     reasoning: { effort: "low" },
     max_output_tokens: MAX_OUTPUT_TOKENS.leadClassify,

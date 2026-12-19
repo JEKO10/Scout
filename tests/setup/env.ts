@@ -1,6 +1,6 @@
 // Imported first by every test. Real provider keys are replaced, so a test can
 // never reach X, OpenAI or Slack for real: all are mocked (tests/helpers/mocks.ts).
-// The database is TEST_DATABASE_URL or DATABASE_TEST_URL (a Neon test branch), required and
+// The database is TEST_DATABASE_URL or DATABASE_TEST_URL (the local scout_test, Day 64), required and
 // checked (./dbGuard); tests create and delete their own profiles.
 import { existsSync, readFileSync } from "node:fs";
 
@@ -16,6 +16,11 @@ process.env.SLACK_CLIENT_ID = "test-client-id";
 process.env.SLACK_CLIENT_SECRET = "test-client-secret";
 process.env.TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
 process.env.APP_URL = "https://scout.test";
+// Day 64: sign-in is never production's in a test (.env holds that URL)
+process.env.NEON_AUTH_BASE_URL = "https://auth.scout.test";
+process.env.NEON_AUTH_COOKIE_SECRET = "test-cookie-secret-test-cookie-secret";
+// A target chosen in the shell for another command doesn't apply here
+delete process.env.SCOUT_DB_TARGET;
 // X OAuth (mocked): off unless a test turns it on; automatic collection off
 process.env.X_CLIENT_ID = "test-x-client";
 process.env.X_CLIENT_SECRET = "test-x-secret";
@@ -31,7 +36,7 @@ const shellDatabaseUrl = process.env.DATABASE_URL;
 config({ path: ".env.local", quiet: true });
 config({ quiet: true });
 
-// Either name works for the test branch's connection string; both, pointing at different databases, is refused
+// Either name works for the test database's connection string; both, pointing at different databases, is refused
 const picked = pickTestDatabaseUrl({ TEST_DATABASE_URL: process.env.TEST_DATABASE_URL, DATABASE_TEST_URL: process.env.DATABASE_TEST_URL });
 const testDatabaseUrl = picked.url;
 // Day 53: fail closed. Without a verifiable test database (not production's endpoint, not the
@@ -45,7 +50,7 @@ const problem =
     [appDatabaseUrl(".env"), appDatabaseUrl(".env.local"), shellAppUrl(shellDatabaseUrl, testDatabaseUrl)],
     (process.env.SCOUT_FORBIDDEN_DB_ENDPOINTS ?? "").split(","),
   );
-if (problem) throw new Error(`Refusing to run tests: ${problem}. Use an isolated test branch.`);
+if (problem) throw new Error(`Refusing to run tests: ${problem}. Use the local test database (tests/README.md).`);
 if (testDatabaseUrl) {
   process.env.DATABASE_URL = testDatabaseUrl;
   process.env.SCOUT_TESTS_ISOLATED_DB = "true";

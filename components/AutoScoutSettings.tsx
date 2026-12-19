@@ -13,6 +13,8 @@ const reasonLabels: Record<string, string> = {
   budget_x_reads_today: "Today's share of your X budget was used; more accrues at 00:00 UTC",
   budget_scoring_today: "Today's share of your AI scoring budget was used; more accrues at 00:00 UTC",
   budget_free_capacity: "Scout's shared Free capacity was used up for today",
+  budget_api_cap: "Your plan's monthly AI and X allowance couldn't cover scoring new posts",
+  budget_ai_today: "Scout's AI capacity was used up for today",
   run_limit: "Too soon after your last scan",
   scan_running: "A manual scan was running",
   no_active_accounts: "No active accounts on your watchlist",

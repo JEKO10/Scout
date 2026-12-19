@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, or, type SQL, sql } from "drizzle-orm";
 
 import db from "@/db";
 import {
@@ -21,7 +21,7 @@ import {
 } from "@/db/schema";
 import { isMissingSchemaError } from "@/db/schemaErrors";
 import type { THIRD_PARTY_RETENTION_DAYS } from "@/lib/compliance/retention";
-import { normalizeLabel, OBSERVATION_DAYS } from "@/lib/trends/detect";
+import { normalizeLabel, OBSERVATION_DAYS, WINDOW_HOURS } from "@/lib/trends/detect";
 import { TREND_HISTORY } from "@/lib/trends/history";
 
 /**
@@ -56,6 +56,8 @@ export type RemovalCounts = {
   trendTexts?: number;
   /** Day 62.5.1: daily trend history rows the removed posts may have been counted in */
   trendSnapshots?: number;
+  /** Day 64: live trends the removed posts were counted in (dropped, or emptied when the user saved them) */
+  trends?: number;
 };
 
 const DAY = 86_400_000;
@@ -82,7 +84,10 @@ export async function removeXContent(
   // failure anywhere below leaves what a retry needs: the job applies the same IDs again.
   // Retention only expires text Scout kept long enough; the post still exists on X.
   if (reason !== "retention") {
-    counts.trendSnapshots = await removeTrendSnapshotsOf(match(scoutCandidatesTable.platformPostId as never, scoutCandidatesTable.authorPlatformUserId as never), now);
+    const candidateMatch = match(scoutCandidatesTable.platformPostId as never, scoutCandidatesTable.authorPlatformUserId as never);
+    counts.trendSnapshots = await removeTrendSnapshotsOf(candidateMatch, now);
+    // Day 64: the live trends too, for the same reason and in the same retry-safe place
+    counts.trends = await invalidateTrendsOf(candidateMatch);
   }
 
   counts.cache = (
@@ -130,7 +135,7 @@ export async function removeXContent(
       await db
         .update(growthPeersTable)
         .set({ bio: null, displayName: null })
-        .where(and(inArray(growthPeersTable.platformUserId, authorIds), isNotNull(growthPeersTable.bio)))
+        .where(and(inArray(growthPeersTable.platformUserId, authorIds), or(isNotNull(growthPeersTable.bio), isNotNull(growthPeersTable.displayName))))
         .returning({ id: growthPeersTable.id })
     ).length;
   }
@@ -146,6 +151,10 @@ export async function removeXContent(
       .returning({ id: peerPostStatsTable.platformPostId })
   ).length;
   counts.trendTexts = await clearTrendTexts(candidates.map((row) => row.id));
+  // Day 64: a scan that read the posts before they were cleared may have stored its trends meanwhile
+  if (reason !== "retention" && candidates.length) {
+    counts.trends = (counts.trends ?? 0) + (await invalidateTrendsOf(inArray(scoutCandidatesTable.id, candidates.map((row) => row.id)), { evenIfNewer: true }));
+  }
   return counts;
 }
 
@@ -189,6 +198,79 @@ async function removeTrendSnapshotsOf(matches: SQL, now: Date): Promise<number> 
     if (isMissingSchemaError(error)) return 0;
     throw error;
   }
+}
+
+/**
+ * Day 64: a live trend's counts, scores, terms and texts all come from its
+ * posts, so a removed post takes the trend with it until the next scan
+ * recomputes it from what is left (computeTrends: no API calls). It isn't
+ * recomputed here: without a scan it would look freshly checked.
+ *
+ * The trend row holds no list of all its posts. The candidate (profile,
+ * topic, posting time) says where it could be: a trend with a post span
+ * around the posting time, whose label shares a word with the topic (the
+ * clustering needs 60% of them) or that shows the post. That can drop a
+ * neighbouring trend too; the next scan brings it back.
+ *
+ * Saved trends are the user's choice: the row and its label stay, emptied.
+ * A trend computed after the post was removed never counted it and is left
+ * alone, so a repeated event changes nothing.
+ */
+async function invalidateTrendsOf(matches: SQL, { evenIfNewer = false }: { evenIfNewer?: boolean } = {}): Promise<number> {
+  const c = scoutCandidatesTable;
+  const rows = await db.select({ id: c.id, profileId: c.profileId, topic: c.topic, postedAt: c.postedAt, removedAt: c.contentRemovedAt }).from(c).where(matches);
+  // Trends exist only for users whose candidates matched: usually one or two
+  const affected = new Set<string>();
+  for (const profileId of new Set(rows.map((row) => row.profileId))) {
+    const posts = rows.filter((row) => row.profileId === profileId);
+    const trends = await db
+      .select({ id: trendsTable.id, key: trendsTable.key, postCount: trendsTable.postCount, representatives: trendsTable.representativeCandidateIds, first: trendsTable.firstPostAt, last: trendsTable.lastPostAt, updatedAt: trendsTable.updatedAt })
+      .from(trendsTable)
+      .where(eq(trendsTable.profileId, profileId));
+    for (const trend of trends) {
+      const words = new Set(trend.key.split(" "));
+      const counted = posts.some((post) => {
+        if (!evenIfNewer && post.removedAt && trend.updatedAt > post.removedAt) return false;
+        if (trend.representatives.includes(post.id)) return true;
+        // A millisecond of slack: the database keeps microseconds, JavaScript doesn't
+        const inSpan = post.postedAt.getTime() >= trend.first.getTime() - 1 && post.postedAt.getTime() <= trend.last.getTime() + 1;
+        return trend.postCount > 0 && inSpan && post.topic !== null && normalizeLabel(post.topic).split(" ").some((word) => words.has(word));
+      });
+      if (counted) affected.add(trend.id);
+    }
+  }
+  if (affected.size === 0) return 0;
+  const ids = [...affected];
+  await db.update(automationItemsTable).set({ body: null }).where(and(eq(automationItemsTable.entityType, "trend"), inArray(automationItemsTable.entityId, ids), isNotNull(automationItemsTable.body)));
+  await db.update(trendsTable).set(emptyTrend()).where(and(inArray(trendsTable.id, ids), eq(trendsTable.saved, true)));
+  await db.delete(trendsTable).where(and(inArray(trendsTable.id, ids), eq(trendsTable.saved, false)));
+  return ids.length;
+}
+
+/** A saved trend with nothing left from any post: never promoted (lib/trends/lifecycle), filled again by a scan that finds it */
+function emptyTrend() {
+  return {
+    terms: [],
+    summary: null,
+    why: null,
+    insight: null,
+    insightBasis: null,
+    insightGeneratedAt: null,
+    status: "insufficient_history" as const,
+    confidence: "low" as const,
+    score: 0,
+    relevance: 0,
+    scoreBreakdown: { momentum: 0, relevance: 0, engagement: 0, sources: 0, freshness: 0 },
+    momentum: { windowHours: WINDOW_HOURS, current: 0, previous: 0, growthPct: null, comparable: false },
+    dailyCounts: [],
+    postCount: 0,
+    authorCount: 0,
+    engagement: 0,
+    representativeCandidateIds: [],
+    opportunityScore: 0,
+    opportunityBreakdown: null,
+    timing: null,
+  };
 }
 
 /** Trend texts written from these posts (summary, reasons, AI insight); counts and labels stay */
@@ -361,26 +443,36 @@ export async function deleteOldAnalyticsEvents(days: number, now: Date, batch: n
 
 // ---- Batch compliance jobs ----------------------------------------------------------
 
-/** IDs of posts (or their authors) whose content Scout still stores, for a compliance job */
-export async function storedXIds(type: "tweets" | "users", limit: number): Promise<string[]> {
+/**
+ * IDs of posts (or their authors) Scout still holds anything of, for a
+ * compliance job: text, and (Day 64) numbers derived from a post, which X's
+ * terms treat as X content too. That adds competitor post statistics (kept
+ * longer than the post), imported posts, and posts whose text expired while
+ * a trend's daily history may still count them.
+ */
+export async function storedXIds(type: "tweets" | "users", limit: number, now = new Date()): Promise<string[]> {
+  const historySince = new Date(now.getTime() - (TREND_HISTORY.retentionDays + OBSERVATION_DAYS + 1) * DAY).toISOString();
+  const candidates = sql`${scoutCandidatesTable} where "contentRemovedAt" is null or ("contentRemovedReason" = 'retention' and "topic" is not null and "postedAt" >= ${historySince})`;
   const result =
     type === "tweets"
       ? await db.execute<{ id: string }>(sql`
           select id from (
             select "platformPostId" as id from ${xPostsTable}
-            union select "platformPostId" from ${scoutCandidatesTable} where "contentRemovedAt" is null
+            union select "platformPostId" from ${candidates}
             union select "platformPostId" from ${opportunitiesTable} where "contentRemovedAt" is null
             union select "platformPostId" from ${leadsTable} where "contentRemovedAt" is null
             union select "platformPostId" from ${postsTable} where "unavailableAt" is null
+            union select "platformPostId" from ${peerPostStatsTable}
+            union select "platformPostId" from ${importedPostsTable}
           ) ids where id ~ '^[0-9]+$' limit ${limit}
         `)
       : await db.execute<{ id: string }>(sql`
           select id from (
             select "authorPlatformUserId" as id from ${xPostsTable}
-            union select "authorPlatformUserId" from ${scoutCandidatesTable} where "contentRemovedAt" is null
+            union select "authorPlatformUserId" from ${candidates}
             union select "authorPlatformUserId" from ${opportunitiesTable} where "contentRemovedAt" is null
             union select "authorPlatformUserId" from ${leadsTable} where "contentRemovedAt" is null
-            union select "platformUserId" from ${growthPeersTable} where "bio" is not null
+            union select "platformUserId" from ${growthPeersTable} where "bio" is not null or "displayName" is not null or exists (select 1 from ${peerPostStatsTable} s where s."peerId" = ${growthPeersTable}."id")
           ) ids where id ~ '^[0-9]+$' limit ${limit}
         `);
   return result.rows.map((row) => String(row.id));

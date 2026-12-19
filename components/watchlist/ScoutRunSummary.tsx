@@ -119,7 +119,8 @@ export function ScoutRunSummary({
           </>
         )}
       </dl>
-      {stats.xApi?.stoppedReason && (
+      {stats.xApi?.heldBack && <p className="scout-run-note">{stats.xApi.stoppedReason}</p>}
+      {stats.xApi?.stoppedReason && !stats.xApi.heldBack && (
         <p className="scout-run-error">
           X stopped: {stats.xApi.stoppedReason} Accounts after that used imported posts.
         </p>

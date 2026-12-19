@@ -1,7 +1,8 @@
 # Scout tests
 
 `npm test` runs every `tests/*.test.ts` file with Node's test runner, one file at
-a time (`--test-concurrency=1`), against an **isolated Neon test branch**. X,
+a time (`--test-concurrency=1`), against the **local Postgres database `scout_test`**
+(Day 64: host and database name must both match; a Neon branch is refused). X,
 OpenAI, Slack and Paddle are mocked (`tests/helpers/mocks.ts`): no test makes a
 real paid call.
 
@@ -13,7 +14,7 @@ fake ones and picks the database:
 
 | Setting | Meaning |
 | --- | --- |
-| `TEST_DATABASE_URL` or `DATABASE_TEST_URL` | The test branch's connection string (required). If both are set they must point at the same database. |
+| `TEST_DATABASE_URL` or `DATABASE_TEST_URL` | The connection string of the local `scout_test` (required). If both are set they must point at the same database. |
 | `SCOUT_FORBIDDEN_DB_ENDPOINTS` | Extra comma-separated Neon endpoint prefixes that hold real data. |
 | `SCOUT_TEST_DB_BRANCH` | Optional: pin the Neon branch id the tests may run on. |
 | `SCOUT_FORBIDDEN_DB_BRANCHES` | Optional: Neon branch ids the tests must never run on (e.g. the production branch). |
@@ -25,6 +26,29 @@ isn't Postgres, is a known production endpoint (`KNOWN_PRODUCTION_ENDPOINTS` in
 `assertIsolatedDatabase()` (`tests/helpers/db.ts`) checks the endpoint again and
 the branch the server reports, before the first write.
 
+### The four databases (Day 64)
+
+`db/guard.ts` tells them apart by host **and** name. `.env` holds production's
+URL, so nothing on a developer machine uses it unless the command says
+`SCOUT_DB_TARGET=production`. Every process is a developer machine (Windows, macOS,
+Linux, WSL, containers, `next start`, scripts) unless it is provably a Vercel
+deployment: Linux, `NODE_ENV=production`, `VERCEL=1` and a `VERCEL_DEPLOYMENT_ID`.
+The Vercel project therefore needs "Enable access to System Environment Variables".
+
+| Database | Where | Used by |
+| --- | --- | --- |
+| `scout_test` | local | `npm test` only |
+| `scout_qa` | local | `next dev` / `next start`, with a development Neon Auth URL |
+| `scout_mig_<name>` | local, throwaway | validating migrations |
+| production | Neon | the deployment; releases and ops scripts with `SCOUT_DB_TARGET=production` |
+
+```sh
+# migrations: say the target, and pass that database's URL
+SCOUT_DB_TARGET=disposable-migration DATABASE_URL=<local scout_mig_x> npx drizzle-kit migrate
+SCOUT_DB_TARGET=production npx drizzle-kit migrate      # releases only
+npx drizzle-kit check                                   # files only: no target needed
+```
+
 ### Diagnosing a guard failure
 
 Messages never contain a URL, host, user, password or branch id.
@@ -32,7 +56,8 @@ Messages never contain a URL, host, user, password or branch id.
 | Message | Fix |
 | --- | --- |
 | `no test database is set` | Set `DATABASE_TEST_URL` (or `TEST_DATABASE_URL`) to the test branch. |
-| `... known production endpoint` | You pointed tests at production. Use the test branch's URL. |
+| `... known production endpoint` | You pointed tests at production. Use the local test database. |
+| `... isn't the local scout_test database` | Another host or another database name. |
 | `... the application's own database` | The test URL is the app's `DATABASE_URL` (pooled and direct hosts count as one). Use the test branch. |
 | `... point at different databases` | Remove one of the two names or make them match. |
 | `... pinned test branch` / `forbidden branch` | The connection reached another branch than the one configured. |
@@ -132,6 +157,10 @@ profile.
    one between files.
 
 ## Proving the suite doesn't touch other data
+
+On the local database use `tests/tools/local-fingerprint.sql` (with `psql -At -f`);
+it hashes every table the same way. `legacy-audit.ts` is the older version for the
+Neon test branch, which the guard has refused since Day 64.
 
 `tests/tools/legacy-audit.ts` prints, read-only, a row count and a short hash
 of **every table, whole** (no table is excluded). Between runs the database

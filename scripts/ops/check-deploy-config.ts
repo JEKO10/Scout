@@ -46,15 +46,25 @@ for (const name of ["OPENAI_SCORING_MODEL", "OPENAI_REPLY_MODEL", "OPENAI_BRAIN_
 }
 
 // 3. Things that must stay off before launch
-for (const name of ["NEXT_PUBLIC_REGISTRATION_OPEN", "X_PUBLISHING_ENABLED", "INBOX_AUTO_PREPARE_ENABLED", "X_COMPLIANCE_JOBS_ENABLED", "PEER_REFRESH_ENABLED"]) {
+for (const name of ["NEXT_PUBLIC_REGISTRATION_OPEN", "X_PUBLISHING_ENABLED", "INBOX_AUTO_PREPARE_ENABLED", "PEER_REFRESH_ENABLED"]) {
   line(env[name] !== "true", `${name} is not "true"`);
 }
+
+// Day 64: a decision, not a fault. Off means Scout doesn't learn on its own that a stored post was
+// deleted on X; on means a daily X job whose price X doesn't document. Either way someone must have decided
+console.log(
+  env.X_COMPLIANCE_JOBS_ENABLED === "true"
+    ? "note  X_COMPLIANCE_JOBS_ENABLED is on: confirm access and price in the X Developer Console first"
+    : "note  X_COMPLIANCE_JOBS_ENABLED is off: posts deleted on X stay stored until a removal request or retention",
+);
 
 // 4. Required secrets present (names only)
 for (const name of ["DATABASE_URL", "OPENAI_API_KEY", "X_BEARER_TOKEN", "TOKEN_ENCRYPTION_KEY", "NEON_AUTH_BASE_URL", "NEON_AUTH_COOKIE_SECRET", "CRON_SECRET", "APP_URL"]) {
   line(Boolean(env[name]), `${name} present`);
 }
 if (env.DATABASE_URL && !env.DATABASE_URL.includes("ep-lingering-grass")) console.log("note  DATABASE_URL is not the production host");
+// Day 64: db/guard.ts recognises the deployment by these; without them the deployed app refuses its database
+console.log('note  confirm in Vercel: "Enable access to System Environment Variables" is on (VERCEL, VERCEL_DEPLOYMENT_ID)');
 console.log(`note  SCOUT_TEST_MODE is ${env.SCOUT_TEST_MODE === "true" ? "on (closed beta)" : "off"}`);
 
 console.log(problems.length ? `\n${problems.length} problem(s): do not deploy.` : "\nConfiguration OK.");

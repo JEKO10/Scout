@@ -47,6 +47,8 @@ const TESTS = join(ROOT, "tests");
 
 // Fake URLs only: no real host, user or password appears in this file
 const TEST_URL = "postgresql://u:fakepw@ep-fake-test-111-pooler.c-2.eu-west-2.aws.neon.tech/neondb?sslmode=require";
+/** Day 64: the only database the tests accept (never connected to here: the password is fake) */
+const LOCAL_URL = "postgresql://u:fakepw@localhost:5432/scout_test";
 const OTHER_TEST_URL = "postgresql://u:fakepw@ep-fake-other-222-pooler.c-2.eu-west-2.aws.neon.tech/neondb";
 const APP_URL = "postgresql://owner:fakeprodpw@ep-fake-app-999-pooler.c-2.eu-west-2.aws.neon.tech/neondb";
 const PROD_LIKE_URL = "postgresql://owner:fakeprodpw@ep-lingering-fake-000.c-2.eu-west-2.aws.neon.tech/neondb";
@@ -130,6 +132,9 @@ test("guard (env.ts): missing, production, app-equal, ambiguous, shell-app and f
     ["two names, two databases", { TEST_DATABASE_URL: TEST_URL, DATABASE_TEST_URL: OTHER_TEST_URL }, /different databases/],
     ["shell DATABASE_URL is the test endpoint's direct host", { DATABASE_URL: TEST_URL.replace("-pooler", ""), TEST_DATABASE_URL: TEST_URL }, /application's own database/],
     ["forbidden endpoint", { TEST_DATABASE_URL: TEST_URL, SCOUT_FORBIDDEN_DB_ENDPOINTS: "ep-fake-test" }, /known production endpoint/],
+    ["a hosted test branch", { TEST_DATABASE_URL: TEST_URL }, /isn't the local scout_test/],
+    ["another local database", { TEST_DATABASE_URL: LOCAL_URL.replace("scout_test", "scout_qa") }, /isn't the local scout_test/],
+    ["a redirected host", { TEST_DATABASE_URL: `${LOCAL_URL}?host=elsewhere.example` }, /isn't the local scout_test/],
     ["not Postgres", { TEST_DATABASE_URL: "https://ep-fake-test-111.neon.tech/db" }, /isn't a Postgres URL/],
   ];
   for (const [name, env, expected] of cases) {
@@ -138,8 +143,8 @@ test("guard (env.ts): missing, production, app-equal, ambiguous, shell-app and f
     assert.match(r.refusal ?? "", expected, name);
     assert.ok(!r.output.includes("fakepw") && !r.output.includes("fakeprodpw"), `${name}: no password in the output`);
   }
-  assert.equal(runEnvGuard({ TEST_DATABASE_URL: TEST_URL }).ok, true, "a distinct test endpoint is accepted");
-  assert.equal(runEnvGuard({ DATABASE_URL: TEST_URL, DATABASE_TEST_URL: TEST_URL }).ok, true, "the guarded command form (shell DATABASE_URL = test URL)");
+  assert.equal(runEnvGuard({ TEST_DATABASE_URL: LOCAL_URL }).ok, true, "the local test database is accepted");
+  assert.equal(runEnvGuard({ DATABASE_URL: LOCAL_URL, DATABASE_TEST_URL: LOCAL_URL }).ok, true, "the guarded command form (shell DATABASE_URL = test URL)");
 });
 
 // ---- Static: the test sources can't reach legacy data or wipe tables ---------------------

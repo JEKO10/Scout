@@ -129,6 +129,10 @@ export const ai = {
   failFormats: [] as string[],
   /** Day 43: formats whose next call stops at its output cap ("incomplete", half-written JSON) */
   incompleteFormats: [] as string[],
+  /** Day 64: formats whose next call answers with complete JSON that isn't the schema */
+  malformedFormats: [] as string[],
+  /** Day 64: formats whose next call never gets an answer (a dropped connection) */
+  lostFormats: [] as string[],
 };
 
 /**
@@ -340,6 +344,16 @@ export function installMocks() {
       if (forced >= 0) {
         ai.failFormats.splice(forced, 1);
         return new Response(JSON.stringify({ error: { message: "server error" } }), { status: 500 });
+      }
+      const lost = ai.lostFormats.indexOf(format);
+      if (lost >= 0) {
+        ai.lostFormats.splice(lost, 1);
+        throw new TypeError("fetch failed");
+      }
+      const malformed = ai.malformedFormats.indexOf(format);
+      if (malformed >= 0) {
+        ai.malformedFormats.splice(malformed, 1);
+        return aiResponse({ unexpected: true });
       }
       const cut = ai.incompleteFormats.indexOf(format);
       if (cut >= 0) {

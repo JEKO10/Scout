@@ -50,7 +50,15 @@
       "Read(./.env.local)",
       "Read(./.env.production)",
       "Read(./.env.development)",
-      "Read(./.vercel/**)"
+      "Read(./.vercel/**)",
+      "Edit(./.claude/**)",
+      "Write(./.claude/**)",
+      "Edit(./docs/AUTOPILOT.md)",
+      "Write(./docs/AUTOPILOT.md)",
+      "Edit(./scripts/autopilot/**)",
+      "Write(./scripts/autopilot/**)",
+      "Edit(./scripts/autopilot.ps1)",
+      "Write(./scripts/autopilot.ps1)"
     ]
   }
 }

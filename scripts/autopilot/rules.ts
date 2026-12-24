@@ -93,16 +93,16 @@ export function testFileProblem(path: string): string | null {
     : "give one test file as tests/<name>.test.ts";
 }
 
-/** Files the autopilot may never commit, whatever it was asked */
+/** Files the autopilot may never commit, whatever it was asked. Every test gets the path lowercased (Windows paths are case-insensitive) */
 const FORBIDDEN: { test: (p: string) => boolean; why: string }[] = [
   { test: (p) => p.split("/").some((part) => part.startsWith(".env")), why: "environment file" },
   { test: (p) => p.split("/").some((part) => part === "node_modules"), why: "node_modules" },
-  { test: (p) => p.toLowerCase() === "install.cmd", why: "installer, not part of the project" },
+  { test: (p) => p === "install.cmd", why: "installer, not part of the project" },
   { test: (p) => /\.(pem|key|p12|pfx)$/i.test(p), why: "key file" },
   { test: (p) => /\.scoutbackup(\.manifest\.json)?$/i.test(p) || /(^|\/)(prod-[^/]*|backups?|scout-backups)\//i.test(p) || /\.(sql\.gz|dump|bak)$/i.test(p), why: "backup" },
   { test: (p) => p.startsWith(".vercel/") || p.startsWith(".autopilot/") || p.startsWith(".next/"), why: "local tool state" },
   // The autopilot doesn't loosen its own rules
-  { test: (p) => p.startsWith(".claude/") || p.startsWith("scripts/autopilot/") || p === "scripts/autopilot.ps1" || p === "docs/AUTOPILOT.md", why: "autopilot protocol or permissions (owner-only)" },
+  { test: (p) => p.startsWith(".claude/") || p.startsWith("scripts/autopilot/") || p === "scripts/autopilot.ps1" || p === "docs/autopilot.md", why: "autopilot protocol or permissions (owner-only)" },
 ];
 
 export type PathCheck = { ok: true; path: string } | { ok: false; why: string };
@@ -123,7 +123,7 @@ export function commitPathProblem(input: string, repoRoot: string, isDirectory: 
   if (rel.startsWith("..") || isAbsolute(rel)) return { ok: false, why: "outside the repository" };
   if (isDirectory) return { ok: false, why: "directories aren't allowed: list each file" };
   const path = rel.split(sep).join("/");
-  const forbidden = FORBIDDEN.find((rule) => rule.test(path));
+  const forbidden = FORBIDDEN.find((rule) => rule.test(path.toLowerCase()));
   if (forbidden) return { ok: false, why: forbidden.why };
   return { ok: true, path };
 }

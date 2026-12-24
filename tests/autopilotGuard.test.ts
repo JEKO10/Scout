@@ -122,6 +122,19 @@ test("guard: commit refuses ., globs, directories, files outside the repo and fo
     ["scripts/autopilot/guard.ts", false, /owner-only/],
     ["scripts/autopilot.ps1", false, /owner-only/],
     ["docs/AUTOPILOT.md", false, /owner-only/],
+    // Windows paths are case-insensitive: another spelling is the same file
+    ["docs/autopilot.md", false, /owner-only/],
+    ["Docs/Autopilot.MD", false, /owner-only/],
+    [".Claude/settings.json", false, /owner-only/],
+    [".CLAUDE/agents/day-reviewer.md", false, /owner-only/],
+    ["Scripts/AutoPilot/guard.ts", false, /owner-only/],
+    ["SCRIPTS/AUTOPILOT.PS1", false, /owner-only/],
+    [".ENV.local", false, /environment/],
+    ["Install.CMD", false, /installer/],
+    ["Node_Modules/pg/index.js", false, /node_modules/],
+    ["Backups/x.csv", false, /backup/],
+    ["dump.SCOUTBACKUP", false, /backup/],
+    [".Vercel/project.json", false, /local tool/],
   ];
   for (const [path, dir, why] of refused) {
     const result = ok(path, dir);

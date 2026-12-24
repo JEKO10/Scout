@@ -23,7 +23,7 @@ Status: `[ ]` todo · `[~]` partial · `[x]` done · `[-]` dropped (with reason)
 
 - [ ] **Day 66b: Beta blockers** (may already be done in an interactive session: check git log and `docs/reports/day-66.md` first; if done, tick and move on)
   - Lead Scout disabled for beta accounts, including indirect paths (Daily Mission "Convert", Autopilot, Scout Team, automations, scheduler), with regression tests
-  - Failed/timed-out/retried OpenAI requests release the reservation or charge actual cost, never the maximum; tests for each case
+  - OpenAI reservation accounting, safe version: release the reservation (or charge actual reported cost) **only when it is certain nothing was billed**, e.g. the request never reached OpenAI or OpenAI rejected it before processing. On uncertain outcomes (timeout, dropped connection, unknown status) keep the reservation, as Day 47.1 intends, so spending can never exceed limits. Make the distinction explicit in code and cover each case with tests. Report how often uncertain outcomes could eat a tester's $4 cap and propose (do not apply) mitigations.
   - Local autosave for drafts and text editing; drafts never in analytics or logs
   - Home card long-word wrapping verified (or noted as needing owner browser check)
 - [ ] **Day 66c: Legal pages final text** · needs G1
@@ -70,7 +70,7 @@ Day 66 phases 7–10 (production deploy, internal real-world testing, inviting t
   - Founding offer section, FAQ, waitlist. No fabricated testimonials, numbers or logos (clearly marked placeholders only).
 - [ ] **Day 76: Security and production QA (local)**
   - Authorization tests across every route handler and server action, rate limits, security headers and CSP
-  - `npm audit` report (no automatic major upgrades); report-only scan for committed secrets
+  - Report-only scan for committed secrets; list direct dependencies and versions so the owner can run `npm audit` (needs network, owner task)
 - [ ] **Day 77: Public launch readiness (flags off)**
   - Self-serve registration path behind `NEXT_PUBLIC_REGISTRATION_OPEN`
   - Instagram waitlist button with click tracking (demand signal)

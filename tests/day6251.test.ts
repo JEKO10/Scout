@@ -301,7 +301,7 @@ test("compliance: a deleted post removes the history rows it may have been count
   ]);
   await db.insert(s.trendSnapshotsTable).values({ ...snap(key, at(3)), profileId: other.id });
 
-  const counts = await removeXContent({ postIds: [postId] }, "deleted");
+  const counts = await removeXContent({ postIds: [postId] }, "deleted", NOW);
   assert.equal(counts.trendSnapshots, 4);
   const left = await db.select().from(s.trendSnapshotsTable).where(eq(s.trendSnapshotsTable.profileId, me.id));
   assert.deepEqual(left.map((r) => `${r.trendKey}@${r.day}`).sort(), [`${key}@${dayOf(at(-1))}`, `${key}@${dayOf(at(8))}`, `onboarding emails@${dayOf(at(3))}`].sort());
@@ -322,8 +322,8 @@ test("compliance: a suspended author removes rows in every affected profile; ret
   const retention = await candidate(me.id, "Retention topic", new Date(NOW.getTime() - 40 * DAY));
   await db.insert(s.trendSnapshotsTable).values({ ...snap(normalizeLabel("Retention topic"), new Date(NOW.getTime() - 40 * DAY)), profileId: me.id });
 
-  assert.equal((await removeXContent({ postIds: [retention] }, "retention")).trendSnapshots, undefined, "Scout's own expiry: the post still exists on X");
-  const counts = await removeXContent({ authorIds: [`${author}-id`] }, "suspended");
+  assert.equal((await removeXContent({ postIds: [retention] }, "retention", NOW)).trendSnapshots, undefined, "Scout's own expiry: the post still exists on X");
+  const counts = await removeXContent({ authorIds: [`${author}-id`] }, "suspended", NOW);
   assert.equal(counts.trendSnapshots, 2);
   for (const p of [me, other]) {
     const rows = await db.select().from(s.trendSnapshotsTable).where(and(eq(s.trendSnapshotsTable.profileId, p.id), eq(s.trendSnapshotsTable.trendKey, key)));
@@ -357,14 +357,14 @@ test("compliance retry: a failed snapshot deletion changes nothing, so the retry
 
   const restore = await failFor("trend_snapshots", "DELETE", me.id);
   try {
-    await assert.rejects(removeXContent({ postIds: [postId] }, "deleted"), injected);
+    await assert.rejects(removeXContent({ postIds: [postId] }, "deleted", NOW), injected);
   } finally {
     await restore();
   }
   assert.equal((await historyRows(me.id)).length, 1, "history still there");
   assert.equal((await contentOf(postId)).contentRemovedAt, null, "the candidate wasn't cleared, so nothing a retry needs is lost");
 
-  const counts = await removeXContent({ postIds: [postId] }, "deleted");
+  const counts = await removeXContent({ postIds: [postId] }, "deleted", NOW);
   assert.equal(counts.trendSnapshots, 1);
   assert.equal((await historyRows(me.id)).length, 0);
   assert.ok((await contentOf(postId)).contentRemovedAt);
@@ -379,12 +379,12 @@ test("compliance retry: a failure after the snapshots went leaves them gone; the
 
   const restore = await failFor("scout_candidates", "UPDATE", me.id);
   try {
-    await assert.rejects(removeXContent({ postIds: [postId] }, "deleted"), injected);
+    await assert.rejects(removeXContent({ postIds: [postId] }, "deleted", NOW), injected);
   } finally {
     await restore();
   }
   assert.equal((await historyRows(me.id)).length, 0, "removed before the failing step");
-  const retry = await removeXContent({ postIds: [postId] }, "deleted");
+  const retry = await removeXContent({ postIds: [postId] }, "deleted", NOW);
   assert.equal(retry.trendSnapshots, 0, "idempotent");
   assert.equal(retry.candidates, 1);
 });
@@ -396,9 +396,9 @@ test("compliance mapping: an already-cleared candidate, a changed detection meth
   const postedAt = new Date(NOW.getTime() - 31 * DAY);
   const expired = await candidate(me.id, topic, postedAt);
   await db.insert(s.trendSnapshotsTable).values({ ...snap(normalizeLabel(topic), new Date(postedAt.getTime() + DAY)), profileId: me.id });
-  await removeXContent({ postIds: [expired] }, "retention");
+  await removeXContent({ postIds: [expired] }, "retention", NOW);
   assert.equal((await historyRows(me.id)).length, 1, "retention keeps the history");
-  assert.equal((await removeXContent({ postIds: [expired] }, "deleted")).trendSnapshots, 1, "found although the candidate was already cleared");
+  assert.equal((await removeXContent({ postIds: [expired] }, "deleted", NOW)).trendSnapshots, 1, "found although the candidate was already cleared");
 
   // 2. Rows written by another detection method can't be matched by label: in the window they go
   const other = await newProfile();
@@ -409,7 +409,7 @@ test("compliance mapping: an already-cleared candidate, a changed detection meth
     { ...snap("unrelated", new Date(posted.getTime() + DAY)), profileId: other.id },
     { ...snap("pricing page old normalizer", new Date(posted.getTime() - DAY)), method: 0, profileId: other.id },
   ]);
-  assert.equal((await removeXContent({ postIds: [postId] }, "deleted")).trendSnapshots, 1);
+  assert.equal((await removeXContent({ postIds: [postId] }, "deleted", NOW)).trendSnapshots, 1);
   assert.deepEqual(
     (await historyRows(other.id)).map((r) => r.trendKey).sort(),
     ["pricing page old normalizer", "unrelated"],
@@ -425,7 +425,7 @@ test("compliance mapping: an already-cleared candidate, a changed detection meth
   const [row] = await historyRows(third.id);
   assert.ok(row && row.trendKey !== NO_TRENDS_KEY, "a trend was recorded");
   assert.ok(row.memberKeys.includes(normalizeLabel("ai Coding Tools!")));
-  await removeXContent({ postIds: [ids[2]] }, "deleted");
+  await removeXContent({ postIds: [ids[2]] }, "deleted", NOW);
   assert.equal((await historyRows(third.id)).length, 0);
   assertNoPaidCalls();
 });

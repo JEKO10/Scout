@@ -11,6 +11,7 @@ import {
 } from "@/db/queries/replies";
 import { requireProfile } from "@/lib/auth/session";
 import { AiLimitError } from "@/lib/billing/limitError";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { REPLY_STYLES } from "@/lib/replies/styles";
 import { BUSY_MESSAGE } from "@/services/ai/lease";
 import { BUDGET_MESSAGES } from "@/services/billing/budget";
@@ -75,7 +76,8 @@ export async function generateRepliesAction(
   } catch (error) {
     // Day 47.1: the monthly cap or Scout's spending safety refused it before any call
     if (error instanceof AiLimitError) return { ok: false, message: error.message };
-    console.error("Reply generation failed", error);
+    // Day 66b3: one safe line, never the reply text a failed query carries
+    console.error("Reply generation failed", safeErrorMessage(error));
     return {
       ok: false,
       message:
@@ -101,8 +103,14 @@ export async function editReplyAction(
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0]?.message };
   }
-  const reply = await updateReplyContent(profile.id, parsed.data.replyId, parsed.data.content);
-  return reply ? { ok: true } : { ok: false, message: "Reply not found." };
+  try {
+    const reply = await updateReplyContent(profile.id, parsed.data.replyId, parsed.data.content);
+    return reply ? { ok: true } : { ok: false, message: "Reply not found." };
+  } catch (error) {
+    // Day 66b3: caught here so the reply text in a failed query never reaches the logs
+    console.error("Reply edit failed", safeErrorMessage(error));
+    return { ok: false, message: "Couldn't save your edit. It's kept on this device." };
+  }
 }
 
 // Day 21: copying and opening X are recorded by recordReplyIntentAction

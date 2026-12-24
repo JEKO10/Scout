@@ -53,6 +53,7 @@ import { type AutopilotTemplate, GOAL_LABEL, OPEN_STATUSES } from "@/lib/autopil
 import { evidenceText } from "@/lib/content/patterns";
 import { competitorIntelligenceEnabled, leadScoutEnabled } from "@/lib/features";
 import { assessmentOf } from "@/lib/leads/intent";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { matchPreference } from "@/lib/scout/replyPreferences";
 import { isPromotable } from "@/lib/trends/lifecycle";
 import { getUsageBudget } from "@/services/billing/budget";
@@ -284,7 +285,8 @@ export async function runTask(profile: Profile, raw: unknown, now = new Date()):
   try {
     finished = await execute(profile, claimed, input, source, topic, plan?.template ?? null, plan ? (plan.customGoal ?? GOAL_LABEL[plan.goal]) : null, now);
   } catch (error) {
-    console.error("Agent task failed", error instanceof Error ? error.message : "unknown");
+    // Day 66b3: never the draft text a failed query carries
+    console.error("Agent task failed", safeErrorMessage(error));
     if (claimed.type === "prepare_content") {
       // The AI call may have happened: look for its draft before saying anything
       const draftId = topic ? await draftFromRun(profile.id, topic.topic, claimed.startedAt, new Date()) : null;

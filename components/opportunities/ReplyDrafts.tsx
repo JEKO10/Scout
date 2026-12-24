@@ -4,7 +4,10 @@ import { useState, useTransition } from "react";
 
 import { editReplyAction, generateRepliesAction } from "@/actions/replies";
 import { recordReplyIntentAction } from "@/actions/replyIntents";
+import { RestoreBackupNotice } from "@/components/drafts/RestoreBackupNotice";
+import { useLocalBackup } from "@/components/drafts/useLocalBackup";
 import type { Reply } from "@/db/schema";
+import { parseTexts, serializeTexts } from "@/lib/drafts/localBackup";
 import { REPLY_STYLE_INFO, REPLY_STYLES, type ReplyStyle } from "@/lib/replies/styles";
 import { checkReplyText, normalizeReplyText, replyIntentUrl, X_REPLY_LIMIT } from "@/lib/replies/xIntent";
 
@@ -199,12 +202,23 @@ function ReplyComposer({
   const [texts, setTexts] = useState<Record<string, string>>(() =>
     Object.fromEntries(drafts.map((draft) => [draft.id, draft.content])),
   );
+  // Normalized like every save, so an untouched draft never looks edited (Day 66b3)
   const [saved, setSaved] = useState<Record<string, string>>(() =>
-    Object.fromEntries(drafts.map((draft) => [draft.id, draft.content])),
+    Object.fromEntries(drafts.map((draft) => [draft.id, normalizeReplyText(draft.content)])),
   );
   const [tracking, setTracking] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // Day 66b3: both drafts' unsaved edits, kept in this browser until saved
+  const ids = drafts.map((item) => item.id);
+  // Compared as the save would store them, so spacing alone is nothing unsaved
+  const normalized = Object.fromEntries(ids.map((id) => [id, normalizeReplyText(texts[id] ?? "")]));
+  const backup = useLocalBackup("reply", opportunityId, serializeTexts(ids, saved), serializeTexts(ids, normalized));
+
+  function restoreBackup() {
+    const restored = parseTexts(backup.restore(), ids);
+    if (restored) setTexts((previous) => ({ ...previous, ...restored }));
+  }
 
   const draft = drafts.find((item) => item.id === selected) ?? drafts[0];
   const text = texts[draft.id] ?? "";
@@ -252,6 +266,7 @@ function ReplyComposer({
 
   return (
     <section className="reply-composer" aria-busy={pending}>
+      {backup.restorable !== null && <RestoreBackupNotice onRestore={restoreBackup} onDiscard={backup.discard} />}
       <fieldset className="reply-choices">
         <legend className="sr-only">Pick a draft</legend>
         {drafts.map((item) => (

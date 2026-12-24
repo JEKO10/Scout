@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 
 import { inboxDecideRevisionAction, inboxReviseAction, inboxSaveTextAction } from "@/actions/inbox";
+import { RestoreBackupNotice } from "@/components/drafts/RestoreBackupNotice";
+import { useLocalBackup } from "@/components/drafts/useLocalBackup";
 import { countXChars, X_POST_LIMIT } from "@/lib/content/types";
 import { QUICK_EDIT_LABEL, QUICK_EDITS } from "@/lib/inbox/types";
 
@@ -39,6 +41,9 @@ export function InboxEditor({
   const [asking, startAsking] = useTransition();
   const lastSaved = useRef(initialText);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Day 66b3: lastSaved as state too, so the local backup follows each save
+  const [serverText, setServerText] = useState(initialText);
+  const backup = useLocalBackup("inbox", itemKey, serverText, text);
 
   async function save(value: string) {
     if (value.trim() === lastSaved.current.trim() || !value.trim()) return true;
@@ -46,6 +51,7 @@ export function InboxEditor({
     const result = await inboxSaveTextAction(itemKey, value);
     if (result.ok) {
       lastSaved.current = value;
+      setServerText(value);
       setSaved("saved");
       return true;
     }
@@ -95,6 +101,7 @@ export function InboxEditor({
       setHistory((h) => [...h, text].slice(-20));
       // The server applies it; the autosave then has nothing new to write
       lastSaved.current = chosen.text;
+      setServerText(chosen.text);
       setText(chosen.text);
     }
     void inboxDecideRevisionAction(chosen.revisionId, accept).then((result) => {
@@ -106,6 +113,15 @@ export function InboxEditor({
 
   return (
     <div className="inbox-editor">
+      {backup.restorable !== null && (
+        <RestoreBackupNotice
+          onRestore={() => {
+            const restored = backup.restore();
+            if (restored !== null) edit(restored);
+          }}
+          onDiscard={backup.discard}
+        />
+      )}
       <label className="sr-only" htmlFor={`edit-${itemKey}`}>
         Edit the draft
       </label>

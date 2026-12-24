@@ -13,6 +13,8 @@ import {
   rewritePostAction,
   saveDraftAction,
 } from "@/actions/content";
+import { RestoreBackupNotice } from "@/components/drafts/RestoreBackupNotice";
+import { useLocalBackup } from "@/components/drafts/useLocalBackup";
 import { InfoHint } from "@/components/InfoHint";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
@@ -25,6 +27,7 @@ import {
   X_POST_LIMIT,
   xIntentUrl,
 } from "@/lib/content/types";
+import { parseDraft, serializeDraft } from "@/lib/drafts/localBackup";
 
 type Result = { ok: boolean; message?: string };
 
@@ -63,8 +66,22 @@ export function DraftEditor({
   const [confirm, setConfirm] = useState<null | "regenerate" | "delete">(null);
   const [copied, setCopied] = useState<number | null>(null);
   const [published, setPublished] = useState(publishedConfirmed);
+  // Day 66b3: what the server holds, so unsaved edits survive in this browser
+  const [server, setServer] = useState({ title: initialTitle, posts: initialPosts });
+  const backup = useLocalBackup("studio", draftId, serializeDraft(server.title, server.posts), serializeDraft(title, posts));
 
-  const save = async (next = { title, posts, status }): Promise<Result> => saveDraftAction(draftId, next);
+  const save = async (next = { title, posts, status }): Promise<Result> => {
+    const result = await saveDraftAction(draftId, next);
+    if (result.ok) setServer({ title: next.title, posts: next.posts });
+    return result;
+  };
+
+  function restoreBackup() {
+    const restored = parseDraft(backup.restore());
+    if (!restored) return;
+    setTitle(restored.title);
+    setPosts(restored.posts);
+  }
 
   function run(task: () => Promise<Result>, success?: string) {
     setMessage(null);
@@ -80,7 +97,12 @@ export function DraftEditor({
       const saved = await save();
       if (!saved.ok) return saved;
       const result = await rewritePostAction(draftId, index, action, action === "tone" ? tone : undefined);
-      if (result.ok && "text" in result) setPosts((current) => current.map((post, i) => (i === index ? result.text : post)));
+      if (result.ok && "text" in result) {
+        // Functional: anything typed while Scout was rewriting stays (unsaved, so backed up)
+        setPosts((current) => current.map((post, i) => (i === index ? result.text : post)));
+        // The server holds what was saved before the rewrite, with the rewritten post
+        setServer({ title, posts: posts.map((post, i) => (i === index ? result.text : post)) });
+      }
       return result;
     });
   }
@@ -118,6 +140,8 @@ export function DraftEditor({
           </select>
         </label>
       </div>
+
+      {backup.restorable !== null && <RestoreBackupNotice onRestore={restoreBackup} onDiscard={backup.discard} />}
 
       {message && (
         <p className="form-message" data-status={message.ok ? "success" : "error"} role="status">
@@ -343,6 +367,7 @@ export function DraftEditor({
               const result = await regenerateDraftAction(draftId, pattern?.key);
               if (result.ok && "posts" in result) {
                 setPosts(result.posts);
+                setServer((current) => ({ ...current, posts: result.posts }));
                 setReview(null);
               }
               return result;

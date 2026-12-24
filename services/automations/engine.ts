@@ -34,6 +34,7 @@ import { effectiveLimits } from "@/lib/billing/plans";
 import { isValidTimeZone, zonedParts } from "@/lib/content/calendar";
 import { leadScoutEnabled } from "@/lib/features";
 import { advisesAgainstOutreach, matchedExclusion } from "@/lib/leads/intent";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { REPLY_STYLES, type ReplyStyle } from "@/lib/replies/styles";
 import { moduleLink } from "@/lib/strategy/types";
 import { currentStatus } from "@/lib/trends/lifecycle";
@@ -439,7 +440,8 @@ export async function runAutomations({
     try {
       await processAutomation(automation, now, result);
     } catch (error) {
-      console.error("Automation failed", automation.id, error);
+      // Day 66b3: one safe line, never the reply text a failed query carries
+      console.error("Automation failed", automation.id, safeErrorMessage(error));
       await releaseAutomation(automation.id, { lastRunAt: now, lastError: "Scout couldn't run this automation; it will try again." });
     }
   }

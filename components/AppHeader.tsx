@@ -6,6 +6,7 @@ import { effectiveLimits } from "@/lib/billing/plans";
 import { competitorIntelligenceEnabled, leadScoutEnabled } from "@/lib/features";
 
 import { AppNav, NavLinks } from "./AppNav";
+import { LocalBackupOwner } from "./drafts/LocalBackupOwner";
 import { FeedbackButton } from "./feedback/FeedbackButton";
 import { Logo } from "./Logo";
 import { NotificationBell } from "./notifications/NotificationBell";
@@ -18,11 +19,15 @@ import { SidebarBackdrop, SidebarToggle } from "./SidebarToggle";
 async function PlanNav() {
   const { profile } = await requireProfile();
   return (
-    <AppNav
-      showInternal={effectiveLimits(profile.plan, profile.usageLimitOverrides).maxBrainEvalRunsPerMonth > 0}
-      showCompetitors={competitorIntelligenceEnabled()}
-      showLeads={leadScoutEnabled()}
-    />
+    <>
+      <AppNav
+        showInternal={effectiveLimits(profile.plan, profile.usageLimitOverrides).maxBrainEvalRunsPerMonth > 0}
+        showCompetitors={competitorIntelligenceEnabled()}
+        showLeads={leadScoutEnabled()}
+      />
+      {/* Day 66b3: forgets another profile's unsaved drafts on this browser */}
+      <LocalBackupOwner profileId={profile.id} />
+    </>
   );
 }
 

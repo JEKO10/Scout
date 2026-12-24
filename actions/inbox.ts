@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { setAutoPrepare } from "@/db/queries/inbox";
 import { requireProfile } from "@/lib/auth/session";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import {
   actOnItem,
   type ActOutcome,
@@ -28,7 +29,8 @@ async function safely<T>(run: () => Promise<InboxResult<T>>): Promise<InboxResul
   try {
     return await run();
   } catch (error) {
-    console.error("Inbox action failed", error instanceof Error ? error.message : error);
+    // Day 66b3: never the draft text a failed query carries
+    console.error("Inbox action failed", safeErrorMessage(error));
     return {
       ok: false,
       message: error instanceof OpenAI.APIError && error.status === 429 ? "The AI service is busy. Try again shortly." : "Something went wrong. Try again.",
@@ -57,7 +59,7 @@ export async function inboxDeclineReasonAction(key: string, reason: string): Pro
 export async function inboxSaveTextAction(key: string, text: string): Promise<InboxResult> {
   const { profile } = await requireProfile();
   if (!keySchema.safeParse(key).success || typeof text !== "string") return { ok: false, message: "Invalid request." };
-  return saveText(profile, key, text);
+  return safely(() => saveText(profile, key, text));
 }
 
 const reviseSchema = z.discriminatedUnion("type", [

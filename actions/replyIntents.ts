@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { confirmReplyPosted, recordReplyIntent, returnToFeed } from "@/db/queries/replyIntents";
 import { requireProfile } from "@/lib/auth/session";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { checkReplyText, isXPostId, normalizeReplyText } from "@/lib/replies/xIntent";
 import { track } from "@/services/analytics/track";
 
@@ -29,11 +30,18 @@ export async function recordReplyIntentAction(
   const check = checkReplyText(parsed.data.text);
   if (!check.ok) return { ok: false, message: check.error };
 
-  const result = await recordReplyIntent(profile.id, {
-    ...parsed.data,
-    text: normalizeReplyText(parsed.data.text),
-    isValidPostId: isXPostId,
-  });
+  let result: Awaited<ReturnType<typeof recordReplyIntent>>;
+  try {
+    result = await recordReplyIntent(profile.id, {
+      ...parsed.data,
+      text: normalizeReplyText(parsed.data.text),
+      isValidPostId: isXPostId,
+    });
+  } catch (error) {
+    // Day 66b3: caught here so the reply text in a failed query never reaches the logs
+    console.error("Reply intent failed", safeErrorMessage(error));
+    return { ok: false, message: "Couldn't save this to your Activity." };
+  }
   if (!result.ok) {
     return {
       ok: false,

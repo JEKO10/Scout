@@ -16,6 +16,7 @@ import { getXUsageToday } from "@/db/queries/xApiUsage";
 import type { Profile, ScanJob } from "@/db/schema";
 import { isMissingSchemaError } from "@/db/schemaErrors";
 import { PLANS } from "@/lib/billing/plans";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { getScoutLimits } from "@/lib/scout/testLimits";
 import { type AutomationTickResult, runAutomations } from "@/services/automations/engine";
 import { blockedUntilTomorrow, currentPeriodStart } from "@/services/billing/budget";
@@ -126,7 +127,8 @@ export async function runSchedulerTick({
   const result: TickResult = { workerId, reaped, enqueued, outcomes, stoppedBy };
   const stepFailed = (step: string, caught: unknown) => {
     (result.failedSteps ??= []).push(step);
-    console.error(`Scheduler step failed: ${step}`, caught instanceof Error ? caught.message : caught);
+    // Day 66b3: publishing and inbox steps write drafts; never the text a failed query carries
+    console.error(`Scheduler step failed: ${step}`, safeErrorMessage(caught));
   };
   // Its own small budget, so alerts from these scans go out in this same tick
   try {

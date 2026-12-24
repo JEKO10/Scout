@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { getDraft } from "@/db/queries/content";
 import { requireProfile } from "@/lib/auth/session";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { track } from "@/services/analytics/track";
 import { planDraft, savePublishedUrl, setArchived, unplanDraft } from "@/services/content/calendar";
 import {
@@ -32,7 +33,8 @@ async function safely<T>(run: () => Promise<T>): Promise<T | typeof failed> {
   try {
     return await run();
   } catch (error) {
-    console.error("Content Studio failed", error instanceof Error ? error.message : error);
+    // Day 66b3: never the draft text a failed query carries
+    console.error("Content Studio failed", safeErrorMessage(error));
     return failed;
   }
 }
@@ -71,7 +73,7 @@ export async function reviewDraftAction(draftId: string) {
 export async function saveDraftAction(draftId: string, input: z.input<typeof editSchema>) {
   if (!idSchema.safeParse(draftId).success) return { ok: false as const, message: "Draft not found." };
   const { profile } = await requireProfile();
-  const result = await saveDraftEdits(profile, draftId, input);
+  const result = await safely(() => saveDraftEdits(profile, draftId, input));
   if (result.ok) refresh();
   return result;
 }

@@ -10098,7 +10098,10 @@ a.stat-card:hover {
 .brain-column dd,
 .opportunity-card,
 .inbox-card,
-.candidate-text {
+.candidate-text,
+/* Day 66b3: the Home briefing's reasons, sources and chips carry handles and links too */
+.brief,
+.restore-backup {
   overflow-wrap: anywhere;
 }
 

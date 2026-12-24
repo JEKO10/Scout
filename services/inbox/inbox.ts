@@ -72,6 +72,7 @@ import {
   type QuickEdit,
 } from "@/lib/inbox/types";
 import { matchedExclusion } from "@/lib/leads/intent";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { replyIntentUrl } from "@/lib/replies/xIntent";
 import { experimentWindow } from "@/lib/strategy/plan";
 import { moduleLink } from "@/lib/strategy/types";
@@ -1052,7 +1053,8 @@ export async function runInboxPreparation({ now = new Date(), timeBudgetMs = 60_
       totals.posts += prepared.posts;
       totals.replies += prepared.replies;
     } catch (error) {
-      console.error("Inbox preparation failed", id, error instanceof Error ? error.message : error);
+      // Day 66b3: never the draft text a failed query carries
+      console.error("Inbox preparation failed", id, safeErrorMessage(error));
     }
   }
   return totals;

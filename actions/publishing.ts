@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 
 import { requireProfile } from "@/lib/auth/session";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import {
   approveForPublishing,
   deletePublished,
@@ -25,7 +26,8 @@ async function safely<T>(run: () => Promise<T>): Promise<T | typeof failed> {
   try {
     return await run();
   } catch (error) {
-    console.error("Publishing action failed", error instanceof Error ? error.message : error);
+    // Day 66b3: never the post text a failed query carries
+    console.error("Publishing action failed", safeErrorMessage(error));
     return failed;
   }
 }

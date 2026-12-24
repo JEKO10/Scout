@@ -1,6 +1,6 @@
 import "server-only";
 
-import { insertAnalyticsEvent } from "@/db/queries/analytics";
+import { insertAnalyticsEvent, insertDailyEvent } from "@/db/queries/analytics";
 import { type AnalyticsEvent, ONCE_EVENTS } from "@/lib/analytics/events";
 
 type Props = Record<string, string | number | boolean>;
@@ -18,6 +18,15 @@ export async function track(name: AnalyticsEvent, { profileId = null, props }: {
       once: Boolean(profileId) && ONCE_EVENTS.has(name),
       props: props ?? null,
     });
+  } catch (error) {
+    console.error(`analytics: couldn't record ${name}`, error instanceof Error ? error.message : error);
+  }
+}
+
+/** Records an event at most once per profile and UTC day: visits, not page loads. Best effort, like track. */
+export async function trackDaily(name: "app_active" | "inbox_viewed", profileId: string, now = new Date()) {
+  try {
+    await insertDailyEvent(name, profileId, now);
   } catch (error) {
     console.error(`analytics: couldn't record ${name}`, error instanceof Error ? error.message : error);
   }

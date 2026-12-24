@@ -8,14 +8,26 @@ import { getDeletionByUserId } from "@/db/queries/accountDeletions";
 import { getProfileByUserId } from "@/db/queries/profiles";
 import { isMissingSchemaError } from "@/db/schemaErrors";
 import { auth } from "@/lib/auth/server";
-import { track } from "@/services/analytics/track";
+import { track, trackDaily } from "@/services/analytics/track";
 import { enterScout } from "@/services/beta/access";
+import { opsAlert } from "@/services/monitoring/alerts";
+
+/** The session, and whether the sign-in service failed to answer (then "no session" says nothing about the user) */
+async function readSession() {
+  const { data, error } = await auth.getSession();
+  const status = error ? (error.status ?? 0) : null;
+  const unavailable = status !== null && (status === 0 || status === 429 || status >= 500);
+  if (unavailable) await opsAlert("auth_unavailable", { status });
+  return { session: data, unavailable };
+}
 
 /** Current Neon Auth user, read from the session cookie on the server. */
 export const requireUser = cache(async () => {
   // Defer to request time; otherwise Neon Auth logs prerender cookie errors
   await connection();
-  const { data: session } = await auth.getSession();
+  const { session, unavailable } = await readSession();
+  // Not a sign-out: the error page offers to try again, and the session is still there
+  if (!session && unavailable) throw new Error("The sign-in service didn't answer.");
   if (!session) redirect("/auth/sign-in");
   return session.user;
 });
@@ -23,7 +35,7 @@ export const requireUser = cache(async () => {
 /** Current user if signed in, null otherwise: for public pages (pricing). */
 export const getOptionalUser = cache(async () => {
   await connection();
-  const { data: session } = await auth.getSession();
+  const { session } = await readSession();
   return session?.user ?? null;
 });
 
@@ -48,6 +60,7 @@ export const requireProfile = cache(async () => {
   const entry = await enterScout(user);
   if (!entry.ok) redirect(entry.reason === "deleting" ? "/account-deleted" : "/no-access");
   const { profile } = entry;
+  await trackDaily("app_active", profile.id);
   // A profile created in the last few minutes is a new sign-up (recorded once)
   if (Date.now() - profile.createdAt.getTime() < 10 * 60_000) {
     await track("signup_completed", { profileId: profile.id });

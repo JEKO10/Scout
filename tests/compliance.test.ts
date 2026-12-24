@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, test } from "node:test";
 
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 
 import db from "@/db";
 import { getDeletionByUserId } from "@/db/queries/accountDeletions";
@@ -65,6 +65,9 @@ beforeEach(() => {
   xOAuth.revokeFails = false;
   x.compliance.jobs.clear();
   x.compliance.uploadFails = false;
+  x.compliance.createStatus = 0;
+  x.compliance.cancelled.length = 0;
+  x.compliance.fileAuth.length = 0;
   x.compliance.results = () => "";
   process.env.X_OAUTH_ENABLED = "true";
   process.env.X_PUBLISHING_ENABLED = "true";
@@ -261,6 +264,48 @@ test("compliance jobs: a failed upload is recorded, not looped", async () => {
   const [job] = await db.select().from(s.xComplianceJobsTable).where(eq(s.xComplianceJobsTable.type, "tweets")).orderBy(desc(s.xComplianceJobsTable.createdAt)).limit(1);
   assert.equal(job.status, "failed");
   assert.equal((await jobs(await anHourAfterOwnJob("tweets"))).tweets, "not due", "tried again tomorrow, not every tick");
+});
+
+test("compliance jobs: X's app token goes to X's own hosts only; forgotten and failed jobs don't block the next one", async () => {
+  const p = await newProfile();
+  await storedPost(p.id);
+  process.env.X_COMPLIANCE_JOBS_ENABLED = "true";
+  await deleteOwnComplianceJobs();
+  // A job X still holds but Scout never stored (a crash right after creating it)
+  x.compliance.jobs.set("77", { type: "tweets", status: "created", ids: [], results: () => "" });
+  x.compliance.names.set("77", "scout-tweets-old");
+  const at = await momentWhenDue();
+  assert.equal((await jobs(at)).tweets, "uploaded", "the forgotten job is cancelled and the new one starts");
+  assert.ok(x.compliance.cancelled.includes("77"));
+  assert.ok(x.compliance.fileAuth.length > 0 && x.compliance.fileAuth.every((a) => a?.startsWith("Bearer ")), "upload to X carries the app token");
+
+  // X finishes: the answer comes from another host, which never sees the token
+  x.compliance.fileAuth.length = 0;
+  for (const j of x.compliance.jobs.values()) if (j.status === "created") j.status = "complete";
+  assert.equal((await jobs()).tweets, "applied");
+  assert.ok(x.compliance.fileAuth.length > 0 && x.compliance.fileAuth.every((a) => a === null));
+});
+
+test("compliance jobs: X's refusal is on record, waits for its retry, then runs", async () => {
+  const p = await newProfile();
+  await storedPost(p.id);
+  process.env.X_COMPLIANCE_JOBS_ENABLED = "true";
+  await deleteOwnComplianceJobs();
+  x.compliance.createStatus = 403;
+  const at = await momentWhenDue();
+  const before = new Date();
+  assert.equal((await jobs(at)).tweets, "failed");
+  const rows = await db.select().from(s.xComplianceJobsTable).where(and(gte(s.xComplianceJobsTable.createdAt, before), isNull(s.xComplianceJobsTable.xJobId)));
+  try {
+    assert.ok(rows.some((r) => r.type === "tweets" && r.status === "failed" && r.error === "X answered 403 when creating the job"));
+    const calls = x.calls.length;
+    assert.equal((await jobs(new Date(Date.now() + 3_600_000))).tweets, "not due");
+    assert.equal(x.calls.length, calls, "nothing asked meanwhile");
+    x.compliance.createStatus = 0;
+    assert.equal((await jobs(new Date(Date.now() + 7 * 3_600_000))).tweets, "uploaded");
+  } finally {
+    await db.delete(s.xComplianceJobsTable).where(inArray(s.xComplianceJobsTable.id, rows.map((r) => r.id)));
+  }
 });
 
 test("compliance events: edits remove the stale copy, location scrubs need nothing, user events go by author", async () => {

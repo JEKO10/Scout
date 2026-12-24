@@ -308,7 +308,7 @@ test("conversion events: client clicks and submissions by name only; a stored re
   assert.match(readFileSync("components/marketing/BetaRequestForm.tsx", "utf8"), /sendEvent\("beta_request_submitted"\)/);
 
   // A browser can't fake the server event
-  const post = (body: unknown) => eventsPost(new Request("https://scout.test/api/events", { method: "POST", body: JSON.stringify(body) }));
+  const post = (body: unknown) => eventsPost(new Request("https://scout.test/api/events", { method: "POST", headers: { origin: "https://scout.test" }, body: JSON.stringify(body) }));
   assert.equal((await post({ name: "beta_request_created" })).status, 400);
   assert.equal((await post({ name: "hero_cta_click" })).status, 204);
 

@@ -35,6 +35,12 @@ export function complianceJobsEnabled(): boolean {
 const X_API = "https://api.x.com/2";
 /** One job per type per day */
 const JOB_EVERY_MS = 24 * 3_600_000;
+/** A failed one is tried again after this */
+const RETRY_AFTER_MS = 6 * 3_600_000;
+/** X usually answers within hours; after this the job is cancelled and started over */
+const GIVE_UP_AFTER_MS = 48 * 3_600_000;
+/** Marks Scout's own jobs at X */
+const JOB_NAME = "scout-";
 /** IDs per job (X accepts ~5 million per file; Scout stores far fewer) */
 const MAX_IDS = 200_000;
 
@@ -104,38 +110,78 @@ export async function applyComplianceEvents(type: "tweets" | "users", events: Co
 }
 
 /**
+ * The upload and download URLs X hands out: the docs ask for the app token on
+ * them too. It is only ever sent to X itself; a storage host gets a plain
+ * request (its URL is signed).
+ */
+function fileRequest(url: string, init: RequestInit = {}): Promise<Response> {
+  const { protocol, hostname } = new URL(url);
+  if (protocol !== "https:") throw new Error("X returned an unsafe file URL.");
+  const isX = ["x.com", "twitter.com"].some((host) => hostname === host || hostname.endsWith(`.${host}`));
+  return fetch(url, {
+    ...init,
+    headers: { ...(init.headers ?? {}), ...(isX ? { Authorization: `Bearer ${process.env.X_BEARER_TOKEN}` } : {}) },
+    signal: AbortSignal.timeout(60_000),
+  });
+}
+
+/** X allows one unfinished job per type: one Scout gave up on is cancelled, or the next would be refused. Best effort. */
+async function cancelJob(xJobId: string | null): Promise<void> {
+  if (xJobId) await xRequest(`/compliance/jobs/${encodeURIComponent(xJobId)}`, { method: "DELETE" }).catch(() => undefined);
+}
+
+/** After X refused a new job because one is open: cancels Scout's own forgotten ones (a crash before Scout stored the ID) */
+async function cancelForgottenJobs(type: "tweets" | "users"): Promise<number> {
+  const res = await xRequest(`/compliance/jobs?type=${type}`);
+  if (!res.ok) return 0;
+  const body = (await res.json()) as { data?: { id: string; name?: string; status: string }[] };
+  const open = (body.data ?? []).filter((j) => j.name?.startsWith(JOB_NAME) && (j.status === "created" || j.status === "in_progress"));
+  for (const j of open) await cancelJob(j.id);
+  return open.length;
+}
+
+/**
  * Scheduler step (off unless enabled): for each type, finish the open job
  * (download and apply) or start the day's job (upload stored IDs). Every
- * failure is recorded on the job; nothing is retried in a loop.
+ * failure is recorded on the job and tried again after RETRY_AFTER_MS,
+ * never in a loop; the scheduler's checks alert on it.
  */
 export async function runComplianceJobs(now = new Date()) {
   if (!complianceJobsEnabled()) return { disabled: true as const };
   const summary: Record<string, string> = {};
   for (const type of ["tweets", "users"] as const) {
     const job = await latestComplianceJob(type);
+    const age = job ? now.getTime() - job.createdAt.getTime() : Infinity;
+    /** The job a failure below belongs to */
+    let current: { id: string; xJobId: string | null } | null = null;
     try {
       if (job?.status === "uploaded" && job.xJobId) {
         const res = await xRequest(`/compliance/jobs/${encodeURIComponent(job.xJobId)}`);
-        if (!res.ok) throw new Error(`X answered ${res.status} to the job status`);
-        const body = (await res.json()) as JobResponse;
-        const status = body.data?.status;
+        if (!res.ok && res.status !== 404) throw new Error(`X answered ${res.status} to the job status`);
+        const body = res.ok ? ((await res.json()) as JobResponse) : {};
+        const status = res.ok ? body.data?.status : "unknown to X";
         if (status === "complete") {
-          const download = await fetch(body.data?.download_url ?? job.downloadUrl ?? "", { signal: AbortSignal.timeout(60_000) });
+          const download = await fileRequest(body.data?.download_url ?? job.downloadUrl ?? "");
           if (!download.ok) throw new Error(`Results download failed (${download.status})`);
           const results = await applyComplianceEvents(type, parseComplianceResults(await download.text()), now);
-          await updateComplianceJob(job.id, { status: "applied", results, completedAt: now, downloadUrl: null });
+          await updateComplianceJob(job.id, { status: "applied", results, error: null, completedAt: now, downloadUrl: null });
           summary[type] = "applied";
-        } else if (status === "failed" || status === "expired") {
+        } else if (status === "failed" || status === "expired" || status === "unknown to X") {
           await updateComplianceJob(job.id, { status: "failed", error: `X job ${status}`, downloadUrl: null });
+          summary[type] = "failed";
+        } else if (age > GIVE_UP_AFTER_MS) {
+          await cancelJob(job.xJobId);
+          await updateComplianceJob(job.id, { status: "failed", error: "X didn't finish it in two days.", downloadUrl: null });
           summary[type] = "failed";
         } else summary[type] = "waiting";
         continue;
       }
-      if (job && job.status !== "applied" && job.status !== "failed") {
-        // Created but never uploaded (a crash between the two): start over tomorrow
-        await updateComplianceJob(job.id, { status: "failed", error: "Upload didn't finish." });
+      if (job?.status === "created") {
+        // Created but never uploaded (a crash between the two): given up, and started over below when due
+        await cancelJob(job.xJobId);
+        await updateComplianceJob(job.id, { status: "failed", error: "Upload didn't finish.", downloadUrl: null });
       }
-      if (job && now.getTime() - job.createdAt.getTime() < JOB_EVERY_MS) {
+      if (job && age < (job.status === "applied" ? JOB_EVERY_MS : RETRY_AFTER_MS)) {
         summary[type] = "not due";
         continue;
       }
@@ -144,24 +190,37 @@ export async function runComplianceJobs(now = new Date()) {
         summary[type] = "nothing stored";
         continue;
       }
-      const res = await xRequest("/compliance/jobs", { method: "POST", body: JSON.stringify({ type, name: `scout-${type}-${now.toISOString().slice(0, 10)}` }) });
+      // Stored before X is asked, so a refusal is on record and waits for its retry like any other failure
+      const created = await insertComplianceJob({ type, xJobId: null, status: "created", idCount: ids.length, downloadUrl: null });
+      current = { id: created.id, xJobId: null };
+      const create = () => xRequest("/compliance/jobs", { method: "POST", body: JSON.stringify({ type, name: `${JOB_NAME}${type}-${now.toISOString().slice(0, 10)}` }) });
+      let res = await create();
+      if (res.status === 409 && (await cancelForgottenJobs(type)) > 0) res = await create();
       if (!res.ok) throw new Error(`X answered ${res.status} when creating the job`);
       const body = (await res.json()) as JobResponse;
       if (!body.data?.id || !body.data.upload_url) throw new Error("X returned no job or upload URL.");
-      const created = await insertComplianceJob({ type, xJobId: body.data.id, status: "created", idCount: ids.length, downloadUrl: body.data.download_url ?? null });
-      const upload = await fetch(body.data.upload_url, { method: "PUT", headers: { "Content-Type": "text/plain" }, body: ids.join("\n"), signal: AbortSignal.timeout(60_000) });
-      if (!upload.ok) {
-        await updateComplianceJob(created.id, { status: "failed", error: `Upload failed (${upload.status})` });
-        summary[type] = "failed";
-        continue;
-      }
+      current.xJobId = body.data.id;
+      await updateComplianceJob(created.id, { xJobId: body.data.id, downloadUrl: body.data.download_url ?? null });
+      const upload = await fileRequest(body.data.upload_url, { method: "PUT", headers: { "Content-Type": "text/plain" }, body: ids.join("\n") });
+      if (!upload.ok) throw new Error(`Upload failed (${upload.status})`);
       await updateComplianceJob(created.id, { status: "uploaded" });
       summary[type] = "uploaded";
     } catch (error) {
       const message = error instanceof Error ? error.message.slice(0, 200) : "error";
-      if (job && job.status === "uploaded") await updateComplianceJob(job.id, { error: message });
       console.error(`X compliance job (${type}) failed: ${message}`);
-      summary[type] = "error";
+      if (current) {
+        await cancelJob(current.xJobId);
+        await updateComplianceJob(current.id, { status: "failed", error: message, downloadUrl: null });
+        summary[type] = "failed";
+      } else {
+        // An uploaded job stays open: its answer is asked for again on the next run, until it's given up
+        if (job?.status === "uploaded") {
+          const late = age > GIVE_UP_AFTER_MS;
+          if (late) await cancelJob(job.xJobId);
+          await updateComplianceJob(job.id, { error: message, ...(late && { status: "failed" as const, downloadUrl: null }) });
+        }
+        summary[type] = "error";
+      }
     }
   }
   return summary;

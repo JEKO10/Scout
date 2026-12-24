@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 // DRAFT for review before public launch: not legal advice, not checked by a lawyer.
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms of Service" updated="November 20, 2026">
+    <LegalPage title="Terms of Service" updated="December 19, 2026">
       <p className="legal-review">
         Draft for review. Items in brackets must be completed by the operator before public launch.
       </p>
@@ -32,8 +32,21 @@ export default function TermsPage() {
         Scout can also publish posts you approved, now or at a time you
         choose. Scout is in beta: features may change, and the service may be interrupted.
       </p>
+      <p>
+        Some parts prepare more than a draft: Lead Scout points out public posts whose authors may need what you offer,
+        and Autopilot and Scout Team suggest a plan and run single tasks you approve. They only suggest and prepare. They
+        never post, reply, follow or send messages, and what they say about other people is an AI&apos;s reading of a
+        public post, not a fact. Don&apos;t use it to make decisions about someone&apos;s credit, employment, housing,
+        insurance or similar matters.
+      </p>
 
       <h2>3. Your account</h2>
+      <p>
+        During the private beta you need an invitation, which works only for the verified email address it was sent to. An
+        invitation can include the Starter plan free of charge until a date shown in Settings. It isn&apos;t a
+        subscription: nothing is charged and nothing renews. When it ends, or if we end it earlier, Scout stops working for
+        your account; your data stays until you delete it, and you can still do that.
+      </p>
       <ul>
         <li>You need an account to use Scout. Keep your login secure; you&apos;re responsible for activity on it.</li>
         <li>Provide accurate information, and only connect an X account that is yours.</li>
@@ -98,6 +111,10 @@ export default function TermsPage() {
           Don&apos;t use scheduling or publishing to post identical or substantially similar content repeatedly or
           across accounts, or to manipulate trends or engagement.
         </li>
+        <li>
+          Don&apos;t use Scout to build profiles of individual people, to collect sensitive information about them, or to
+          contact people who asked you to stop.
+        </li>
         <li>Don&apos;t try to access other users&apos; data, bypass usage limits or interfere with the service.</li>
         <li>Don&apos;t use Scout in breach of X&apos;s terms, rules and automation rules, or applicable law.</li>
       </ul>
@@ -112,7 +129,7 @@ export default function TermsPage() {
 
       <h2>8. Plans, billing and usage limits</h2>
       <p>
-        The Free plan costs nothing. Each plan has usage limits (watched accounts, X posts read, AI usage and, where
+        Paid plans aren&apos;t on sale during the private beta. The Free plan costs nothing. Each plan has usage limits (watched accounts, X posts read, AI usage and, where
         offered, posts published from Scout per day or week and a monthly publishing allowance) that Scout enforces
         and may adjust during the beta. Posts with a link cost more on X and use more of the publishing allowance.
         When a limit is reached, Scout stops that action until the limit resets; you can still copy your drafts to X.

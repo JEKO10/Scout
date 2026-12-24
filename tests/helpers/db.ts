@@ -5,7 +5,7 @@
 // tests/README.md.
 import { randomUUID } from "node:crypto";
 
-import { and, eq, gte, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, like, notInArray, or, sql } from "drizzle-orm";
 
 import db from "@/db";
 import { databaseKind, LOCAL_TEST_DATABASE } from "@/db/guard";
@@ -269,6 +269,8 @@ export async function cachedPostIds(userId: string) {
 }
 
 export async function cleanup() {
+  // Day 66: alert counters and scheduler heartbeats a test caused
+  await db.delete(s.publicRateLimitsTable).where(or(like(s.publicRateLimitsTable.key, "ops:%"), like(s.publicRateLimitsTable.key, "events:%")));
   if (created.length) {
     // Rows that outlive a profile (no cascade): this file's own, by its profiles' ids
     await db.delete(s.analyticsEventsTable).where(inArray(s.analyticsEventsTable.profileId, created));

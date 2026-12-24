@@ -72,16 +72,17 @@ const icons: Record<string, ReactNode> = {
 // away under "Explore tools" (all routes unchanged)
 const primary = [
   { href: "/dashboard", label: "Home", icon: "home" },
-  // Day 52: approval-first growth plans
-  { href: "/autopilot", label: "Autopilot", icon: "route" },
-  { href: "/studio", label: "Content", icon: "pen" },
-  { href: "/growth", label: "Growth", icon: "chart" },
+  // Day 66: what a new beta tester needs first
+  { href: "/opportunities", label: "Opportunities", icon: "target" },
+  { href: "/watchlist", label: "Watchlist", icon: "eye" },
+  { href: "/studio", label: "Content Studio", icon: "pen" },
 ];
 
 const explore = [
-  { href: "/opportunities", label: "Opportunities", icon: "target" },
+  // Day 52: approval-first growth plans
+  { href: "/autopilot", label: "Autopilot", icon: "route" },
+  { href: "/growth", label: "Growth", icon: "chart" },
   { href: "/activity", label: "Activity", icon: "chat" },
-  { href: "/watchlist", label: "Watchlist", icon: "eye" },
   { href: "/discovery", label: "Discovery", icon: "compass" },
   { href: "/leads", label: "Lead Scout", icon: "user" },
   { href: "/crm", label: "CRM", icon: "users" },

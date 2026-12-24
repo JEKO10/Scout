@@ -23,6 +23,7 @@ import {
   reserveDailyAiSpend,
   reserveUserSpend,
 } from "@/db/queries/apiSpend";
+import { opsAlert } from "@/services/monitoring/alerts";
 
 import { AiLimitError } from "./limitError";
 import { effectiveLimits } from "./plans";
@@ -145,6 +146,16 @@ export function lastRefusal(): SpendCapError | undefined {
  * reserving anything. `ceilingUsd` null means the cost can't be bounded.
  */
 export async function reserveSpend(kind: "openai" | "x", ceilingUsd: number | null, now = new Date()): Promise<Reservation> {
+  try {
+    return await reserve(kind, ceilingUsd, now);
+  } catch (error) {
+    // Day 66: not a budget that ran out (the scheduler's checks report those) but a limit nobody could confirm
+    if (error instanceof SpendCapError && error.scope === "unsafe" && !spenders.getStore()?.offline) await opsAlert("spend_unsafe", { provider: kind });
+    throw error;
+  }
+}
+
+async function reserve(kind: "openai" | "x", ceilingUsd: number | null, now: Date): Promise<Reservation> {
   const spender = spenders.getStore();
   if (!spender) refuse("unsafe", `${kind} request with no user to charge`);
   if (ceilingUsd === null || !Number.isFinite(ceilingUsd) || ceilingUsd < 0) refuse("unsafe", `${kind} request whose cost can't be bounded`);

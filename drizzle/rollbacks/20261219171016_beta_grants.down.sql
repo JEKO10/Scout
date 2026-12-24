@@ -8,5 +8,8 @@
 --   lets nobody in without a grant, and nobody at all without this table.
 --   Roll back: redeploy the pre-65 code FIRST, then run this file. Pre-65
 --   code has no invitation check: keep sign-up closed in Neon Auth.
--- Run manually, then delete this migration's row from drizzle.__drizzle_migrations.
+-- Run manually. It also deletes this migration's row, so a later migrate applies it again.
+BEGIN;
 DROP TABLE IF EXISTS "beta_grants";
+DELETE FROM drizzle.__drizzle_migrations WHERE name = '20261219171016_beta_grants';
+COMMIT;

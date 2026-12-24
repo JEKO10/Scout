@@ -10,6 +10,7 @@ import { WritePostButton } from "@/components/inbox/WritePostButton";
 import { isMissingSchemaError } from "@/db/schemaErrors";
 import { requireProfile } from "@/lib/auth/session";
 import { cardAnchor } from "@/lib/briefing/briefing";
+import { trackDaily } from "@/services/analytics/track";
 import { planSummary } from "@/services/autopilot/autopilot";
 import { loadDailyBriefing } from "@/services/briefing/dailyBriefing";
 import { openPlanOrNull } from "@/services/fusion/goal";
@@ -71,6 +72,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/dashboard">["s
       </main>
     );
   }
+  await trackDaily("inbox_viewed", profile.id);
   const { items } = inbox;
   // Day 49: today's priorities, from the same items (no AI, no X); each points at its card below
   const briefing = await loadDailyBriefing(profile, inbox, undefined, plan);

@@ -23,7 +23,7 @@ export default function ContactPage() {
   const closed = !registrationOpen();
 
   return (
-    <LegalPage title="Contact" updated="November 22, 2026">
+    <LegalPage title="Contact" updated="December 19, 2026">
       {hasChannel ? (
         <>
           <p>Questions, feedback, bugs, billing or data requests: we read everything during the beta.</p>
@@ -51,8 +51,8 @@ export default function ContactPage() {
         <>
           <h2 id="beta-access">Beta access</h2>
           <p>
-            Beta access is currently closed: Scout isn&apos;t accepting new accounts right now. You can request access
-            on the home page; requests are reviewed by hand.
+            Beta access is currently closed to new sign-ups: Scout is invitation-only. You can request access on the home page; requests are reviewed by hand, and
+            an invitation works only for the email address it was sent to.
           </p>
           <p>
             <Link href={BETA_REQUEST_HREF} className="primary-button">

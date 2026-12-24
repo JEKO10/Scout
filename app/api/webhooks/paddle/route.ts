@@ -1,5 +1,6 @@
 import { paddleEventSchema, verifyPaddleSignature } from "@/lib/paddle/webhook";
 import { handlePaddleEvent } from "@/services/billing/paddleWebhook";
+import { opsAlert } from "@/services/monitoring/alerts";
 
 // Paddle notification destination. Plans change only here, after the
 // signature is verified; never from the browser's checkout events.
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
     return Response.json({ outcome });
   } catch (error) {
     console.error(`Paddle webhook ${event.data.event_id} failed`, error);
+    await opsAlert("billing_webhook", { event: event.data.event_type });
     return Response.json({ error: "Processing failed" }, { status: 500 });
   }
 }

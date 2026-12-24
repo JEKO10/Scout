@@ -822,7 +822,7 @@ test("migration: additive only, with a matching manual rollback", () => {
   for (const statement of ['DROP TABLE IF EXISTS "trend_snapshots";', 'ALTER TABLE "x_posts" DROP COLUMN IF EXISTS "metricsFetchedAt";', 'ALTER TABLE "peer_post_stats" DROP COLUMN IF EXISTS "metricsFetchedAt";']) {
     assert.ok(down.includes(statement), statement);
   }
-  assert.match(down, /delete this migration's row from drizzle.__drizzle_migrations/);
+  assert.match(down, /DELETE FROM drizzle\.__drizzle_migrations WHERE name = '20261218104839_trend_snapshots';/);
 });
 
 test("DB: legacy metric rows are untouched by the migration (null read times, metrics unchanged)", async () => {

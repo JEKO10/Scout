@@ -82,6 +82,8 @@ export type TickResult = {
   publishing?: PublishingTickResult;
   /** Day 40.1: X Batch Compliance jobs (off unless X_COMPLIANCE_JOBS_ENABLED) */
   compliance?: Record<string, string>;
+  /** Day 66: optional steps that threw (names only); the rest of the tick still ran */
+  failedSteps?: string[];
 };
 
 export async function runSchedulerTick({
@@ -122,19 +124,23 @@ export async function runSchedulerTick({
   }
 
   const result: TickResult = { workerId, reaped, enqueued, outcomes, stoppedBy };
+  const stepFailed = (step: string, caught: unknown) => {
+    (result.failedSteps ??= []).push(step);
+    console.error(`Scheduler step failed: ${step}`, caught instanceof Error ? caught.message : caught);
+  };
   // Its own small budget, so alerts from these scans go out in this same tick
   try {
     result.deliveries = await deliverPendingNotifications({ workerId });
   } catch (caught) {
     // Queued deliveries stay in Postgres; the next tick tries again
-    console.error("Notification delivery failed", caught);
+    stepFailed("notifications", caught);
   }
   if (Date.now() - started < timeBudgetMs) {
     try {
       const growth = await runDueGrowthCollections();
       if (growth.length) result.growth = growth;
     } catch (caught) {
-      console.error("Growth collection failed", caught);
+      stepFailed("growth", caught);
     }
   }
   if (Date.now() - started < timeBudgetMs) {
@@ -144,7 +150,7 @@ export async function runSchedulerTick({
         onlyProfileIds: automationProfileIds,
       });
     } catch (caught) {
-      console.error("Automations failed", caught);
+      stepFailed("automations", caught);
     }
   }
   // Scheduled posts first among the optional steps: they have a time the user chose
@@ -152,7 +158,7 @@ export async function runSchedulerTick({
     const publishing = await runPublishing();
     if (!publishing.disabled) result.publishing = publishing;
   } catch (caught) {
-    if (!isMissingSchemaError(caught)) console.error("Scheduled publishing failed", caught);
+    if (!isMissingSchemaError(caught)) stepFailed("publishing", caught);
     else console.error("X publishing is unavailable: the database is missing migration 'x_publishing'.");
   }
   if (Date.now() - started < timeBudgetMs) {
@@ -160,7 +166,7 @@ export async function runSchedulerTick({
       const inbox = await runInboxPreparation({ timeBudgetMs: Math.min(60_000, timeBudgetMs - (Date.now() - started)) });
       if (!("disabled" in inbox)) result.inbox = inbox;
     } catch (caught) {
-      console.error("Inbox preparation failed", caught);
+      stepFailed("inbox_preparation", caught);
     }
   }
   if (Date.now() - started < timeBudgetMs) {
@@ -168,10 +174,16 @@ export async function runSchedulerTick({
       const compliance = await runComplianceJobs();
       if (!("disabled" in compliance)) result.compliance = compliance;
     } catch (caught) {
-      console.error("X compliance jobs failed", caught instanceof Error ? caught.message : caught);
+      stepFailed("x_compliance", caught);
     }
   }
-  if (cleanup && Date.now() - started < timeBudgetMs) result.cleanup = await runCleanup();
+  if (cleanup && Date.now() - started < timeBudgetMs) {
+    try {
+      result.cleanup = await runCleanup();
+    } catch (caught) {
+      stepFailed("cleanup", caught);
+    }
+  }
   return result;
 }
 

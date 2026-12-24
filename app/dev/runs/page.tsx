@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { AppHeader } from "@/components/AppHeader";
+import { BetaOverview } from "@/components/beta/BetaOverview";
 import { TitleWithHint } from "@/components/InfoHint";
 import { countAnalyticsEvents } from "@/db/queries/analytics";
 import { countBetaRequests, getRecentBetaRequests } from "@/db/queries/betaRequests";
@@ -16,7 +17,7 @@ import { isScoutTestMode } from "@/lib/scout/testLimits";
 import { X_PRICING } from "@/lib/x/pricing";
 import { getRunAnalytics, type RunAnalytics } from "@/services/analytics/runAnalytics";
 
-// Development-only: what each Scout run read, found and cost.
+// Internal: what each Scout run read, found and cost.
 
 const usd = (value: number) => (value > 0 && value < 0.01 ? "<$0.01" : `$${value.toFixed(2)}`);
 const dateFormat = new Intl.DateTimeFormat("en", {
@@ -46,7 +47,8 @@ export default function RunAnalyticsPage() {
 
 async function RunAnalyticsView() {
   const { profile } = await requireProfile();
-  if (process.env.NODE_ENV === "production" && !isScoutTestMode()) notFound();
+  // Day 66: in production, the owner's own page (Internal is set by hand, never by a plan or an invitation)
+  if (process.env.NODE_ENV === "production" && !isScoutTestMode() && profile.plan !== "internal") notFound();
   if (!profile.onboardingCompleted) redirect("/onboarding");
 
   const { runs, budget, autoScout } = await getRunAnalytics(profile);
@@ -79,7 +81,7 @@ async function RunAnalyticsView() {
               </>
             }
           />
-          <p className="lede">Development · last {runs.length} runs.</p>
+          <p className="lede">Last {runs.length} runs.</p>
         </div>
       </section>
 
@@ -168,6 +170,7 @@ async function RunAnalyticsView() {
       )}
 
       <ScoringSection runs={runs} />
+      {profile.plan === "internal" && <BetaOverview />}
       {/* Billing alerts concern every account: internal accounts only */}
       {profile.plan === "internal" && <BillingAlerts />}
       {profile.plan === "internal" && <LaunchFunnel />}

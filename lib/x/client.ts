@@ -11,6 +11,7 @@ import type {
 } from "@/lib/posts/types";
 import { getScoutLimits } from "@/lib/scout/testLimits";
 import type { XRunUsage } from "@/lib/scout/types";
+import { opsAlert } from "@/services/monitoring/alerts";
 
 import {
   normalizeXCandidatePost,
@@ -120,6 +121,15 @@ async function settleFailed(reservation: Reservation, status: number): Promise<v
   if (status >= 400 && status < 500) await settleSpend(reservation, 0);
 }
 
+/** Day 66: X failures a person has to fix or know about. A user's own token or limit is theirs: Scout asks them to reconnect. */
+export async function reportXFailure(status: number, userToken: boolean): Promise<void> {
+  if (status === 402) await opsAlert("x_credits", { status });
+  else if (status === 0 || status >= 500) await opsAlert("x_unavailable", { status });
+  else if (userToken) return;
+  else if (status === 401 || status === 403) await opsAlert("x_auth", { status });
+  else if (status === 429) await opsAlert("x_rate_limited", { status });
+}
+
 /**
  * The only place Scout talks to X. Every attempt, retries included, is
  * reserved in the daily budget before it is sent and counted even if it fails.
@@ -190,7 +200,10 @@ async function xFetch<T>(
     await recordXUsage({ failedRequests: 1 });
     if (stats) stats.failed++;
     const wait = retryDelay(error);
-    if (wait === null || attempt >= maxXRetries) throw error;
+    if (wait === null || attempt >= maxXRetries) {
+      await reportXFailure(error.status, Boolean(userAccessToken));
+      throw error;
+    }
     await new Promise((resolve) => setTimeout(resolve, wait));
   }
 }

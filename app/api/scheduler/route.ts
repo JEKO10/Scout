@@ -1,5 +1,5 @@
 import { isAuthorizedSchedulerRequest } from "@/lib/scheduler/auth";
-import { runSchedulerTick } from "@/services/scheduler/tick";
+import { runMonitoredTick } from "@/services/monitoring/checks";
 
 // Automatic Scout tick. Called by a planner (Vercel Cron or another
 // scheduler) with the CRON_SECRET; one bounded batch of work per call.
@@ -14,7 +14,7 @@ async function tick(request: Request) {
   if (!isAuthorizedSchedulerRequest(request)) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const result = await runSchedulerTick();
+  const result = await runMonitoredTick();
   return Response.json(result);
 }
 

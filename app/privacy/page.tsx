@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 // DRAFT for review before public launch: not legal advice, not checked by a lawyer.
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="November 26, 2026">
+    <LegalPage title="Privacy Policy" updated="December 19, 2026">
       <p className="legal-review">
         Draft for review. Items in brackets must be completed by the operator before public launch. This draft
         doesn&apos;t claim compliance with any specific law until that has been verified.
@@ -37,22 +37,39 @@ export default function PrivacyPage() {
           keyed hashes (never the IP address or the email itself); those counters are deleted after two days.
         </li>
         <li>
+          <strong>Beta invitations:</strong> Scout is invitation-only during the beta. For each invitation we keep the
+          invited email address, the account that accepted it, when it starts and ends, and, if access was ended, when and
+          why. An invitation can include the Starter plan for a limited time, free of charge and without a subscription.
+        </li>
+        <li>
           <strong>What you tell Scout:</strong> onboarding answers (what you do, goals, audience, topics, tone),
           calibration answers, your X handle, reply preferences, rules and settings.
         </li>
         <li>
           <strong>Public X data:</strong> read through the official X API: your own recent public posts (when you
-          ask Scout to analyze them), recent public posts from the accounts you choose to monitor and from searches
-          for the topics you choose, and the public profiles (bio and follower counts) of accounts you add for
-          comparison. When a post looks like a potential customer, Scout keeps it, with its author&apos;s public handle,
-          in your lead list.
+          ask Scout to analyze them), and recent public posts from the accounts you choose to monitor and from searches
+          for the topics you choose. Comparing your account with others isn&apos;t available during the beta, and Scout
+          doesn&apos;t collect data for it.
+        </li>
+        <li>
+          <strong>Possible customers (Lead Scout):</strong> if you describe the customers you&apos;re looking for, Scout
+          uses AI to judge, from the words of a public post alone, whether its author may need what you offer. Scout
+          keeps that post, its author&apos;s public handle, the judgement and the words it rests on in your lead list, with
+          the status and notes you add. Scout is instructed never to infer private or sensitive traits (such as health,
+          finances, politics or religion), doesn&apos;t match people with data from outside X, and doesn&apos;t contact
+          anyone.
         </li>
         <li>
           <strong>What Scout produces and what you do with it:</strong> your Scout Brain, opportunity scores and
           explanations, reply and post drafts, earlier versions of drafts you edited or regenerated, your decisions on
           prepared items (approve, decline and the optional reason, snooze), the kinds of changes you made before
           approving a draft (for example &quot;removed hashtags&quot;; stored as categories, not as text), what Scout learned
-          from them, your content plan and schedule, and when you opened X&apos;s composer from Scout.
+          from them, your content plan and schedule, trends found in the posts Scout already read for you, your growth
+          plans, and when you opened X&apos;s composer from Scout.
+        </li>
+        <li>
+          <strong>Autopilot and Scout Team:</strong> the goal you choose, the plan Scout suggests, which tasks you approved
+          and their results. Each task runs once, after you approve it. None of them posts, replies or sends messages.
         </li>
         <li>
           <strong>Connected X account (optional):</strong> you can connect your X account through X&apos;s own
@@ -94,7 +111,17 @@ export default function PrivacyPage() {
           <strong>Usage and product analytics:</strong> usage counts we need to enforce plan limits (including X
           reads, AI costs and publishing costs), and first-party product events (for example &quot;onboarding
           completed&quot; or &quot;post published&quot;). These events contain no post or reply text, no Scout Brain
-          details, no email and no IP address. We don&apos;t use third-party advertising trackers.
+          details, no email and no IP address. Once a day Scout records that your account was used, so we can see
+          whether people come back. Page views on our public pages are counted without any visitor details; to stop abuse
+          they are limited per network with the same keyed hashes as beta requests. We don&apos;t use third-party
+          advertising trackers.
+        </li>
+        <li>
+          <strong>Feedback:</strong> what you send with the feedback form and the page you sent it from.
+        </li>
+        <li>
+          <strong>Operational alerts:</strong> when something breaks, Scout sends us a message with error codes and counts,
+          never your posts, drafts, Scout Brain or email.
         </li>
       </ul>
 
@@ -115,7 +142,7 @@ export default function PrivacyPage() {
 
       <h2>AI processing</h2>
       <p>
-        To score posts, draft and edit replies and posts, and prepare suggestions, Scout sends the relevant parts of
+        To score posts, judge possible customers, draft and edit replies and posts, and prepare suggestions, Scout sends the relevant parts of
         your profile, your Scout Brain and settings, the posts involved (your own and those from accounts and topics
         you follow) and, when you ask for an edit, the current draft and your instruction to OpenAI&apos;s API. When you ask
         for a draft, Scout also includes a short summary of what it learned about your writing (for example &quot;keep it
@@ -141,7 +168,7 @@ export default function PrivacyPage() {
           X (reading posts through the X API; with your consent, your own private post metrics; and, only if you enable
           publishing, the posts you approved)
         </li>
-        <li>Slack (only if you connect it, to deliver alerts)</li>
+        <li>Slack (if you connect it, to deliver your alerts; we also receive our own operational alerts there)</li>
         <li>Paddle (payments, as Merchant of Record for paid plans)</li>
       </ul>
       <p>
@@ -178,10 +205,17 @@ export default function PrivacyPage() {
         <li>Automation history, closed review items and read notifications: 90 days.</li>
         <li>Product analytics events: about 13 months (400 days).</li>
         <li>Beta access requests: 12 months after they were sent.</li>
+        <li>Beta invitations: 90 days after they ended.</li>
+        <li>
+          Daily trend summaries, if that feature is turned on (it&apos;s off during the beta): 35 days. They hold counts and
+          topic names, no posts and no authors.
+        </li>
+        <li>Counters that limit repeated requests: two days.</li>
       </ul>
       <p>
-        Everything else, including your drafts, your own posts and metric readings, and publishing records, is kept
-        while your account exists, unless you delete it in Scout. Billing records are kept as required for tax and
+        Everything else, including your drafts, your own posts and metric readings, plans, feedback and publishing
+        records, is kept while your account exists, unless you delete it in Scout. If your access to the beta ends,
+        nothing runs for your account any more, but your data stays until you delete the account, which you can still do. Billing records are kept as required for tax and
         accounting. Encrypted copies of the database made before maintenance are kept for{" "}
         <Placeholder>backup retention period</Placeholder> and then deleted.
       </p>

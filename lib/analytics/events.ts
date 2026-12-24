@@ -75,6 +75,8 @@ export const SERVER_EVENTS = [
   // Day 52 Autopilot (goal key, counts and actions only; never the custom goal's words)
   "autopilot_plan_built",
   "autopilot_plan_action",
+  // Day 66: one signed-in visit per account and UTC day (return visits); nothing about what was opened
+  "app_active",
 ] as const;
 
 export type ClientEvent = (typeof CLIENT_EVENTS)[number];

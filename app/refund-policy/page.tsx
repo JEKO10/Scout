@@ -12,14 +12,17 @@ export const metadata: Metadata = {
 // DRAFT for review before public launch, and before Paddle Live approval.
 export default function RefundPolicyPage() {
   return (
-    <LegalPage title="Refund Policy" updated="November 16, 2026">
+    <LegalPage title="Refund Policy" updated="December 19, 2026">
       <p className="legal-review">
         Draft for review. The refund window in brackets must be decided by the operator and match the terms agreed
         with Paddle.
       </p>
 
-      <h2>Free plan</h2>
-      <p>The Free plan costs nothing, so there&apos;s nothing to refund.</p>
+      <h2>Free plan and beta invitations</h2>
+      <p>
+        The Free plan and the Starter plan that comes with a beta invitation cost nothing, so there&apos;s nothing to refund.
+        When an invitation ends, nothing is charged.
+      </p>
 
       <h2>Paid plans</h2>
       <p>

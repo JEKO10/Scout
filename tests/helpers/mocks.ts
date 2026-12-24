@@ -37,6 +37,12 @@ export const x = {
     jobs: new Map<string, { type: "tweets" | "users"; status: string; ids: string[]; results: (ids: string[]) => string }>(),
     results: (() => "") as (ids: string[]) => string,
     uploadFails: false,
+    /** Job names by id, and what the file URLs were sent (Day 66) */
+    names: new Map<string, string>(),
+    cancelled: [] as string[],
+    fileAuth: [] as (string | null)[],
+    /** X refuses to create jobs with this status */
+    createStatus: 0,
   },
   publish: {
     outcomes: [] as string[],
@@ -509,11 +515,12 @@ export function installMocks() {
     }
 
     // Day 40.1: X Batch Compliance upload and download URLs (signed storage URLs)
-    if (url.hostname === "x-compliance.test") {
+    if (url.hostname === "x-compliance.test" || (url.hostname === "api.x.com" && url.pathname.startsWith("/files/"))) {
+      x.compliance.fileAuth.push(new Headers(init?.headers).get("authorization"));
       const id = url.pathname.split("/").pop()!;
       const job = x.compliance.jobs.get(id);
       if (!job) return new Response("", { status: 404 });
-      if (url.pathname.startsWith("/upload/")) {
+      if (url.pathname.includes("/upload/")) {
         if (x.compliance.uploadFails) return new Response("", { status: 500 });
         job.ids = String(init?.body ?? "").split(/\r?\n/).filter(Boolean);
         return new Response("", { status: 200 });
@@ -600,16 +607,29 @@ export function installMocks() {
       if (outcome === "401") return new Response(JSON.stringify({ title: "Unauthorized" }), { status: 401 });
     }
     if (url.pathname === "/2/compliance/jobs" && init?.method === "POST") {
-      const { type } = JSON.parse(String(init.body)) as { type: "tweets" | "users" };
+      const { type, name } = JSON.parse(String(init.body)) as { type: "tweets" | "users"; name: string };
+      if (x.compliance.createStatus) return Response.json({ title: "Refused" }, { status: x.compliance.createStatus });
+      // One unfinished job per type, as X enforces it
+      if ([...x.compliance.jobs.values()].some((j) => j.type === type && ["created", "in_progress"].includes(j.status))) return Response.json({ title: "Conflict" }, { status: 409 });
       const id = nextId();
       x.compliance.jobs.set(id, { type, status: "created", ids: [], results: x.compliance.results });
+      x.compliance.names.set(id, name);
       issuedComplianceJobIds.add(id);
-      return Response.json({ data: { id, type, status: "created", upload_url: `https://x-compliance.test/upload/${id}`, download_url: `https://x-compliance.test/download/${id}` } });
+      return Response.json({ data: { id, type, status: "created", upload_url: `https://api.x.com/files/upload/${id}`, download_url: `https://x-compliance.test/download/${id}` } });
+    }
+    if (url.pathname === "/2/compliance/jobs") {
+      const type = url.searchParams.get("type");
+      return Response.json({ data: [...x.compliance.jobs.entries()].filter(([, j]) => j.type === type).map(([id, j]) => ({ id, name: x.compliance.names.get(id), status: j.status })) });
     }
     const jobMatch = url.pathname.match(/^\/2\/compliance\/jobs\/(\d+)$/);
     if (jobMatch) {
       const job = x.compliance.jobs.get(jobMatch[1]);
       if (!job) return new Response(JSON.stringify({ title: "Not Found" }), { status: 404 });
+      if (init?.method === "DELETE") {
+        x.compliance.cancelled.push(jobMatch[1]);
+        job.status = "expired";
+        return Response.json({ data: { deleted: true } });
+      }
       return Response.json({ data: { id: jobMatch[1], type: job.type, status: job.status, download_url: `https://x-compliance.test/download/${jobMatch[1]}` } });
     }
     const del = url.pathname.match(/^\/2\/tweets\/(\d+)$/);

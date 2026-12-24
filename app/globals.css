@@ -10060,3 +10060,88 @@ a.stat-card:hover {
   display: inline-block;
   margin-top: 12px;
 }
+
+/* Day 66: the pages shown when something broke or is missing */
+.error-notes {
+  display: grid;
+  gap: 8px;
+  max-width: 620px;
+  margin-top: 18px;
+  padding-left: 18px;
+  color: var(--muted-ink);
+  font-size: 14px;
+  line-height: 1.55;
+  list-style: disc;
+}
+
+.error-notes a {
+  color: var(--blue);
+}
+
+.error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin: 24px 0 14px;
+}
+
+/* Day 66 QA: nothing may push a page wider than a phone */
+.brain-grid > *,
+.dashboard-grid > *,
+.opportunity-list > li,
+.automation-field,
+.automation-step {
+  min-width: 0;
+}
+
+.brain-column dd,
+.opportunity-card,
+.inbox-card,
+.candidate-text {
+  overflow-wrap: anywhere;
+}
+
+.automation-field {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.aside-section.x-account {
+  flex-wrap: wrap;
+}
+
+.automation-field input,
+.automation-step select {
+  width: 100%;
+  min-width: 0;
+}
+
+.automation-chip input {
+  width: auto;
+}
+
+@media (max-width: 700px) {
+  /* The account button keeps its avatar; the name and email stay for screen readers and inside its menu */
+  .app-header-actions button .grid.flex-1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .app-header-actions button:has(.grid.flex-1) > svg {
+    display: none;
+  }
+
+  /* A hint opened near the right edge would leave the screen: show it as a bottom note */
+  .info-hint-body {
+    position: fixed;
+    top: auto;
+    right: 14px;
+    bottom: 14px;
+    left: 14px;
+    width: auto;
+    max-width: none;
+  }
+}

@@ -61,6 +61,15 @@ test("new users start at the welcome screen and resume where their data is", () 
   assert.deepEqual(onboardingEntry(facts(), "nonsense"), { step: "welcome" });
   assert.deepEqual(onboardingEntry(facts({ answered: true }), "accounts"), { step: "voice" });
 
+  // Day 66: a brand-new user (nothing saved) can get through every screen that needs nothing from them
+  for (const mode of ["scratch", "posts"] as const) {
+    assert.deepEqual(onboardingEntry(facts({ mode }), "connect"), { step: "connect" });
+    assert.deepEqual(onboardingEntry(facts({ mode }), "answers"), { step: "answers" }, "starting from scratch, no handle");
+    assert.deepEqual(onboardingEntry(facts({ mode }), "brain"), { step: "welcome" }, "but not past the answers");
+  }
+  assert.deepEqual(onboardingEntry(facts({ answered: true }), "brain"), { step: "brain" }, "the voice exercise can be skipped");
+  assert.deepEqual(onboardingEntry(facts({ answered: true, hasBrain: true }), "scan"), { step: "accounts" }, "the scan comes after finishing setup");
+
   // Finished users: dashboard, unless they open a step on purpose (Settings)
   assert.deepEqual(onboardingEntry(facts({ completed: true }), null), { redirect: "/dashboard" });
   assert.deepEqual(onboardingEntry(facts({ completed: true }), "answers"), { step: "answers" });

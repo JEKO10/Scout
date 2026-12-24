@@ -3,6 +3,7 @@ import "server-only";
 import OpenAI from "openai";
 
 import { lastRefusal, type Reservation, reserveSpend, settleSpend, spendAs, SpendCapError, spendOffline, spendShared } from "@/lib/billing/spend";
+import { opsAlert } from "@/services/monitoring/alerts";
 
 import { costCeilingUsd } from "./ceiling";
 import { estimateCostUsd } from "./pricing";
@@ -76,7 +77,15 @@ async function guardedFetch(input: string | URL | Request, init?: RequestInit): 
   }
 
   // A network error or timeout propagates with the reservation kept: OpenAI may have done the work
-  const response = await globalThis.fetch(input, init);
+  let response: Response;
+  try {
+    response = await globalThis.fetch(input, init);
+  } catch (error) {
+    // A request the caller cancelled isn't OpenAI's failure
+    if (!init?.signal?.aborted) await reportFailure(null);
+    throw error;
+  }
+  if (!response.ok) await reportFailure(response);
   if (response.ok) {
     try {
       const json = (await response.clone().json()) as { model?: string; usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } } };
@@ -100,6 +109,16 @@ async function guardedFetch(input: string | URL | Request, init?: RequestInit): 
   }
   // 408, 409 and 5xx: the outcome is unknown, the reservation stays
   return response;
+}
+
+/** Day 66: OpenAI failures a person has to fix or know about; the status and OpenAI's own code only, never its message */
+async function reportFailure(response: Response | null): Promise<void> {
+  const status = response?.status ?? 0;
+  if (status === 401 || status === 403) await opsAlert("openai_auth", { status });
+  else if (status === 429) {
+    const body = (await response!.clone().json().catch(() => null)) as { error?: { code?: unknown } } | null;
+    await opsAlert(body?.error?.code === "insufficient_quota" ? "openai_quota" : "openai_rate_limited", { status });
+  } else if (status === 0 || status >= 500) await opsAlert("openai_unavailable", { status });
 }
 
 type Responses = OpenAI["responses"];

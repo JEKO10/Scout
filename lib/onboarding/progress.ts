@@ -124,6 +124,16 @@ export function canComplete(facts: Pick<OnboardingFacts, "hasBrain" | "activeAcc
 }
 
 /**
+ * The furthest step open with what is saved. Not the same as where a user
+ * resumes: the welcome and connect screens save nothing a user has to give,
+ * and the voice exercise can be skipped, so none of them may hold anyone back.
+ */
+function furthestStep(facts: OnboardingFacts): OnboardingStep {
+  if (!facts.answered) return "answers";
+  return facts.hasBrain ? "accounts" : "brain";
+}
+
+/**
  * What /onboarding shows. Finished users go to the dashboard unless they open
  * a step on purpose (from Settings); unfinished users can't skip ahead of
  * what they've saved.
@@ -135,10 +145,9 @@ export function onboardingEntry(
   const steps = ONBOARDING_STEPS[facts.mode];
   const valid = requested && (steps as string[]).includes(requested) ? (requested as OnboardingStep) : null;
   if (facts.completed) return valid ? { step: valid } : { redirect: "/dashboard" };
-  const resume = resumeStep(facts);
-  if (!valid) return { step: resume };
-  // Never ahead of the saved progress (e.g. accounts before a Brain exists)
-  return steps.indexOf(valid) <= steps.indexOf(resume) ? { step: valid } : { step: resume };
+  // Never ahead of what the saved data allows (e.g. accounts before a Brain exists)
+  const open = valid && steps.indexOf(valid) <= steps.indexOf(furthestStep(facts));
+  return { step: open ? valid : resumeStep(facts) };
 }
 
 /** The required answers that make the "About you" step complete. */

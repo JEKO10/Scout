@@ -1,10 +1,12 @@
 STATUS: CONTINUE
-CURRENT: none (next: Day 67)
-LAST_CYCLE: 2026-12-25, Day 66b3 done (b0ae962 on autopilot, pushed; report docs/reports/day-66b3.md)
+CURRENT: none (next: Day 68)
+LAST_CYCLE: 2026-12-25, Day 67 done (eab6e19 on autopilot; report docs/reports/day-67.md)
 
 ## Waiting on owner
 - Guard refuses commit paths with `[` or `]` (scripts/autopilot/rules.ts), so Next.js dynamic routes (e.g. app/crm/[id]/page.tsx) can't be committed. Unblocks any item that must edit a dynamic route. See docs/reports/day-66b1.md, question 1.
 - G1: answers to Day 66 questions 1–11 (see docs/reports/day-66.md). Unblocks Day 66c, 66d. Question 7 also decides when LEAD_SCOUT_ENABLED may be turned on.
+- Day 67: founding plan price, and whether it gives Starter (proposed) or Pro limits; is buying after an invitation expired OK? (docs/reports/day-67.md, questions 1–2). Needed before selling it (G5), not blocking.
+- Day 67: one real Paddle Sandbox run (buy, switch, cancel) with a founding price, plus a 375px look at /pricing and /no-access (question 3). Not blocking.
 - Day 66b3: unsaved draft text stays in localStorage after sign-out (up to 7 days, or until another profile signs in on that browser). OK for beta on shared devices, or shorten? docs/reports/day-66b3.md, question 1. Not blocking.
 - Day 66b3: browser check at 375px of Home long-word wrapping and the "Restore unsaved changes" notice (docs/reports/day-66b3.md, question 2). Not blocking.
 - Day 66b2: pick any of the proposed mitigations for uncertain OpenAI outcomes eating a tester's $4 cap (docs/reports/day-66b2.md, "Predlozi"). Not blocking.
@@ -14,6 +16,8 @@ LAST_CYCLE: 2026-12-25, Day 66b3 done (b0ae962 on autopilot, pushed; report docs
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
+- Day 67: profiles.plan is written only by saveSubscriptionState (db/queries/billing.ts), derived from stored subscriptions under a profile lock. Actions for accounts without access: only checkout and portal, via requireBillingProfile. Small /pricing leftovers for paused and lapsed accounts are listed in the report (risks); Day 75 rewrites that page.
+- Guard's secret scan refuses fake tokens of 24+ characters in tests: use short ones ("test_fake").
 - Autopilot set up on 2026-12-24. Autopilot works on branch `autopilot` created from master.
 - Browser QA needs a running dev server, which is not in the autopilot allow list (to avoid real API calls). Record any browser checks as "needs owner check".
 - Lead Scout is behind LEAD_SCOUT_ENABLED (off by default, on in tests/setup/env.ts). New code that reads leads must check leadScoutEnabled().

@@ -34,7 +34,7 @@ Day 66 phases 7–10 (production deploy, internal real-world testing, inviting t
 
 ## Track B: First value and conversion (no gates)
 
-- [ ] **Day 67: Billing readiness in sandbox**
+- [x] **Day 67: Billing readiness in sandbox** (done 2026-12-25; real sandbox checkout and founding price: owner)
   - Founding plan defined in config (price set by owner; placeholder until then)
   - Sandbox checkout, webhook idempotency, entitlement mapping, upgrade from beta grant to paid plan, cancellation and expiry
   - Paddle Live stays off (G5). Tests for all webhook paths.

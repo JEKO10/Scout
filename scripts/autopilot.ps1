@@ -13,6 +13,11 @@ param(
   [int]$MaxTurns = 300                # safety cap per cycle
 )
 
+# Headless runs must use the Bash tool (Git Bash): the permission rules and the
+# protocol are written for it. This turns off Claude Code's PowerShell tool for
+# the autopilot only.
+$env:CLAUDE_CODE_USE_POWERSHELL_TOOL = "0"
+
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 

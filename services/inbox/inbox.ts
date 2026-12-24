@@ -54,6 +54,7 @@ import { effectiveLimits } from "@/lib/billing/plans";
 import { windowStart } from "@/lib/billing/windows";
 import { isValidTimeZone, zonedParts, zonedTimeToUtc } from "@/lib/content/calendar";
 import { type ContentGoal, MAX_POST_CHARS, xIntentUrl } from "@/lib/content/types";
+import { LEAD_SCOUT_OFF, leadScoutEnabled } from "@/lib/features";
 import { formatRelative } from "@/lib/format";
 import { assembleInbox, compareItems, greeting, type InboxSources, RANK, summarizeInbox, taskNeeds } from "@/lib/inbox/assemble";
 import { preferenceGuidance } from "@/lib/inbox/learning";
@@ -73,7 +74,7 @@ import {
 import { matchedExclusion } from "@/lib/leads/intent";
 import { replyIntentUrl } from "@/lib/replies/xIntent";
 import { experimentWindow } from "@/lib/strategy/plan";
-import { MODULE_LINK, type StrategyModule } from "@/lib/strategy/types";
+import { moduleLink } from "@/lib/strategy/types";
 import { PUBLICATION_LABEL } from "@/lib/x/publishing";
 import { acquireLease, assertStillHeld, BUSY_MESSAGE, type GenerationLease, LEASE_SECONDS } from "@/services/ai/lease";
 import { recordAiUsage } from "@/services/ai/usage";
@@ -190,7 +191,7 @@ export async function loadInbox(profile: Profile, now = new Date(), caps?: Inbox
         entityId: task.id,
         title: `${task.title} (~${task.effortMinutes} min)`,
         body: task.activity,
-        href: MODULE_LINK[task.module as StrategyModule]?.href ?? "/strategy",
+        href: moduleLink(task.module, leadScoutEnabled())?.href ?? "/strategy",
         at: new Date(`${task.day}T00:00:00Z`),
         needs: taskNeeds(task.module, `${task.title} ${task.activity}`),
       })),
@@ -474,6 +475,8 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
   }
 
   if (kind === "lead") {
+    // Day 66b1: Home shows no lead while Lead Scout is off; a card left open in a tab can't be acted on either
+    if (!leadScoutEnabled()) return { ok: false, message: LEAD_SCOUT_OFF };
     const lead = await getLead(profile.id, id);
     if (!lead) return { ok: false, message: "This lead is gone." };
     // Day 50: the lead's segment (the Discovery topic it came from), for learning; no personal data

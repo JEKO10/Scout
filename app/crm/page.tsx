@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { AppHeader } from "@/components/AppHeader";
@@ -11,6 +11,7 @@ import { type CrmSort, getActivityKinds, getCrmLeads, getCrmMetrics, getFollowUp
 import type { Lead } from "@/db/schema";
 import { requireProfile } from "@/lib/auth/session";
 import { effectiveLimits } from "@/lib/billing/plans";
+import { leadScoutEnabled } from "@/lib/features";
 import { formatRelative } from "@/lib/format";
 import { followUpState, LEAD_STATUSES, type LeadStatus, nextBestAction, STATUS_LABEL } from "@/lib/leads/crm";
 import { LEAD_INTENTS, type LeadIntent } from "@/lib/leads/types";
@@ -39,6 +40,7 @@ export default function CrmPage({ searchParams }: PageProps<"/crm">) {
 
 async function Crm({ searchParams }: { searchParams: PageProps<"/crm">["searchParams"] }) {
   const { profile } = await requireProfile();
+  if (!leadScoutEnabled()) notFound();
   if (!profile.onboardingCompleted) redirect("/onboarding");
   const params = await searchParams;
   const one = (value: string | string[] | undefined) => (typeof value === "string" ? value : "");

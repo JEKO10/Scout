@@ -8,6 +8,7 @@ import { saveLeadProfile } from "@/db/queries/leads";
 import type { Profile } from "@/db/schema";
 import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
 import { MAX_OUTPUT_TOKENS, outputOrNull } from "@/lib/ai/limits";
+import { LEAD_SCOUT_OFF, leadScoutEnabled } from "@/lib/features";
 import type { LeadProfile } from "@/lib/leads/types";
 import { recordAiUsage } from "@/services/ai/usage";
 import { getUsageBudget } from "@/services/billing/budget";
@@ -33,6 +34,7 @@ export const leadProfileSchema = z.object({
 export type LeadProfileInput = z.input<typeof leadProfileSchema>;
 
 export async function saveIcp(profile: Profile, input: LeadProfileInput): Promise<{ ok: boolean; message: string }> {
+  if (!leadScoutEnabled()) return { ok: false, message: LEAD_SCOUT_OFF };
   const parsed = leadProfileSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check your customer profile." };
   await saveLeadProfile(profile.id, parsed.data);
@@ -59,6 +61,8 @@ Use only what the profile supports. If they don't clearly sell something, descri
 
 /** A first draft from the Scout Brain; the user reviews and edits it before saving */
 export async function suggestIcp(profile: Profile): Promise<{ ok: true; icp: LeadProfile } | { ok: false; message: string }> {
+  // Day 66b1: before the AI call
+  if (!leadScoutEnabled()) return { ok: false, message: LEAD_SCOUT_OFF };
   const since = new Date(Date.now() - 24 * 60 * 60_000);
   if ((await countAiCallsSince(profile.id, "lead_icp", since)) >= MAX_ICP_SUGGESTIONS_PER_DAY) {
     return { ok: false, message: "You've used today's suggestions. Edit the profile by hand, or try again tomorrow." };

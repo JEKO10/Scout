@@ -20,3 +20,17 @@ export function trendHistoryEnabled(): boolean {
 }
 
 export const COMPETITORS_OFF = "Comparing accounts isn't available right now.";
+
+/**
+ * Day 66b1: Lead Scout (judging which authors may be customers) and the CRM
+ * built on it. Off in the private beta while X's rule on individual
+ * profiling is unclear (Day 66 question 7). Same contract as above: off, no
+ * post is checked, no customer profile drafted, and no stored lead reaches
+ * Home, Autopilot, automations, plans, replies or an AI prompt. Deleting a
+ * lead or a note still works.
+ */
+export function leadScoutEnabled(): boolean {
+  return process.env.LEAD_SCOUT_ENABLED === "true";
+}
+
+export const LEAD_SCOUT_OFF = "Lead Scout isn't available right now.";

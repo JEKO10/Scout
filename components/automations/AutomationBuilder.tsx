@@ -12,6 +12,7 @@ import {
   type AutomationConditions,
   type AutomationTrigger,
   CONDITIONS_FOR,
+  LEAD_TRIGGERS,
   TRIGGER_INFO,
 } from "@/lib/automations/types";
 
@@ -41,7 +42,19 @@ const NUMBER: Partial<Record<keyof AutomationConditions, { label: string; min: n
 };
 
 /** WHEN → IF → THEN, one step at a time; the server validates everything again */
-export function AutomationBuilder({ initial, editId, onDone }: { initial: BuilderValue; editId?: string; onDone?: () => void }) {
+export function AutomationBuilder({
+  initial,
+  editId,
+  onDone,
+  leadTriggers = true,
+}: {
+  initial: BuilderValue;
+  editId?: string;
+  onDone?: () => void;
+  /** Day 66b1: false while Lead Scout is off (an automation already on one keeps showing its own) */
+  leadTriggers?: boolean;
+}) {
+  const triggers = AUTOMATION_TRIGGERS.filter((t) => leadTriggers || !LEAD_TRIGGERS.includes(t) || t === initial.trigger);
   const router = useRouter();
   const [value, setValue] = useState<BuilderValue>(initial);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -92,7 +105,7 @@ export function AutomationBuilder({ initial, editId, onDone }: { initial: Builde
             setValue({ ...value, trigger, conditions: {}, actions: value.actions.filter((a) => ACTIONS_FOR[trigger].includes(a)) });
           }}
         >
-          {AUTOMATION_TRIGGERS.map((t) => (
+          {triggers.map((t) => (
             <option key={t} value={t}>
               {TRIGGER_INFO[t].label}: {TRIGGER_INFO[t].when.toLowerCase()}
             </option>

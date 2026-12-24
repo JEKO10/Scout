@@ -5,7 +5,7 @@
 
 import { describePriority, HIGH_INTENT, type PriorityStatus } from "@/lib/briefing/briefing";
 import type { Recommendation } from "@/lib/competitors/analysis";
-import { COMPETITORS_OFF } from "@/lib/features";
+import { COMPETITORS_OFF, LEAD_SCOUT_OFF } from "@/lib/features";
 import type { InboxDecision, InboxItem } from "@/lib/inbox/types";
 
 import {
@@ -66,8 +66,8 @@ export type PlanInputs = {
     /** X sign-in is available and the user hasn't connected */
     xMissing: boolean;
     watchlist: number;
-    /** Leads Scout has ever stored for this user */
-    leads: number;
+    /** Leads Scout has ever stored for this user; null: Lead Scout is off (Day 66b1), so nothing about it is suggested */
+    leads: number | null;
     /** Accounts to compare with; null: comparing accounts is off (Day 65), so nothing about it is suggested */
     peers: number | null;
     hasStrategy: boolean;
@@ -143,6 +143,7 @@ export function planSteps({ items, ...rest }: PlanInputs): AutopilotStep[] {
 
   for (const stage of RECIPE[input.template]) {
     if (stage.part === "leads") {
+      if (s.leads === null) continue;
       const leads = ordered(input.items.filter((i) => i.type === "lead")).slice(0, stage.max);
       for (const { item, match } of leads) addRecord("lead", item, match);
       if (leads.length === 0) {
@@ -258,7 +259,12 @@ export type StepFacts = {
   competitorRecs: Set<string> | null;
   /** Day 65: comparing accounts is off: steps about it can't be acted on */
   competitorsOff?: boolean;
+  /** Day 66b1: Lead Scout is off: steps about leads can't be acted on */
+  leadsOff?: boolean;
 };
+
+/** Steps that came from, or point to, Lead Scout */
+export const isLeadStep = (kind: StepKind): boolean => PART[kind] === "leads";
 
 /** Steps that lead to, or came from, comparing other accounts */
 export const isCompetitorStep = (kind: StepKind): boolean => PART[kind] === "competitor";
@@ -299,6 +305,7 @@ export function stepState(step: AutopilotStep, facts: StepFacts): StepState {
   if (step.skippedAt) return { status: "skipped", detail: null };
   const created = new Date(step.addedAt);
   if (facts.competitorsOff && isCompetitorStep(step.kind) && !step.doneAt) return { status: "unavailable", detail: COMPETITORS_OFF };
+  if (facts.leadsOff && isLeadStep(step.kind) && !step.doneAt) return { status: "unavailable", detail: LEAD_SCOUT_OFF };
 
   if (RECORD_KINDS.has(step.kind)) {
     const key = step.ref ?? "";

@@ -28,7 +28,7 @@ import { estimateCostUsd } from "@/lib/ai/pricing";
 import { withUntrustedRule } from "@/lib/ai/untrusted";
 import { effectiveLimits } from "@/lib/billing/plans";
 import { isValidTimeZone, zonedParts } from "@/lib/content/calendar";
-import { competitorIntelligenceEnabled } from "@/lib/features";
+import { competitorIntelligenceEnabled, leadScoutEnabled } from "@/lib/features";
 import type { GrowthPost } from "@/lib/growth/analyze";
 import { buildEvidence, experimentResult, maxMinutesPerDay, planDays, type RawStrategy, validateStrategy } from "@/lib/strategy/plan";
 import type { PeerMode } from "@/lib/strategy/types";
@@ -244,7 +244,16 @@ Rules:
 - Running experiments: recommend continue, modify or stop from their result; "collecting" means not enough posts yet, so usually continue.
 - Plain, specific language. No hashtags, no hype.`;
 
-export type GenerateResult = { ok: true; cached: boolean; message: string } | { ok: false; message: string };
+/** Day 66b1: while Lead Scout is off, a task or roadmap week can't point to it (the model may still answer with the module) */
+function withoutLeadModules<T extends { tasks: { module: string }[]; roadmap: { modules: string[] }[] }>(raw: T): T {
+  return {
+    ...raw,
+    tasks: raw.tasks.filter((t) => t.module !== "leads"),
+    roadmap: raw.roadmap.map((w) => ({ ...w, modules: w.modules.filter((m) => m !== "leads") })),
+  };
+}
+
+export type GenerateResult ={ ok: true; cached: boolean; message: string } | { ok: false; message: string };
 
 function experimentForAi(experiment: GrowthExperiment, result: ExperimentResult) {
   return {
@@ -305,6 +314,7 @@ export async function generateStrategy(profile: Profile, prefs: StrategyPreferen
     const completion = active ? await getTaskCompletion(profile.id, active.id) : null;
     const brain = resolveScoutBrain(profile);
     const days = planDays(weekStart);
+    const leadsOn = leadScoutEnabled();
     const input = {
       user: {
         objective: OBJECTIVE_LABEL[prefs.objective],
@@ -333,14 +343,16 @@ export async function generateStrategy(profile: Profile, prefs: StrategyPreferen
         : null,
       runningExperiments: experiments.map((e) => experimentForAi(e, experimentResult(e, posts, { tz, now }))),
       measurableVariants: MEASURABLE_VARIANTS,
-      modules: Object.fromEntries(STRATEGY_MODULES.map((m) => [m, MODULE_LINK[m].label])),
+      // Day 66b1: no tasks for Lead Scout while it's off
+      modules: Object.fromEntries(STRATEGY_MODULES.filter((m) => m !== "leads" || leadsOn).map((m) => [m, MODULE_LINK[m].label])),
       planDays: days.map((day, index) => ({ day: index, date: day })),
       limits: { weeklyMinutes: prefs.weeklyMinutes, maxMinutesPerDay: maxMinutesPerDay(prefs.weeklyMinutes), maxTasksPerDay: 2, minExperimentDays: 14 },
     };
 
     const response = await getOpenAI(profile.id).responses.parse({
       model: AI_MODELS.scoring,
-      instructions: withUntrustedRule(INSTRUCTIONS),
+      // Day 66b1: no Lead Scout module to offer while it's off
+      instructions: withUntrustedRule(leadsOn ? INSTRUCTIONS : INSTRUCTIONS.replace("leads (review leads in CRM), ", "")),
       input: JSON.stringify(input),
       reasoning: { effort: "low" },
       max_output_tokens: MAX_OUTPUT_TOKENS,
@@ -358,7 +370,7 @@ export async function generateStrategy(profile: Profile, prefs: StrategyPreferen
     const parsed = strategySchema.safeParse(outputOrNull(response, "growth_strategy"));
     const valid =
       parsed.success &&
-      validateStrategy(parsed.data as RawStrategy, {
+      validateStrategy((leadsOn ? parsed.data : withoutLeadModules(parsed.data)) as RawStrategy, {
         evidence,
         weeklyMinutes: prefs.weeklyMinutes,
         activeExperiments: experiments,

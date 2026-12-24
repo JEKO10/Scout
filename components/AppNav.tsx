@@ -84,8 +84,8 @@ const explore = [
   { href: "/growth", label: "Growth", icon: "chart" },
   { href: "/activity", label: "Activity", icon: "chat" },
   { href: "/discovery", label: "Discovery", icon: "compass" },
-  { href: "/leads", label: "Lead Scout", icon: "user" },
-  { href: "/crm", label: "CRM", icon: "users" },
+  { href: "/leads", label: "Lead Scout", icon: "user", leads: true },
+  { href: "/crm", label: "CRM", icon: "users", leads: true },
   { href: "/trends", label: "Trend Scout", icon: "trend" },
   { href: "/calendar", label: "Calendar", icon: "calendar" },
   { href: "/strategy", label: "Growth Strategy", icon: "flag" },
@@ -97,7 +97,13 @@ const explore = [
 ];
 
 /** Sidebar navigation with the current section highlighted. */
-type Shown = { showInternal?: boolean; /** Day 65: only while the feature is on (the page itself refuses too) */ showCompetitors?: boolean };
+type Shown = {
+  showInternal?: boolean;
+  /** Day 65: only while the feature is on (the page itself refuses too) */
+  showCompetitors?: boolean;
+  /** Day 66b1: Lead Scout and CRM, the same way */
+  showLeads?: boolean;
+};
 
 export function AppNav(shown: Shown) {
   return <NavLinks pathname={usePathname()} {...shown} />;
@@ -107,8 +113,10 @@ export function AppNav(shown: Shown) {
  * The same links without the highlight: the Suspense fallback on dynamic
  * routes (e.g. /opportunities/[id]), where the pathname is only known at request time.
  */
-export function NavLinks({ pathname, showInternal = false, showCompetitors = false }: { pathname?: string } & Shown) {
-  const tools = explore.filter((item) => (showInternal || !("internalOnly" in item)) && (showCompetitors || !("competitors" in item)));
+export function NavLinks({ pathname, showInternal = false, showCompetitors = false, showLeads = false }: { pathname?: string } & Shown) {
+  const tools = explore.filter(
+    (item) => (showInternal || !("internalOnly" in item)) && (showCompetitors || !("competitors" in item)) && (showLeads || !("leads" in item)),
+  );
   const link = (item: { href: string; label: string; icon: string }) => (
     <Link
       key={item.href}

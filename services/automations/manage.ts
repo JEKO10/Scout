@@ -17,7 +17,9 @@ import {
 import type { Profile } from "@/db/schema";
 import { validateAutomation } from "@/lib/automations/rules";
 import { AUTOMATION_TEMPLATES } from "@/lib/automations/templates";
+import { type AutomationTrigger, LEAD_TRIGGERS } from "@/lib/automations/types";
 import { effectiveLimits } from "@/lib/billing/plans";
+import { LEAD_SCOUT_OFF, leadScoutEnabled } from "@/lib/features";
 import { automationsPaused } from "@/services/automations/engine";
 import { currentPeriodStart } from "@/services/billing/budget";
 
@@ -34,9 +36,13 @@ async function activeLimitReached(profile: Profile, exceptId?: string): Promise<
   return null;
 }
 
+// Day 66b1: with Lead Scout off, an automation on its triggers can't be created, changed or turned on (turning off and deleting still work)
+const leadTriggerOff = (trigger: AutomationTrigger) => LEAD_TRIGGERS.includes(trigger) && !leadScoutEnabled();
+
 export async function createAutomation(profile: Profile, input: unknown): Promise<ManageResult> {
   const parsed = validateAutomation(input);
   if (!parsed.ok) return parsed;
+  if (leadTriggerOff(parsed.value.trigger)) return { ok: false, message: LEAD_SCOUT_OFF };
   if (parsed.value.enabled) {
     const limited = await activeLimitReached(profile);
     if (limited) return { ok: false, message: limited };
@@ -50,6 +56,7 @@ export async function editAutomation(profile: Profile, id: string, input: unknow
   if (!existing) return { ok: false, message: "Automation not found." };
   const parsed = validateAutomation(input);
   if (!parsed.ok) return parsed;
+  if (leadTriggerOff(parsed.value.trigger) || leadTriggerOff(existing.trigger)) return { ok: false, message: LEAD_SCOUT_OFF };
   if (parsed.value.enabled && !existing.enabled) {
     const limited = await activeLimitReached(profile, id);
     if (limited) return { ok: false, message: limited };
@@ -61,6 +68,7 @@ export async function editAutomation(profile: Profile, id: string, input: unknow
 export async function toggleAutomation(profile: Profile, id: string, enabled: boolean): Promise<ManageResult> {
   const existing = await getAutomation(profile.id, id);
   if (!existing) return { ok: false, message: "Automation not found." };
+  if (enabled && leadTriggerOff(existing.trigger)) return { ok: false, message: LEAD_SCOUT_OFF };
   if (enabled && !existing.enabled) {
     const limited = await activeLimitReached(profile, id);
     if (limited) return { ok: false, message: limited };
@@ -109,8 +117,9 @@ export async function loadAutomationsView(profile: Profile, now = new Date()) {
       failed: stats.get(automation.id)?.failed ?? 0,
     })),
     usage: { used, limit: limits.maxAutomationRunsPerMonth, active: automations.filter((a) => a.enabled).length, activeLimit: limits.maxActiveAutomations },
-    queue,
-    notifications,
+    // Day 66b1: items about a lead, kept from when Lead Scout was on, aren't shown while it's off
+    queue: leadScoutEnabled() ? queue : queue.filter((item) => item.entityType !== "lead"),
+    notifications: leadScoutEnabled() ? notifications : notifications.filter((n) => n.entityType !== "lead"),
     activity,
   };
 }

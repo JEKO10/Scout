@@ -14,6 +14,7 @@ import {
   trendsTable,
 } from "@/db/schema";
 import type { DraftStatus } from "@/lib/content/types";
+import { leadScoutEnabled } from "@/lib/features";
 import type { Ranked } from "@/lib/trends/lifecycle";
 
 import { invalidateApprovalsForDraft } from "./publications";
@@ -116,6 +117,8 @@ export async function getDiscoveryTopicNames(profileId: string): Promise<string[
  * reaches a generated public post.
  */
 export async function getRecentLeadProblems(profileId: string, limit = 8): Promise<string[]> {
+  // Day 66b1: nothing from Lead Scout reaches a prompt while it's off
+  if (!leadScoutEnabled()) return [];
   const rows = await db
     .select({ reason: leadsTable.reason })
     .from(leadsTable)

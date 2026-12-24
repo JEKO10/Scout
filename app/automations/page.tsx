@@ -14,8 +14,9 @@ import { isMissingSchemaError } from "@/db/schemaErrors";
 import { requireProfile } from "@/lib/auth/session";
 import { dueLabel } from "@/lib/automations/format";
 import { AUTOMATION_TEMPLATES } from "@/lib/automations/templates";
-import { ACTION_INFO, type AutomationConditions, TRIGGER_INFO } from "@/lib/automations/types";
+import { ACTION_INFO, type AutomationConditions, LEAD_TRIGGERS, TRIGGER_INFO } from "@/lib/automations/types";
 import { isValidTimeZone, zonedParts } from "@/lib/content/calendar";
+import { leadScoutEnabled } from "@/lib/features";
 import { formatRelative } from "@/lib/format";
 import { loadAutomationsView } from "@/services/automations/manage";
 
@@ -78,7 +79,10 @@ async function Automations({ searchParams }: { searchParams: PageProps<"/automat
   }
 
   // The builder: a template, an automation being edited, or empty
-  const template = AUTOMATION_TEMPLATES.find((t) => t.key === one(params.template));
+  // Day 66b1: with Lead Scout off, its templates and triggers aren't offered (the server refuses them too)
+  const leadsOn = leadScoutEnabled();
+  const templates = AUTOMATION_TEMPLATES.filter((t) => leadsOn || !LEAD_TRIGGERS.includes(t.trigger));
+  const template = templates.find((t) => t.key === one(params.template));
   const editing = /^[0-9a-f-]{36}$/i.test(one(params.edit)) ? await getAutomation(profile.id, one(params.edit)) : undefined;
   const initial: BuilderValue = editing
     ? { name: editing.name, description: editing.description ?? "", trigger: editing.trigger, conditions: editing.conditions, actions: editing.actions, enabled: editing.enabled, templateKey: editing.templateKey }
@@ -225,7 +229,7 @@ async function Automations({ searchParams }: { searchParams: PageProps<"/automat
             </Link>
           )}
         </div>
-        <AutomationBuilder key={editing?.id ?? template?.key ?? "new"} initial={initial} editId={editing?.id} />
+        <AutomationBuilder key={editing?.id ?? template?.key ?? "new"} initial={initial} editId={editing?.id} leadTriggers={leadsOn} />
       </section>
 
       <section className="dash-card" aria-labelledby="templates-title">
@@ -233,7 +237,7 @@ async function Automations({ searchParams }: { searchParams: PageProps<"/automat
           <h2 id="templates-title">Templates</h2>
         </div>
         <ul className="automation-templates">
-          {AUTOMATION_TEMPLATES.map((t) => (
+          {templates.map((t) => (
             <li key={t.key}>
               <strong>{t.name}</strong>
               <p className="memory-note">{t.description}</p>

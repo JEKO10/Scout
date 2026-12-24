@@ -17,14 +17,19 @@ import {
 } from "@/db/queries/crm";
 import type { Profile } from "@/db/schema";
 import { effectiveLimits } from "@/lib/billing/plans";
+import { LEAD_SCOUT_OFF, leadScoutEnabled } from "@/lib/features";
 import { LEAD_STATUSES, type LeadStatus, STATUS_LABEL } from "@/lib/leads/crm";
 
 export type CrmResult = { ok: true; message?: string } | { ok: false; message: string };
 
 const NOT_FOUND: CrmResult = { ok: false, message: "Lead not found." };
 
+// Day 66b1: off, the CRM can't be worked on; removing a lead or a note still works
+const OFF: CrmResult = { ok: false, message: LEAD_SCOUT_OFF };
+
 /** Save to (or remove from) the CRM. Removing keeps status, notes and history. */
 export async function saveLeadToCrm(profile: Profile, leadId: string, saved: boolean): Promise<CrmResult> {
+  if (!leadScoutEnabled()) return OFF;
   const current = await getCrmLead(profile.id, leadId);
   if (!current) return NOT_FOUND;
   if (saved && !current.lead.saved) {
@@ -42,6 +47,7 @@ export async function saveLeadToCrm(profile: Profile, leadId: string, saved: boo
 const statusSchema = z.enum(LEAD_STATUSES);
 
 export async function changeLeadStatus(profile: Profile, leadId: string, status: string): Promise<CrmResult> {
+  if (!leadScoutEnabled()) return OFF;
   const parsed = statusSchema.safeParse(status);
   if (!parsed.success) return { ok: false, message: "Unknown status." };
   const current = await getCrmLead(profile.id, leadId);
@@ -59,6 +65,7 @@ export async function changeLeadStatus(profile: Profile, leadId: string, status:
 const noteSchema = z.string().trim().min(1, "Write something first.").max(4000, "Keep notes under 4,000 characters.");
 
 export async function addNote(profile: Profile, leadId: string, body: string): Promise<CrmResult> {
+  if (!leadScoutEnabled()) return OFF;
   const parsed = noteSchema.safeParse(body);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the note." };
   if (!(await getCrmLead(profile.id, leadId))) return NOT_FOUND;
@@ -68,6 +75,7 @@ export async function addNote(profile: Profile, leadId: string, body: string): P
 }
 
 export async function editNote(profile: Profile, noteId: string, body: string): Promise<CrmResult> {
+  if (!leadScoutEnabled()) return OFF;
   const parsed = noteSchema.safeParse(body);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the note." };
   return (await updateLeadNote(profile.id, noteId, parsed.data)) ? { ok: true } : { ok: false, message: "Note not found." };
@@ -88,6 +96,7 @@ export async function scheduleFollowUp(
   leadId: string,
   input: z.input<typeof followUpSchema>,
 ): Promise<CrmResult> {
+  if (!leadScoutEnabled()) return OFF;
   const parsed = followUpSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: "Pick a valid date." };
   if (!(await getCrmLead(profile.id, leadId))) return NOT_FOUND;
@@ -98,6 +107,7 @@ export async function scheduleFollowUp(
 }
 
 export async function finishFollowUp(profile: Profile, leadId: string): Promise<CrmResult> {
+  if (!leadScoutEnabled()) return OFF;
   const current = await getCrmLead(profile.id, leadId);
   if (!current) return NOT_FOUND;
   if (!current.lead.followUpAt) return { ok: false, message: "No follow-up to complete." };
@@ -108,6 +118,7 @@ export async function finishFollowUp(profile: Profile, leadId: string): Promise<
 
 /** "I contacted them" / "They responded": what the user tells Scout, never verified */
 export async function logInteraction(profile: Profile, leadId: string, kind: "contact" | "response"): Promise<CrmResult> {
+  if (!leadScoutEnabled()) return OFF;
   const current = await getCrmLead(profile.id, leadId);
   if (!current) return NOT_FOUND;
   await addLeadActivity(profile.id, leadId, kind === "contact" ? "contact_logged" : "response_logged", { userEntered: true });

@@ -29,12 +29,13 @@ import { getCurrentReplies, getLastReplyStyles } from "@/db/queries/replies";
 import type { Automation, AutomationRun, Profile } from "@/db/schema";
 import { isMissingSchemaError } from "@/db/schemaErrors";
 import { type AutomationEvent,matchConditions } from "@/lib/automations/rules";
-import { type AutomationAction, type AutomationActionResult, MAX_RUN_ATTEMPTS } from "@/lib/automations/types";
+import { type AutomationAction, type AutomationActionResult, LEAD_TRIGGERS, MAX_RUN_ATTEMPTS } from "@/lib/automations/types";
 import { effectiveLimits } from "@/lib/billing/plans";
 import { isValidTimeZone, zonedParts } from "@/lib/content/calendar";
+import { leadScoutEnabled } from "@/lib/features";
 import { advisesAgainstOutreach, matchedExclusion } from "@/lib/leads/intent";
 import { REPLY_STYLES, type ReplyStyle } from "@/lib/replies/styles";
-import { MODULE_LINK, type StrategyModule } from "@/lib/strategy/types";
+import { moduleLink } from "@/lib/strategy/types";
 import { currentStatus } from "@/lib/trends/lifecycle";
 import { currentPeriodStart } from "@/services/billing/budget";
 import { generateReplies } from "@/services/replies/generateReply";
@@ -94,6 +95,8 @@ export async function eventsFor(automation: Automation, now: Date, ids?: string[
   const limit = ENGINE.maxEventsPerAutomation;
   const pid = automation.profileId;
   const from = new Date(now.getTime() - ENGINE.dueLookbackDays * DAY);
+  // Day 66b1: with Lead Scout off, an automation kept on its triggers finds nothing (no lead is read)
+  if (LEAD_TRIGGERS.includes(automation.trigger) && !leadScoutEnabled()) return [];
   switch (automation.trigger) {
     case "new_opportunity":
       return (await opportunitiesAfter(pid, automation.cursorAt, limit, ids)).map((o) => ({
@@ -173,7 +176,7 @@ export async function eventsFor(automation: Automation, now: Date, ids?: string[
       const { today } = await localDay(pid, now);
       const rows = await strategyTasksDue(pid, shiftDay(today, -2), today, limit, ids);
       return rows.map(({ task }) => {
-        const link = MODULE_LINK[task.module as StrategyModule];
+        const link = moduleLink(task.module, leadScoutEnabled());
         return {
           trigger: "strategy_task_due" as const,
           key: `task:${task.id}:${task.day}`,
@@ -212,6 +215,7 @@ export async function replyStyles(profileId: string): Promise<[ReplyStyle, Reply
 async function prepareReplyDraft(profile: Profile, event: AutomationEvent): Promise<AutomationActionResult> {
   let opportunityId = event.entityId;
   if (event.entityType === "lead") {
+    if (!leadScoutEnabled()) return { action: "ai_reply_draft", status: "skipped", note: "Lead Scout is off" };
     const lead = await getLead(profile.id, event.entityId);
     if (!lead) return { action: "ai_reply_draft", status: "skipped", note: "lead not found" };
     // Day 62.1: Lead Scout's advice (monitor, don't engage, solved) and the user's exclusions hold here too
@@ -271,6 +275,7 @@ async function runAction(action: AutomationAction, ctx: { profile: Profile; auto
       return (await setOpportunityStatus(profile.id, event.entityId, "saved")) ? { action, status: "done" } : { action, status: "skipped", note: "opportunity gone" };
     case "save_lead":
       if (event.entityType !== "lead") return { action, status: "skipped", note: "not a lead" };
+      if (!leadScoutEnabled()) return { action, status: "skipped", note: "Lead Scout is off" };
       return (await setLeadSaved(profile.id, event.entityId, true)) ? { action, status: "done" } : { action, status: "skipped", note: "lead gone" };
     case "ai_reply_draft":
       if (event.entityType !== "opportunity" && event.entityType !== "lead") return { action, status: "skipped", note: "nothing to reply to" };

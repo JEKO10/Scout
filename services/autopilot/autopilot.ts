@@ -23,6 +23,7 @@ import {
   type CompletedVia,
   goalTopics,
   isCompetitorStep,
+  isLeadStep,
   isOpen,
   parseCustomGoal,
   type PlanAction,
@@ -53,7 +54,7 @@ import {
 import { cardAnchor } from "@/lib/briefing/briefing";
 import { studioHref } from "@/lib/competitors/analysis";
 import { isValidTimeZone, zonedParts } from "@/lib/content/calendar";
-import { competitorIntelligenceEnabled, COMPETITORS_OFF } from "@/lib/features";
+import { competitorIntelligenceEnabled, COMPETITORS_OFF, LEAD_SCOUT_OFF, leadScoutEnabled } from "@/lib/features";
 import { matchPreference } from "@/lib/scout/replyPreferences";
 import { isPromotable } from "@/lib/trends/lifecycle";
 import { track } from "@/services/analytics/track";
@@ -156,7 +157,7 @@ async function computeSteps(profile: Profile, template: AutopilotTemplate, focus
       hasBrain: Boolean(resolveScoutBrain(profile)),
       xMissing: x.enabled && !x.connection,
       watchlist,
-      leads: leads.total,
+      leads: leadScoutEnabled() ? leads.total : null,
       peers: competitorIntelligenceEnabled() ? peers : null,
       hasStrategy: Boolean(strategy),
     },
@@ -225,10 +226,11 @@ async function factsFor(profile: Profile, plan: AutopilotPlan, now: Date): Promi
   // Whether a competitor insight still holds is checked only while it can still be acted on
   const openPlan = plan.status === "draft" || plan.status === "active" || plan.status === "paused";
   const competitorsOff = !competitorIntelligenceEnabled();
+  const leadsOff = !leadScoutEnabled();
   const needsCompetitors = !competitorsOff && openPlan && plan.steps.some((s) => s.kind === "competitor_topic" && !s.skippedAt && !s.doneAt);
 
   const [sources, decisions, published, newDrafts, setup, competitorRecs] = await Promise.all([
-    stepSources(profile.id, { leads: ids("lead"), conversations: ids("conversation"), drafts: ids("post"), experiments: ids("experiment") }),
+    stepSources(profile.id, { leads: leadsOff ? [] : ids("lead"), conversations: ids("conversation"), drafts: ids("post"), experiments: ids("experiment") }),
     getDecisions(profile.id, recordKeys),
     publishedKeys(profile.id, ids("post"), []),
     draftsCreatedSince(profile.id, since),
@@ -259,6 +261,7 @@ async function factsFor(profile: Profile, plan: AutopilotPlan, now: Date): Promi
     setup,
     competitorRecs,
     competitorsOff,
+    leadsOff,
   };
 }
 
@@ -337,6 +340,8 @@ async function describePlanWithFacts(profile: Profile, plan: AutopilotPlan, now:
       facts: step.facts,
       // Day 65: a step kept from when comparing accounts was on says nothing of what it found
       ...(facts.competitorsOff && isCompetitorStep(step.kind) ? { title: "Compare with other accounts", href: null, reason: COMPETITORS_OFF, facts: [] } : {}),
+      // Day 66b1: the same for a step kept from when Lead Scout was on (no author, no link to Lead Scout or the CRM)
+      ...(facts.leadsOff && isLeadStep(step.kind) ? { title: "Find possible customers", href: null, reason: LEAD_SCOUT_OFF, facts: [] } : {}),
       status: state.status,
       detail: state.detail,
       via: state.via ?? null,
@@ -447,7 +452,7 @@ async function loadTeam(profile: Profile, plan: AutopilotPlan, view: PlanView, f
       id: view.id,
       status: view.status,
       template: view.template,
-      steps: view.steps.filter((s) => !facts.competitorsOff || !isCompetitorStep(s.kind)).map((s) => ({
+      steps: view.steps.filter((s) => (!facts.competitorsOff || !isCompetitorStep(s.kind)) && (!facts.leadsOff || !isLeadStep(s.kind))).map((s) => ({
         id: s.id,
         kind: s.kind,
         role: s.role,

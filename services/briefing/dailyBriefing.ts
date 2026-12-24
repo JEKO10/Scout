@@ -27,6 +27,7 @@ import {
   selectPriorities,
 } from "@/lib/briefing/briefing";
 import { guidanceLine } from "@/lib/content/patterns";
+import { leadScoutEnabled } from "@/lib/features";
 import { formatRelative } from "@/lib/format";
 import { createInsight, type FusionContext, GOAL_LANE, type GrowthGoal, type Insight, insightFor, orderForGoal } from "@/lib/fusion/fusion";
 import type { InboxItem } from "@/lib/inbox/types";
@@ -178,7 +179,9 @@ async function missionLanes(
     const lane = laneOf(p);
     if (lane) byLane.set(lane, [...(byLane.get(lane) ?? []), p]);
   }
-  const empty = MISSION_LANES.filter((lane) => !byLane.has(lane));
+  // Day 66b1: with Lead Scout off, an empty Convert lane isn't shown (it could only point to Lead Scout); a stored priority still is
+  const leadsOn = leadScoutEnabled();
+  const empty = MISSION_LANES.filter((lane) => !byLane.has(lane) && (leadsOn || lane !== "convert"));
   const need = (lane: MissionLane) => empty.includes(lane);
   // Day 63: trends only when a lane has a topic they could support (one read)
   const pendingItem = (p: PriorityView) => (p.status === "pending" ? byKey.get(p.key) : undefined);
@@ -217,6 +220,7 @@ async function missionLanes(
   const rows = MISSION_LANES.flatMap((lane): MissionLaneView[] => {
     const inLane = byLane.get(lane);
     if (!inLane) {
+      if (!need(lane)) return [];
       const { insight = null, ...empty } = emptyFor(lane);
       return [{ lane, label: LANE_LABEL[lane], priority: null, empty, insight }];
     }

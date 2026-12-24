@@ -6,6 +6,7 @@ import { z } from "zod";
 import { addLeadActivity } from "@/db/queries/crm";
 import { ensureLeadOpportunity, getLead } from "@/db/queries/leads";
 import { requireProfile } from "@/lib/auth/session";
+import { LEAD_SCOUT_OFF, leadScoutEnabled } from "@/lib/features";
 import { track } from "@/services/analytics/track";
 import {
   addNote,
@@ -22,6 +23,7 @@ import {
 import { type LeadProfileInput, saveIcp, suggestIcp } from "@/services/leads/icp";
 
 // Lead Scout: every action is for the signed-in user; queries check ownership.
+// Day 66b1: with Lead Scout off, services/leads refuse everything but deleting.
 
 const idSchema = z.uuid();
 
@@ -59,6 +61,7 @@ export async function setLeadSavedAction(id: string, saved: boolean): Promise<Cr
 export async function startLeadReplyAction(id: string): Promise<{ ok: true; href: string } | { ok: false; message: string }> {
   if (!idSchema.safeParse(id).success) return { ok: false, message: "Lead not found." };
   const { profile } = await requireProfile();
+  if (!leadScoutEnabled()) return { ok: false, message: LEAD_SCOUT_OFF };
   const lead = await getLead(profile.id, id);
   if (!lead) return { ok: false, message: "Lead not found." };
   const opportunityId = await ensureLeadOpportunity(profile.id, lead);
@@ -72,6 +75,7 @@ export async function startLeadReplyAction(id: string): Promise<{ ok: true; href
 export async function leadOpenedAction(id: string): Promise<void> {
   if (!idSchema.safeParse(id).success) return;
   const { profile } = await requireProfile();
+  if (!leadScoutEnabled()) return;
   if (await getLead(profile.id, id)) {
     // Opened, not contacted: the timeline says exactly that
     await addLeadActivity(profile.id, id, "x_opened");

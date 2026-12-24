@@ -39,6 +39,16 @@ export const MODULE_LINK: Record<StrategyModule, { href: string; label: string }
 };
 
 /**
+ * Day 66b1: where a task's module links. While Lead Scout is off, a "leads"
+ * task links to the growth plan instead of the CRM. Pure: server callers
+ * pass leadScoutEnabled().
+ */
+export function moduleLink(module: string, leadsOn: boolean): { href: string; label: string } | undefined {
+  if (module === "leads" && !leadsOn) return { href: "/strategy", label: "Growth Strategy" };
+  return MODULE_LINK[module as StrategyModule];
+}
+
+/**
  * One verified observation the strategy may cite. Numbers are computed by
  * Scout from stored data; the AI only references the ID.
  */

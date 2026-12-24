@@ -11,6 +11,9 @@ export const AUTOMATION_TRIGGERS = [
 ] as const;
 export type AutomationTrigger = (typeof AUTOMATION_TRIGGERS)[number];
 
+/** Day 66b1: triggers that only fire from Lead Scout and its CRM (off while Lead Scout is off) */
+export const LEAD_TRIGGERS: readonly AutomationTrigger[] = ["high_intent_lead", "followup_due"];
+
 export const AUTOMATION_ACTIONS = [
   /** In-app notification (unread until opened) */
   "notify",

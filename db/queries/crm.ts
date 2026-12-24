@@ -11,6 +11,7 @@ import {
   leadNotesTable,
   leadsTable,
 } from "@/db/schema";
+import { leadScoutEnabled } from "@/lib/features";
 import type { LeadStatus } from "@/lib/leads/crm";
 import type { LeadIntent } from "@/lib/leads/types";
 
@@ -74,6 +75,8 @@ export async function getCrmLead(
   profileId: string,
   id: string,
 ): Promise<{ lead: Lead; notes: LeadNote[]; activities: LeadActivity[] } | null> {
+  // Day 66b1: the read behind /crm/[id] (which 404s without it) and every CRM change; off, nothing is read
+  if (!leadScoutEnabled()) return null;
   const [lead] = await db.select().from(leadsTable).where(and(eq(leadsTable.id, id), eq(leadsTable.profileId, profileId)));
   if (!lead) return null;
   const [notes, activities] = await Promise.all([

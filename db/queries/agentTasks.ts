@@ -17,6 +17,7 @@ import {
 import type { AgentBrief, AgentTaskStatus, AgentTaskType } from "@/lib/autopilot/tasks";
 import { STALE_RUNNING_SECONDS, TASK_HISTORY_LIMIT } from "@/lib/autopilot/tasks";
 import type { SpecialistRole } from "@/lib/autopilot/team";
+import { leadScoutEnabled } from "@/lib/features";
 
 import { actionableLeadSql, noDismissedAuthorSql } from "./leads";
 
@@ -148,7 +149,9 @@ export async function draftFromRun(profileId: string, topic: string, from: Date,
 
 // ---- Sources (read only) -----------------------------------------------------------
 
+// Day 66b1: with Lead Scout off, no lead is a source: a lead brief can't start or run, and a stored one shows as unavailable
 export async function getLeadForBrief(profileId: string, id: string) {
+  if (!leadScoutEnabled()) return undefined;
   const [row] = await db.select().from(leadsTable).where(and(eq(leadsTable.profileId, profileId), eq(leadsTable.id, id)));
   if (!row) return undefined;
   const [[notes], [conversations]] = await Promise.all([
@@ -175,6 +178,7 @@ export async function conversationTopics(profileId: string, since: Date, limit =
 
 /** Day 62: "high" counts actionable high-intent leads only (lib/leads/intent isActionable), as Home does */
 export async function leadIntentTotals(profileId: string, now: Date) {
+  if (!leadScoutEnabled()) return { total: 0, high: 0 };
   const [row] = await db
     .select({ total: count(), high: sql<number>`count(*) filter (where ${actionableLeadSql(now)} and ${noDismissedAuthorSql(profileId, now)})::int` })
     .from(leadsTable)
@@ -195,7 +199,7 @@ export async function trendLabels(profileId: string, ids: string[]): Promise<Map
 
 /** The user's leads that still exist and weren't removed from X, with their handles */
 export async function availableLeadHandles(profileId: string, ids: string[]): Promise<Map<string, string>> {
-  if (!ids.length) return new Map();
+  if (!ids.length || !leadScoutEnabled()) return new Map();
   const rows = await db
     .select({ id: leadsTable.id, handle: leadsTable.authorHandle })
     .from(leadsTable)

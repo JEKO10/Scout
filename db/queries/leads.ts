@@ -12,6 +12,7 @@ import {
   type ScoutCandidate,
   scoutCandidatesTable,
 } from "@/db/schema";
+import { leadScoutEnabled } from "@/lib/features";
 import type { ConversationLeadState } from "@/lib/inbox/assemble";
 import { type AuthorHistory, DISMISSED_AUTHOR_DAYS, LEAD_TIMING_HOURS } from "@/lib/leads/intent";
 import type { LeadIntent, LeadProfile } from "@/lib/leads/types";
@@ -195,6 +196,8 @@ export async function getLead(profileId: string, id: string): Promise<Lead | und
 
 /** The lead an opportunity came from, if any (for lead-aware reply drafts) */
 export async function getLeadByOpportunity(profileId: string, opportunityId: string): Promise<Lead | undefined> {
+  // Day 66b1: a reply is written as for any conversation while Lead Scout is off (no lead context in the prompt)
+  if (!leadScoutEnabled()) return undefined;
   const [row] = await db
     .select()
     .from(leadsTable)

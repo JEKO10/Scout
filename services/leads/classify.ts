@@ -10,6 +10,7 @@ import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
 import { MAX_OUTPUT_TOKENS, outputOrNull } from "@/lib/ai/limits";
 import { withUntrustedRule } from "@/lib/ai/untrusted";
 import { effectiveLimits } from "@/lib/billing/plans";
+import { leadScoutEnabled } from "@/lib/features";
 import { APPROACH_DETAIL, assessJudgment, ENGAGEMENT_APPROACHES, LEAD_SIGNALS, type LeadJudgment, SPEAKERS, type StoredBreakdown } from "@/lib/leads/intent";
 import { type LeadProfile, leadScore, recencyPoints } from "@/lib/leads/types";
 import { recordAiUsage } from "@/services/ai/usage";
@@ -83,6 +84,8 @@ export type LeadCheckStats = { checked: number; leads: number; high: number; ski
  * are paid from the scoring budget and capped per scan by the plan.
  */
 export async function classifyLeads(profile: Profile, scoutRunId: string): Promise<LeadCheckStats> {
+  // Day 66b1: off, no post is read for buying intent and no AI call is made
+  if (!leadScoutEnabled()) return { checked: 0, leads: 0, high: 0, skippedReason: "Lead Scout is off" };
   const icp = profile.leadProfile;
   if (!icp) return { checked: 0, leads: 0, high: 0, skippedReason: "No customer profile yet" };
 

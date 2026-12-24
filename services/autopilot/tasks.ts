@@ -51,7 +51,7 @@ import {
 import type { SpecialistRole } from "@/lib/autopilot/team";
 import { type AutopilotTemplate, GOAL_LABEL, OPEN_STATUSES } from "@/lib/autopilot/types";
 import { evidenceText } from "@/lib/content/patterns";
-import { competitorIntelligenceEnabled } from "@/lib/features";
+import { competitorIntelligenceEnabled, leadScoutEnabled } from "@/lib/features";
 import { assessmentOf } from "@/lib/leads/intent";
 import { matchPreference } from "@/lib/scout/replyPreferences";
 import { isPromotable } from "@/lib/trends/lifecycle";
@@ -391,7 +391,7 @@ async function describe(profile: Profile, tasks: AgentTask[], now: Date): Promis
     const plan = t.planId ? plans.get(t.planId) : undefined;
     const sourceAvailable =
       src?.kind === "trend" ? trends.has(src.id) : src?.kind === "lead" ? !leadGone : src?.kind === "plan" ? plans.has(src.id) : Boolean(src);
-    const brief = t.result ? visibleBrief(t.result, { trends: goneTrends, leadGone, competitors: !competitorIntelligenceEnabled() }) : null;
+    const brief = t.result ? visibleBrief(t.result, { trends: goneTrends, leadGone, competitors: !competitorIntelligenceEnabled(), leads: !leadScoutEnabled() }) : null;
     const briefHidden = Boolean(t.result) && !brief;
     const uncertain = isUncertain({ type: t.type, status, draftId: t.draftId });
     // Closed by the user after an unknown outcome: still unknown, but nothing left to resolve

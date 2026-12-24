@@ -19,6 +19,7 @@ import { listAutomations } from "@/db/queries/automations";
 import type { GrowthExperiment, GrowthPlanTask } from "@/db/schema";
 import { isMissingSchemaError, missingSchemaMessage } from "@/db/schemaErrors";
 import { requireProfile } from "@/lib/auth/session";
+import { leadScoutEnabled } from "@/lib/features";
 import { CONFIDENCE_LABEL } from "@/lib/growth/analyze";
 import { citableEvidence, planDays } from "@/lib/strategy/plan";
 import {
@@ -197,7 +198,8 @@ function ExperimentCard({
 }
 
 function TaskCard({ task, days }: { task: GrowthPlanTask; days: { value: string; label: string }[] }) {
-  const link = MODULE_LINK[task.module as StrategyModule];
+  // Day 66b1: no link to the CRM while Lead Scout is off (this page is the plan already)
+  const link = task.module === "leads" && !leadScoutEnabled() ? undefined : MODULE_LINK[task.module as StrategyModule];
   return (
     <li className="strategy-task" data-status={task.status}>
       <div className="strategy-task-main">
@@ -526,7 +528,7 @@ async function Strategy({ searchParams }: { searchParams: PageProps<"/strategy">
                   Milestone: {week.milestone} · Measure: {week.measure.join(", ")}
                 </p>
                 <p className="strategy-task-meta">
-                  {week.modules.map((module) => (
+                  {week.modules.filter((module) => module !== "leads" || leadScoutEnabled()).map((module) => (
                     <Link key={module} href={MODULE_LINK[module].href} className="text-link">
                       {MODULE_LINK[module].label}
                     </Link>

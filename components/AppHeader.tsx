@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 import { requireProfile } from "@/lib/auth/session";
 import { effectiveLimits } from "@/lib/billing/plans";
-import { competitorIntelligenceEnabled } from "@/lib/features";
+import { competitorIntelligenceEnabled, leadScoutEnabled } from "@/lib/features";
 
 import { AppNav, NavLinks } from "./AppNav";
 import { FeedbackButton } from "./feedback/FeedbackButton";
@@ -21,6 +21,7 @@ async function PlanNav() {
     <AppNav
       showInternal={effectiveLimits(profile.plan, profile.usageLimitOverrides).maxBrainEvalRunsPerMonth > 0}
       showCompetitors={competitorIntelligenceEnabled()}
+      showLeads={leadScoutEnabled()}
     />
   );
 }

@@ -16,7 +16,7 @@ import {
   leadsTable,
   watchlistAccountsTable,
 } from "@/db/schema";
-import { competitorIntelligenceEnabled } from "@/lib/features";
+import { competitorIntelligenceEnabled, leadScoutEnabled } from "@/lib/features";
 import { type ValidExperiment, type ValidTask, withoutPeerEvidence } from "@/lib/strategy/plan";
 import type { StrategyContent, StrategyEvidence } from "@/lib/strategy/types";
 
@@ -31,14 +31,17 @@ export async function getStrategyModuleCounts(profileId: string, now: Date) {
   const in7 = new Date(now.getTime() + 7 * 86_400_000);
   const ago30 = new Date(now.getTime() - 30 * 86_400_000);
   const [leads, drafts, trends, watched] = await Promise.all([
-    db
-      .select({
-        // Day 62: actionable only (recent, open, worth reaching out to), as Home counts them
-        highIntentNew: sql<number>`count(*) filter (where ${actionableLeadSql(now)} and ${noDismissedAuthorSql(profileId, now)} and ${leadsTable.status} = 'new')::int`,
-        total: count(),
-      })
-      .from(leadsTable)
-      .where(eq(leadsTable.profileId, profileId)),
+    // Day 66b1: with Lead Scout off, a plan sees no leads
+    !leadScoutEnabled()
+      ? []
+      : db
+          .select({
+            // Day 62: actionable only (recent, open, worth reaching out to), as Home counts them
+            highIntentNew: sql<number>`count(*) filter (where ${actionableLeadSql(now)} and ${noDismissedAuthorSql(profileId, now)} and ${leadsTable.status} = 'new')::int`,
+            total: count(),
+          })
+          .from(leadsTable)
+          .where(eq(leadsTable.profileId, profileId)),
     db
       .select({
         ready: sql<number>`count(*) filter (where ${contentDraftsTable.status} = 'ready' and ${contentDraftsTable.publishedConfirmedAt} is null)::int`,

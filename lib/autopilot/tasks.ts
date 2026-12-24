@@ -414,11 +414,13 @@ export function leadBrief(input: LeadInputs): AgentBrief {
  * taken out. A lead brief whose lead is gone or removed from X is not
  * shown at all (null).
  */
-export function visibleBrief(brief: AgentBrief, gone: { trends: Set<string>; leadGone: boolean; competitors?: boolean }): AgentBrief | null {
-  if (brief.kind === "lead" && gone.leadGone) return null;
+export function visibleBrief(brief: AgentBrief, gone: { trends: Set<string>; leadGone: boolean; competitors?: boolean; leads?: boolean }): AgentBrief | null {
+  // Day 66b1: Lead Scout off: no lead brief, and no fact from Lead Scout or the CRM in another brief
+  if (brief.kind === "lead" && (gone.leadGone || gone.leads)) return null;
   // Day 65: a research brief kept from when comparing accounts was on: those facts, and what rested on them, aren't shown
   const competitor = (text: string) => brief.kind === "research" && /\bcompetitor (intelligence|evidence)\b/i.test(text);
-  const hidden = (i: BriefItem) => Boolean(gone.competitors) && (i.ref?.type === "competitor" || competitor(i.text));
+  const hidden = (i: BriefItem) =>
+    (Boolean(gone.competitors) && (i.ref?.type === "competitor" || competitor(i.text))) || (Boolean(gone.leads) && (i.ref?.type === "lead" || i.ref?.type === "crm"));
   return {
     ...brief,
     sections: brief.sections

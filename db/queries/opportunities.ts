@@ -14,6 +14,7 @@ import {
   socialAccountsTable,
   watchlistAccountsTable,
 } from "@/db/schema";
+import { leadScoutEnabled } from "@/lib/features";
 import { type Engagement, liveScore, rankOpportunities } from "@/lib/opportunities/radar";
 
 /**
@@ -166,10 +167,13 @@ export async function getRadarContext(
       .select({ runId: scoutCandidatesTable.runId, platformPostId: scoutCandidatesTable.platformPostId, metrics: scoutCandidatesTable.metrics })
       .from(scoutCandidatesTable)
       .where(and(eq(scoutCandidatesTable.profileId, profileId), inArray(scoutCandidatesTable.platformPostId, postIds))),
-    db
-      .select({ opportunityId: leadsTable.opportunityId, platformPostId: leadsTable.platformPostId })
-      .from(leadsTable)
-      .where(and(eq(leadsTable.profileId, profileId), inArray(leadsTable.platformPostId, postIds))),
+    // Day 66b1: no "possible customer" mark while Lead Scout is off
+    leadScoutEnabled()
+      ? db
+          .select({ opportunityId: leadsTable.opportunityId, platformPostId: leadsTable.platformPostId })
+          .from(leadsTable)
+          .where(and(eq(leadsTable.profileId, profileId), inArray(leadsTable.platformPostId, postIds)))
+      : [],
   ]);
   const engagement = new Map<string, Engagement>();
   for (const o of opportunities) {

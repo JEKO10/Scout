@@ -228,6 +228,8 @@ test("deploy check: compliance jobs are a decision to confirm, not a fault, eith
     // Day 65: on in the tests' own environment, never in a deployment's
     COMPETITOR_INTELLIGENCE_ENABLED: "false",
     TREND_HISTORY_ENABLED: "false",
+    // Day 66b1: the same for Lead Scout
+    LEAD_SCOUT_ENABLED: "false",
   };
   const script = [TSX, "scripts/ops/check-deploy-config.ts"];
   for (const value of ["true", "false"]) {
@@ -237,7 +239,7 @@ test("deploy check: compliance jobs are a decision to confirm, not a fault, eith
     assert.doesNotMatch(out, /secret-value|fakepw/);
   }
   assert.equal(run(script, { ...env, X_PUBLISHING_ENABLED: "true" }).code, 1, "publishing is still a fault");
-  for (const name of ["COMPETITOR_INTELLIGENCE_ENABLED", "TREND_HISTORY_ENABLED"]) assert.equal(run(script, { ...env, [name]: "true" }).code, 1, `${name} on is a fault`);
+  for (const name of ["COMPETITOR_INTELLIGENCE_ENABLED", "TREND_HISTORY_ENABLED", "LEAD_SCOUT_ENABLED"]) assert.equal(run(script, { ...env, [name]: "true" }).code, 1, `${name} on is a fault`);
 });
 
 // ---- 2. The sign-in packages --------------------------------------------------------------

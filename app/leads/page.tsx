@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { AppHeader } from "@/components/AppHeader";
@@ -14,6 +14,7 @@ import { authorHistory, getLeadCounts, getLeads } from "@/db/queries/leads";
 import { getRecentScoutRuns } from "@/db/queries/scoutRuns";
 import { requireProfile } from "@/lib/auth/session";
 import { effectiveLimits } from "@/lib/billing/plans";
+import { leadScoutEnabled } from "@/lib/features";
 import { formatRelative } from "@/lib/format";
 import { authorRelation, CUSTOMER_FIT_LABEL, LEAD_TIMING_LABEL, leadReading, matchedExclusion, UNKNOWN_NOTE } from "@/lib/leads/intent";
 import { LEAD_INTENTS, type LeadIntent } from "@/lib/leads/types";
@@ -40,6 +41,7 @@ export default function LeadsPage({ searchParams }: PageProps<"/leads">) {
 
 async function Leads({ searchParams }: { searchParams: PageProps<"/leads">["searchParams"] }) {
   const { profile } = await requireProfile();
+  if (!leadScoutEnabled()) notFound();
   if (!profile.onboardingCompleted) redirect("/onboarding");
   const params = await searchParams;
   const one = (value: string | string[] | undefined) => (typeof value === "string" ? value : "");

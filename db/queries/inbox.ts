@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 
 import db from "@/db";
 import {
@@ -21,6 +21,7 @@ import {
   opportunitiesTable,
   profilesTable,
 } from "@/db/schema";
+import { leadScoutEnabled } from "@/lib/features";
 import type { DeclineReason, InboxDecision, InboxItemType, RevisionKind } from "@/lib/inbox/types";
 import { liveScore, rankOpportunities } from "@/lib/opportunities/radar";
 import { MAX_LEARNING_PAUSES } from "@/lib/personalization/pauses";
@@ -91,6 +92,8 @@ export async function discoveryTopicName(profileId: string, id: string): Promise
  * from someone whose earlier lead the user dismissed.
  */
 export async function freshLeads(profileId: string, now: Date, hours: number, limit = 10) {
+  // Day 66b1: the one read behind lead cards on Home and the Convert lane
+  if (!leadScoutEnabled()) return [];
   return db
     // Day 50: with the Discovery topic it came from (its segment), for learned lead preferences
     .select({ ...getTableColumns(leadsTable), segment: discoveryTopicsTable.name })
@@ -160,6 +163,8 @@ export async function dueAutomationItems(profileId: string, now: Date, hours: nu
         eq(automationItemsTable.profileId, profileId),
         inArray(automationItemsTable.kind, ["reminder", "review"]),
         eq(automationItemsTable.status, "open"),
+        // Day 66b1: an item about a lead isn't offered on Home while Lead Scout is off
+        ...(leadScoutEnabled() ? [] : [ne(automationItemsTable.entityType, "lead")]),
         or(
           and(lte(automationItemsTable.dueAt, now), gte(automationItemsTable.dueAt, from)),
           and(isNull(automationItemsTable.dueAt), gte(automationItemsTable.createdAt, from)),
@@ -172,6 +177,7 @@ export async function dueAutomationItems(profileId: string, now: Date, hours: nu
 
 /** CRM follow-ups that are due (saved leads) */
 export async function dueFollowUps(profileId: string, now: Date, hours: number, limit = 10) {
+  if (!leadScoutEnabled()) return [];
   return db
     .select()
     .from(leadsTable)

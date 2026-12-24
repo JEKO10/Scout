@@ -1,0 +1,88 @@
+# Scout Roadmap (autopilot)
+
+Goal: paying users who come back daily, then public launch. Not feature count.
+"Day XX" labels are work units, not calendar days. Autopilot may finish several in one night.
+
+Status: `[ ]` todo · `[~]` partial · `[x]` done · `[-]` dropped (with reason)
+
+---
+
+## Owner gates (only the owner ticks these)
+
+- [ ] **G1 Owner info**: answers to Day 66 questions 1–11 (legal data, X Batch Compliance and Lead Scout policy, Vercel/Neon/OpenAI/X console checks, Neon Auth dev branch). Write answers in STATE.md "Owner notes" (never secrets).
+- [ ] **G2 Production deploy** authorized (Day 66 phases 6–7, done with the owner present, not by autopilot)
+- [ ] **G3 Real API spend** approved for internal testing and evals. Max budget: $____
+- [ ] **G4 First 2–3 beta testers** approved and invited (owner action)
+- [ ] **G5 Paddle Live** approved
+- [ ] **G6 New external service** approved (email provider, uptime monitor). Which: ____
+- [ ] **G7 Public launch** approved
+
+---
+
+## Track A: Private beta readiness
+
+- [ ] **Day 66b: Beta blockers** (may already be done in an interactive session: check git log and `docs/reports/day-66.md` first; if done, tick and move on)
+  - Lead Scout disabled for beta accounts, including indirect paths (Daily Mission "Convert", Autopilot, Scout Team, automations, scheduler), with regression tests
+  - Failed/timed-out/retried OpenAI requests release the reservation or charge actual cost, never the maximum; tests for each case
+  - Local autosave for drafts and text editing; drafts never in analytics or logs
+  - Home card long-word wrapping verified (or noted as needing owner browser check)
+- [ ] **Day 66c: Legal pages final text** · needs G1
+  - Fill placeholders from owner answers; keep "needs lawyer review" note where the owner asked for it
+- [ ] **Day 66d: Real Neon Auth verification on the dev branch** · needs G1
+  - User creation, email confirmation, sign-in, auth deletion on account delete, using the file path the owner provides (never print its contents)
+
+Day 66 phases 7–10 (production deploy, internal real-world testing, inviting testers) are owner-run sessions under G2–G4.
+
+## Track B: First value and conversion (no gates)
+
+- [ ] **Day 67: Billing readiness in sandbox**
+  - Founding plan defined in config (price set by owner; placeholder until then)
+  - Sandbox checkout, webhook idempotency, entitlement mapping, upgrade from beta grant to paid plan, cancellation and expiry
+  - Paddle Live stays off (G5). Tests for all webhook paths.
+- [ ] **Day 68: Onboarding to first value**
+  - Guided first run with a checklist (Brain → watchlist → first scan → first approved reply)
+  - Clearly labeled sample mission from synthetic data, shown before the first real scan
+  - Helpful empty states everywhere in the core flow
+  - Track time to first useful recommendation
+- [ ] **Day 69: Content Quality Gate**
+  - Deterministic checks on every draft: X length limits, banned AI-isms list, repetition, duplicate of recent drafts, unsupported claims flagged
+  - Optional structured AI self-check behind a flag (off; mocked in tests)
+  - Fixtures and unit tests
+- [ ] **Day 70: Voice and style learning from decisions**
+  - Learn from approve, edit and decline: edits become stored style preferences (minimal data, no raw third-party text kept longer than retention rules allow)
+  - Offline eval harness with local fixtures. Real-model eval runs only under G3.
+- [ ] **Day 71: Approval Inbox speed**
+  - Keyboard shortcuts, batch approve/decline, undo
+  - "Open reply on X" via web intent link so the user posts manually; no API posting
+  - Mobile at 375px
+- [ ] **Day 72: API cost and performance audit**
+  - Compare per-operation estimates in code with actual request shapes (tokens, calls), including `LEAD_CHECK_USD` and scoring reservations
+  - Caching of shared X data, cheaper model routing for low-risk steps behind a flag
+  - Write `docs/cost-model.md`. Do not change limits, prices or models in production config; propose changes to the owner.
+- [ ] **Day 73: Weekly Growth Review**
+  - In-app weekly summary: actions approved, replies copied/opened, available engagement, next week's focus
+  - Email-ready template and a provider interface with no provider active (G6 to activate)
+- [ ] **Day 74: Activation and retention analytics**
+  - D1/D3/D7 cohorts, activation funnel and top blockers in the internal beta overview
+  - Privacy-minimal, internal only
+- [ ] **Day 75: Landing and pricing rewrite**
+  - Lead with one outcome: "Every morning, the X conversations worth joining, with replies already written in your voice."
+  - Founding offer section, FAQ, waitlist. No fabricated testimonials, numbers or logos (clearly marked placeholders only).
+- [ ] **Day 76: Security and production QA (local)**
+  - Authorization tests across every route handler and server action, rate limits, security headers and CSP
+  - `npm audit` report (no automatic major upgrades); report-only scan for committed secrets
+- [ ] **Day 77: Public launch readiness (flags off)**
+  - Self-serve registration path behind `NEXT_PUBLIC_REGISTRATION_OPEN`
+  - Instagram waitlist button with click tracking (demand signal)
+  - `docs/launch-checklist.md`
+- [ ] **Day 78: Trend-to-Content and Hook Generator** (flag off)
+  - Reuse existing Trend Intelligence; only data allowed during beta (no historical aggregates while `TREND_HISTORY_ENABLED` is off)
+
+## Parking lot (only when Track A/B items are done or blocked)
+
+Local only, behind flags that are off, no external API calls.
+
+- [ ] **P1: Instagram feasibility research** (docs only): Graph API permissions, App Review, what is accessible for own vs others' accounts, rate limits, cost. Recommendation in `docs/research/instagram.md`. No Meta app creation, no code calling Meta.
+- [ ] **P2: Content Repurposing** prototype (flag off)
+- [ ] **P3: Video Script and Storyboard Studio** prototype (flag off)
+- [ ] **P4: Multi-agent coordination** design doc only (`docs/research/multi-agent.md`), including cost impact. Implementation needs owner approval.

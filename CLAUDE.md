@@ -92,3 +92,7 @@ When helping:
 - Do not unnecessarily abstract simple code.
 - Prefer readable, explicit TypeScript.
 - Challenge bad architectural decisions instead of blindly agreeing.
+
+## Autopilot mode
+
+When asked to run an autopilot cycle (headless via `scripts/autopilot.ps1`), follow `docs/AUTOPILOT.md`. In that mode the owner explicitly authorizes implementing full roadmap items, and the hard rules in `docs/AUTOPILOT.md` take precedence over everything else.

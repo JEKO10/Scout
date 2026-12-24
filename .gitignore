@@ -50,3 +50,6 @@ next-env.d.ts
 *.scoutbackup
 *.scoutbackup.manifest.json
 /prod-*/
+
+# Autopilot logs and stop file
+/.autopilot/

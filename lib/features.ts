@@ -34,3 +34,8 @@ export function leadScoutEnabled(): boolean {
 }
 
 export const LEAD_SCOUT_OFF = "Lead Scout isn't available right now.";
+
+/** Day 67: selling the founding plan (lib/billing/founding.ts). Off, nobody new can buy it; who has it keeps it. */
+export function foundingPlanEnabled(): boolean {
+  return process.env.FOUNDING_PLAN_ENABLED === "true";
+}

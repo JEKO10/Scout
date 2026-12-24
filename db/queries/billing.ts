@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, gte, inArray, lte, notInArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, notInArray, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 
 import db from "@/db";
@@ -53,24 +53,37 @@ type SubscriptionValues = Omit<typeof billingSubscriptionsTable.$inferInsert, "i
 
 /**
  * One atomic write (a Neon batch runs as a single transaction): the
- * subscription's new state, the user's plan when it changes, and the event
- * marked as handled. If any part fails, none of it is kept and Paddle retries.
- * An older state never replaces a newer one, even if two arrive at once.
+ * subscription's new state, the user's plan, and the event marked as handled.
+ * If any part fails, none of it is kept and Paddle retries. An older state
+ * never replaces a newer one, even if two arrive at once.
+ *
+ * Day 67: the plan is worked out here, from the subscriptions as stored,
+ * while the profile row is locked. So webhooks handled at the same time wait
+ * for each other and whichever finishes last leaves the right plan. It's the
+ * best plan among subscriptions still granting access, Free when none does.
+ * Returns the new plan if it changed, else null.
  */
 export async function saveSubscriptionState({
   subscription,
-  profilePlan,
   event,
 }: {
   subscription: SubscriptionValues;
-  profilePlan: { profileId: string; plan: PlanId } | null;
   event: EventValues | null;
-}): Promise<void> {
+}): Promise<PlanId | null> {
   // The owner is fixed at creation; later states only update the rest
   const changes: Partial<SubscriptionValues> = { ...subscription };
   delete changes.profileId;
   delete changes.paddleSubscriptionId;
-  const queries: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
+  const { profileId } = subscription;
+  // The plan enum is ordered by what a plan includes (free, starter, pro)
+  const paidPlan = sql<PlanId>`coalesce((
+    select b."plan" from "billing_subscriptions" b
+    where b."profileId" = ${profileId} and b."status" in ('active', 'trialing', 'past_due') and b."plan" is not null
+    order by b."plan" desc limit 1
+  ), 'free')`;
+  const recordEvent: BatchItem<"pg">[] = event ? [db.insert(paddleWebhookEventsTable).values(event).onConflictDoNothing()] : [];
+  const [, , changed] = await db.batch([
+    db.select({ id: profilesTable.id }).from(profilesTable).where(eq(profilesTable.id, profileId)).for("update"),
     db
       .insert(billingSubscriptionsTable)
       .values(subscription)
@@ -79,18 +92,15 @@ export async function saveSubscriptionState({
         set: changes,
         setWhere: lte(billingSubscriptionsTable.lastEventAt, subscription.lastEventAt),
       }),
-  ];
-  if (profilePlan) {
-    queries.push(
-      db
-        .update(profilesTable)
-        .set({ plan: profilePlan.plan })
-        // Internal accounts are never changed by billing, even in a race
-        .where(and(eq(profilesTable.id, profilePlan.profileId), inArray(profilesTable.plan, ["free", "starter", "pro"]))),
-    );
-  }
-  if (event) queries.push(db.insert(paddleWebhookEventsTable).values(event).onConflictDoNothing());
-  await db.batch(queries);
+    db
+      .update(profilesTable)
+      .set({ plan: paidPlan })
+      // Internal accounts are never changed by billing
+      .where(and(eq(profilesTable.id, profileId), inArray(profilesTable.plan, ["free", "starter", "pro"]), sql`${profilesTable.plan} is distinct from ${paidPlan}`))
+      .returning({ plan: profilesTable.plan }),
+    ...recordEvent,
+  ]);
+  return changed[0]?.plan ?? null;
 }
 
 /** Where billing alerts go: the Slack channels connected by internal accounts */

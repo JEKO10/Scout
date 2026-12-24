@@ -13,12 +13,15 @@ export function SubscriptionActions({
   planLabel,
   scheduledEndLabel,
   periodEndLabel,
+  afterEnd,
   canCancel,
 }: {
   planLabel: string;
   /** Set when a cancellation is already scheduled */
   scheduledEndLabel: string | null;
   periodEndLabel: string | null;
+  /** What the account moves to when the paid period ends */
+  afterEnd: string;
   canCancel: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -81,9 +84,9 @@ export function SubscriptionActions({
             <strong>
               You keep {planLabel} until {periodEndLabel ?? "the end of this billing period"}.
             </strong>{" "}
-            Then your account moves to Free.
+            {afterEnd}
           </li>
-          <li>Nothing is deleted: your watchlist, Scout Brain and history stay. Free limits apply after that date.</li>
+          <li>Nothing is deleted: your watchlist, Scout Brain and history stay.</li>
           <li>You can change your mind until then with &quot;Keep my subscription&quot;.</li>
         </ul>
       </ConfirmDialog>

@@ -5,11 +5,15 @@ import { Suspense } from "react";
 
 import { DeleteAccount } from "@/components/account/DeleteAccount";
 import { VerifyEmail } from "@/components/account/VerifyEmail";
+import { ManageBillingButton } from "@/components/billing/ManageBillingButton";
 import { LegalPage } from "@/components/marketing/LegalPage";
 import { getOpenGrant } from "@/db/queries/betaGrants";
+import { getSubscriptionsForProfile } from "@/db/queries/billing";
 import { getStoredProfileByUserId } from "@/db/queries/profiles";
 import { requireUser } from "@/lib/auth/session";
-import { grantState } from "@/lib/beta/access";
+import { resolveAccess } from "@/lib/beta/access";
+import { isCheckoutOpen, readPaddleConfig } from "@/lib/paddle/config";
+import { lapsedBilling } from "@/services/beta/access";
 
 export const metadata: Metadata = { title: "Private beta", robots: { index: false } };
 
@@ -25,7 +29,12 @@ export default function NoAccessPage() {
 async function Status() {
   const user = await requireUser();
   const [grant, profile] = await Promise.all([getOpenGrant(user.id), getStoredProfileByUserId(user.id)]);
-  if (grant && grantState(grant, new Date()) === "active") redirect("/dashboard");
+  // The same rule as the way in: someone who pays outlives an expired invitation
+  if (resolveAccess(grant, user.id, profile?.plan ?? "free", new Date()).allowed) redirect("/dashboard");
+  const [billing, subscriptions] = profile ? await Promise.all([lapsedBilling(user.id), getSubscriptionsForProfile(profile.id)]) : [null, []];
+  const hasSubscription = subscriptions.some((s) => s.status !== "canceled");
+  // One that is paused is resumed, never doubled (prepareCheckout refuses it too)
+  const canStay = Boolean(billing?.mayBuy) && !hasSubscription && isCheckoutOpen(readPaddleConfig());
 
   // Never says whether an address was invited: only its owner, once verified, finds out
   if (!grant && !profile && !user.emailVerified) {
@@ -49,6 +58,17 @@ async function Status() {
           This email address doesn&apos;t have an invitation. If you were invited, sign in with the address the invitation was sent to, or{" "}
           <Link href="/contact">contact us</Link>.
         </p>
+      )}
+      {canStay && (
+        <p>
+          Your invitation has ended. You can keep using Scout with a paid plan: <Link href="/pricing">see plans</Link>.
+        </p>
+      )}
+      {billing && subscriptions.length > 0 && (
+        <>
+          <p>{hasSubscription ? "You still have a subscription. You can manage or cancel it in Paddle." : "Your past invoices and receipts are in Paddle."}</p>
+          <ManageBillingButton />
+        </>
       )}
       {profile && (
         <>

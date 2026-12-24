@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 
 import { getProfileByUserId } from "@/db/queries/profiles";
-import { getOptionalUser, requireProfile } from "@/lib/auth/session";
+import { getOptionalUser, requireBillingProfile, requireProfile } from "@/lib/auth/session";
 import { PLANS } from "@/lib/billing/plans";
 import { PaddleApiError, PaddleNotConfiguredError } from "@/lib/paddle/api";
 import { track } from "@/services/analytics/track";
@@ -33,6 +33,7 @@ function failure(error: unknown, fallback: string): { ok: false; message: string
 }
 
 const tierSchema = z.enum(["starter", "pro"]);
+const offerSchema = z.enum(["starter", "pro", "founding"]);
 
 /**
  * Before the Paddle overlay opens: the server picks the price and refuses a
@@ -41,9 +42,10 @@ const tierSchema = z.enum(["starter", "pro"]);
 export async function prepareCheckoutAction(
   tier: string,
 ): Promise<{ ok: true; priceId: string; email: string; binding: string } | { ok: false; message: string }> {
-  const parsed = tierSchema.safeParse(tier);
+  const parsed = offerSchema.safeParse(tier);
   if (!parsed.success) return { ok: false, message: "Unknown plan." };
-  const { user, profile } = await requireProfile();
+  const { user, profile, mayBuy } = await requireBillingProfile();
+  if (!mayBuy) return { ok: false, message: "Your access to the private beta has ended, so this account can't subscribe." };
   const result = await prepareCheckout(profile, parsed.data);
   if (!result.ok) return result;
   await track("checkout_started", { profileId: profile.id, props: { plan: parsed.data } });
@@ -52,7 +54,7 @@ export async function prepareCheckoutAction(
 
 /** Settings → Manage billing: a fresh, short-lived Paddle portal link */
 export async function openBillingPortalAction(): Promise<ActionResult> {
-  const { profile } = await requireProfile();
+  const { profile } = await requireBillingProfile();
   try {
     const url = await openBillingPortal(profile);
     if (!url) return { ok: false, message: "There's no billing account yet. Subscribe to a plan first." };

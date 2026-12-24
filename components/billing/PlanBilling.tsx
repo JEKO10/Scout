@@ -1,8 +1,9 @@
 import Link from "next/link";
 
+import { FOUNDING_PLAN } from "@/lib/billing/founding";
 import type { PlanId, UsageLimits } from "@/lib/billing/plans";
 import { PLANS } from "@/lib/billing/plans";
-import type { BillingOverview, SubscriptionSummary } from "@/services/billing/account";
+import type { AfterPaid, BillingOverview, SubscriptionSummary } from "@/services/billing/account";
 
 import { ManageBillingButton } from "./ManageBillingButton";
 import { SubscriptionActions } from "./SubscriptionActions";
@@ -28,6 +29,13 @@ function formatPrice(unitPrice: SubscriptionSummary["unitPrice"]): string | null
   }
 }
 
+/** What follows a paid plan; in the private beta the invitation may have run out meanwhile */
+const AFTER_PAID: Record<AfterPaid, string> = {
+  free: "Then your account moves to Free.",
+  free_starter: "Then you're back on the free Starter that comes with your beta invitation, until it ends.",
+  no_access: "Your beta invitation will be over by then, so your access to Scout ends too, unless you subscribe again.",
+};
+
 function statusLine(billing: BillingOverview): string {
   const { plan, subscription } = billing;
   const label = (id: PlanId | null) => (id ? PLANS[id].label : "your plan");
@@ -40,10 +48,10 @@ function statusLine(billing: BillingOverview): string {
   const ends = subscription.currentPeriodEndsAt && date.format(subscription.currentPeriodEndsAt);
   const change = subscription.scheduledChange;
   if (change?.action === "cancel") {
-    return `Canceled: ${label(subscription.plan)} stays active until ${date.format(change.effectiveAt)}, then you move to Free.`;
+    return `Canceled: ${label(subscription.plan)} stays active until ${date.format(change.effectiveAt)}. ${AFTER_PAID[billing.afterPaid]}`;
   }
   if (change?.action === "pause") {
-    return `Your subscription pauses on ${date.format(change.effectiveAt)}; you'll be on Free while it's paused.`;
+    return `Your subscription pauses on ${date.format(change.effectiveAt)}. ${AFTER_PAID[billing.afterPaid]}`;
   }
   if (change?.action === "resume") return `Your subscription resumes on ${date.format(change.effectiveAt)}.`;
   switch (subscription.status) {
@@ -95,6 +103,7 @@ export function PlanBilling({
         <p className="eyebrow">Plan &amp; billing</p>
         <h2 id="plan-title">
           {plan.label}
+          {granting && subscription.founding && <span className="plan-price"> · {FOUNDING_PLAN.label}</span>}
           {price && <span className="plan-price"> · {price}/month</span>}
         </h2>
         <p>{statusLine(billing)}</p>
@@ -164,6 +173,7 @@ export function PlanBilling({
               planLabel={PLANS[subscription.plan].label}
               scheduledEndLabel={scheduledEnd}
               periodEndLabel={subscription.currentPeriodEndsAt ? date.format(subscription.currentPeriodEndsAt) : null}
+              afterEnd={AFTER_PAID[billing.afterPaid]}
               canCancel={subscription.status !== "past_due"}
             />
           </div>

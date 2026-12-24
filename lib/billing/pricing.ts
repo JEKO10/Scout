@@ -5,6 +5,8 @@ import { type AutoScanSettings, PLANS, type UsageLimits } from "./plans";
 
 export type PricingTierId = "free" | "starter" | "pro";
 export type PaidTierId = Exclude<PricingTierId, "free">;
+/** Day 67: what a checkout can be opened for: a paid tier, or the founding price of one (./founding.ts) */
+export type OfferId = PaidTierId | "founding";
 
 export type PricingTier = {
   id: PricingTierId;
@@ -74,12 +76,31 @@ export function isPaidTier(value: unknown): value is PaidTierId {
   return value === "starter" || value === "pro";
 }
 
+export function isOffer(value: unknown): value is OfferId {
+  return value === "founding" || isPaidTier(value);
+}
+
 /** What the pricing page knows about the signed-in user's plan */
 export type PricingAccount = {
   /** The tier to mark "Your plan"; null for internal accounts without a subscription */
   currentTier: PricingTierId | null;
   /** A subscription granting access: paid tiers switch on it instead of a new checkout */
-  subscription: { plan: PaidTierId | null; changeBlockedBy: string | null } | null;
+  subscription: { plan: PaidTierId | null; founding: boolean; changeBlockedBy: string | null } | null;
+  /** Day 67: set while `currentTier` is the free Starter of a beta invitation: when it ends */
+  freeStarterUntil: Date | null;
   /** Internal (development) accounts are never billed: no checkout */
   internal: boolean;
+  /** Day 67: false when access was revoked: nothing is for sale to this account */
+  mayBuy: boolean;
 };
+
+/**
+ * Whether the page offers this account a checkout (null: signed out, asked to
+ * sign in first). The server decides again in prepareCheckout. Starter that
+ * came free with an invitation can be bought: that's how a tester stays.
+ */
+export function canSubscribe(account: PricingAccount | null, offer: OfferId): boolean {
+  if (!account) return true;
+  if (!account.mayBuy || account.internal || account.subscription) return false;
+  return account.currentTier !== offer || account.freeStarterUntil !== null;
+}

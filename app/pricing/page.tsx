@@ -9,9 +9,10 @@ import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { PricingPlans } from "@/components/pricing/PricingPlans";
 import { getProfileByUserId } from "@/db/queries/profiles";
 import { getOptionalUser } from "@/lib/auth/session";
-import { isPaidTier, PRICING_TIERS,type PricingAccount } from "@/lib/billing/pricing";
-import { countryFromHeader, isCheckoutOpen, readPaddleConfig } from "@/lib/paddle/config";
+import { canSubscribe, isOffer, isPaidTier, PRICING_TIERS, type PricingAccount } from "@/lib/billing/pricing";
+import { countryFromHeader, isCheckoutOpen, isFoundingOpen, readPaddleConfig } from "@/lib/paddle/config";
 import { ACCESS_STATUSES } from "@/lib/paddle/webhook";
+import { lapsedBilling } from "@/services/beta/access";
 import { getBillingOverview } from "@/services/billing/account";
 
 export const metadata: Metadata = {
@@ -52,6 +53,7 @@ async function Pricing({ searchParams }: { searchParams: PageProps<"/pricing">["
   const [{ plan }, requestHeaders, user] = await Promise.all([searchParams, headers(), getOptionalUser()]);
   const paddle = readPaddleConfig();
   const account = user ? await pricingAccount(user.id) : null;
+  const foundingOpen = isFoundingOpen(paddle);
 
   return (
     <PricingPlans
@@ -62,23 +64,29 @@ async function Pricing({ searchParams }: { searchParams: PageProps<"/pricing">["
       userId={user?.id ?? null}
       account={account}
       checkoutOpen={isCheckoutOpen(paddle)}
+      foundingOpen={foundingOpen}
       // A plan picked before sign-in: its checkout opens on return
-      resumePlan={isPaidTier(plan) && user && !account?.subscription && account?.currentTier !== plan ? plan : null}
+      resumePlan={isOffer(plan) && (plan !== "founding" || foundingOpen) && user && canSubscribe(account, plan) ? plan : null}
     />
   );
 }
 
-/** Read only: a signed-in user without a profile yet is simply on Free */
+/** Read only: a signed-in user without a profile yet is simply on Free; one whose access ended is on no plan */
 async function pricingAccount(userId: string): Promise<PricingAccount> {
   const profile = await getProfileByUserId(userId);
-  if (!profile) return { currentTier: "free", subscription: null, internal: false };
+  if (!profile) {
+    const lapsed = await lapsedBilling(userId);
+    return { currentTier: lapsed ? null : "free", subscription: null, freeStarterUntil: null, internal: false, mayBuy: lapsed?.mayBuy ?? true };
+  }
   const billing = await getBillingOverview(profile);
   const granting = billing.subscription && ACCESS_STATUSES.has(billing.subscription.status) ? billing.subscription : null;
   const subscriptionTier = granting?.plan && isPaidTier(granting.plan) ? granting.plan : null;
   return {
     currentTier: subscriptionTier ?? (profile.plan === "internal" ? null : profile.plan),
-    subscription: granting && { plan: subscriptionTier, changeBlockedBy: granting.changeBlockedBy },
+    subscription: granting && { plan: subscriptionTier, founding: granting.founding, changeBlockedBy: granting.changeBlockedBy },
+    freeStarterUntil: billing.freeStarterUntil,
     internal: profile.plan === "internal",
+    mayBuy: true,
   };
 }
 

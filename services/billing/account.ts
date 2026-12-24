@@ -1,10 +1,11 @@
 import "server-only";
 
-import { getFreeStarterEnd } from "@/db/queries/betaGrants";
+import { getFreeStarterEnd, getOpenGrant } from "@/db/queries/betaGrants";
 import { findGrantingSubscriptionSince, getSubscriptionsForProfile } from "@/db/queries/billing";
 import type { BillingSubscription, Profile } from "@/db/schema";
+import { resolveAccess } from "@/lib/beta/access";
 import type { PlanId } from "@/lib/billing/plans";
-import type { PaidTierId } from "@/lib/billing/pricing";
+import type { OfferId, PaidTierId } from "@/lib/billing/pricing";
 import {
   cancelSubscription as cancelInPaddle,
   createPortalSession,
@@ -13,14 +14,16 @@ import {
   updateSubscriptionPrice,
 } from "@/lib/paddle/api";
 import { createCheckoutBinding } from "@/lib/paddle/binding";
-import { isCheckoutOpen, readPaddleConfig } from "@/lib/paddle/config";
+import { isCheckoutOpen, isFoundingOpen, readPaddleConfig } from "@/lib/paddle/config";
 import { ACCESS_STATUSES, paddleSubscriptionSchema } from "@/lib/paddle/webhook";
 
-import { applySubscriptionState, PLAN_RANK } from "./paddleWebhook";
+import { applySubscriptionState, offerForPrice, PLAN_RANK } from "./paddleWebhook";
 
 export type SubscriptionSummary = {
   id: string;
   plan: PlanId | null;
+  /** Day 67: bought at the founding price; switching plans gives that price up */
+  founding: boolean;
   status: string;
   /** Recurring price in minor units and its currency, as Paddle reported it */
   unitPrice: { amount: string; currencyCode: string } | null;
@@ -30,12 +33,17 @@ export type SubscriptionSummary = {
   changeBlockedBy: string | null;
 };
 
+/** Day 67: where the user lands once a paid subscription ends */
+export type AfterPaid = "free" | "free_starter" | "no_access";
+
 export type BillingOverview = {
   /** The plan in effect */
   plan: PlanId;
   /** Day 65: Starter comes free with the beta invitation, until then (null: it doesn't) */
   freeStarterUntil: Date | null;
   subscription: SubscriptionSummary | null;
+  /** If the subscription ends with its current period: in the private beta that isn't always Free */
+  afterPaid: AfterPaid;
   /** Whether there's a Paddle customer to open the billing portal for */
   hasBillingAccount: boolean;
 };
@@ -64,19 +72,24 @@ function changeBlockedBy(subscription: BillingSubscription): string | null {
   return null;
 }
 
-export async function getBillingOverview(profile: Pick<Profile, "id" | "plan">): Promise<BillingOverview> {
-  const [subscriptions, freeStarterUntil] = await Promise.all([
+export async function getBillingOverview(profile: Pick<Profile, "id" | "plan" | "userId">): Promise<BillingOverview> {
+  const [subscriptions, freeStarterUntil, grant] = await Promise.all([
     getSubscriptionsForProfile(profile.id),
     profile.plan === "starter" ? getFreeStarterEnd(profile.id) : null,
+    getOpenGrant(profile.userId),
   ]);
   const chosen = pickSubscription(subscriptions);
+  const paidUntil = chosen?.scheduledChange ? new Date(chosen.scheduledChange.effectiveAt) : (chosen?.currentPeriodEndsAt ?? new Date());
+  const next = resolveAccess(grant, profile.userId, "free", paidUntil);
   return {
     plan: profile.plan,
     freeStarterUntil,
+    afterPaid: !next.allowed ? "no_access" : next.plan === "starter" ? "free_starter" : "free",
     hasBillingAccount: subscriptions.length > 0,
     subscription: chosen && {
       id: chosen.paddleSubscriptionId,
       plan: chosen.plan,
+      founding: offerForPrice(chosen.priceId) === "founding",
       status: chosen.status,
       unitPrice: chosen.unitPrice,
       currentPeriodEndsAt: chosen.currentPeriodEndsAt,
@@ -117,7 +130,7 @@ async function currentGranting(profileId: string): Promise<BillingSubscription |
  */
 export async function prepareCheckout(
   profile: Pick<Profile, "id" | "plan" | "userId">,
-  target: PaidTierId,
+  target: OfferId,
 ): Promise<BillingResult<{ priceId: string; binding: string }>> {
   const config = readPaddleConfig();
   if (!config.ok) return { ok: false, message: "Checkout isn't configured." };
@@ -125,12 +138,19 @@ export async function prepareCheckout(
   if (profile.plan === "internal") {
     return { ok: false, message: "Internal accounts aren't billed and can't subscribe." };
   }
-  if (await currentGranting(profile.id)) {
+  const current = pickSubscription(await getSubscriptionsForProfile(profile.id));
+  if (current && ACCESS_STATUSES.has(current.status)) {
     return { ok: false, message: "You already have a subscription. Switch plans instead of subscribing again." };
+  }
+  // Day 67: a paused one can resume and bill again; two would then have to be untangled
+  if (current) return { ok: false, message: "Your subscription is paused. Resume or cancel it in Manage billing instead of subscribing again." };
+  const priceId = config.config.priceIds[target];
+  if (!priceId || (target === "founding" && !isFoundingOpen(config))) {
+    return { ok: false, message: "The founding plan isn't available right now." };
   }
   return {
     ok: true,
-    priceId: config.config.priceIds[target],
+    priceId,
     // Signed and expiring: the webhook links the subscription only to this account
     binding: createCheckoutBinding({ userId: profile.userId, tier: target }),
   };

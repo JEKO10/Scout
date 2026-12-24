@@ -2,12 +2,16 @@
 // that need them. Only public values: the client-side token and price IDs are
 // meant for the browser. The server API key (PADDLE_API_KEY) never goes here.
 
+import { FOUNDING_PLAN } from "@/lib/billing/founding";
+import { foundingPlanEnabled } from "@/lib/features";
+
 export type PaddleEnvironment = "sandbox" | "production";
 
 export type PaddleClientConfig = {
   environment: PaddleEnvironment;
   token: string;
-  priceIds: { starter: string; pro: string };
+  /** `founding` is optional: null when it isn't set, or isn't a price of its own */
+  priceIds: { starter: string; pro: string; founding: string | null };
 };
 
 export type PaddleConfigResult =
@@ -43,12 +47,15 @@ export function readPaddleConfig(): PaddleConfigResult {
   if (!pro?.startsWith("pri_")) problems.push("NEXT_PUBLIC_PADDLE_PRO_PRICE_ID is missing or not a price ID (pri_…)");
 
   if (problems.length) return { ok: false, problems };
+  // Day 67: a wrong founding price only closes that offer, never the other plans
+  const founding = process.env.NEXT_PUBLIC_PADDLE_FOUNDING_PRICE_ID;
+  const foundingValid = founding?.startsWith("pri_") && founding !== starter && founding !== pro;
   return {
     ok: true,
     config: {
       environment: environment as PaddleEnvironment,
       token: token!,
-      priceIds: { starter: starter!, pro: pro! },
+      priceIds: { starter: starter!, pro: pro!, founding: foundingValid ? founding! : null },
     },
   };
 }
@@ -69,8 +76,23 @@ export function countryFromHeader(value: string | null): string | undefined {
  * Whether paid plans can be bought. Real payments need live Paddle billing;
  * Sandbox checkout is a developer tool, so on a deployed app it stays closed
  * (paid plans show as "coming soon") and only local development can use it.
+ *
+ * Day 67: live keys alone don't open it. Taking real money also needs
+ * PADDLE_LIVE_ENABLED=true (owner gate G5). Webhooks, the billing portal and
+ * cancellation never look at this: who already pays can always manage it.
  */
 export function isCheckoutOpen(config: PaddleConfigResult): boolean {
   if (!config.ok) return false;
-  return config.config.environment === "production" || process.env.NODE_ENV !== "production";
+  if (config.config.environment === "production") return process.env.PADDLE_LIVE_ENABLED === "true";
+  return process.env.NODE_ENV !== "production";
+}
+
+/**
+ * Day 67: whether the founding plan can be bought now. People who already
+ * bought it keep it whatever this says: the webhook goes by the price alone.
+ * Real money needs a price the owner has set, not the placeholder.
+ */
+export function isFoundingOpen(config: PaddleConfigResult, monthlyPriceUsd: number | null = FOUNDING_PLAN.monthlyPriceUsd): boolean {
+  if (!foundingPlanEnabled() || !config.ok || !config.config.priceIds.founding || !isCheckoutOpen(config)) return false;
+  return config.config.environment === "sandbox" || monthlyPriceUsd !== null;
 }

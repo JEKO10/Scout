@@ -4901,6 +4901,13 @@ textarea {
   padding: 0;
 }
 
+/* Founding offer (Day 67): one wide card above the plans */
+.pricing-founding {
+  min-height: 0;
+  margin-bottom: 20px;
+  border-color: var(--blue);
+}
+
 .pricing-badge-soon {
   background: var(--surface);
   color: var(--ink);

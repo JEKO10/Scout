@@ -10,7 +10,8 @@ export type BillingAlertKind =
   | "refund_canceled"
   | "adjustment"
   | "internal_purchase"
-  | "binding_mismatch";
+  | "binding_mismatch"
+  | "unknown_price";
 
 /**
  * Something about money needs a human: logged with a stable prefix (Vercel

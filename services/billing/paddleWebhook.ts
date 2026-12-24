@@ -7,9 +7,11 @@ import {
   recordPaddleEvent,
   saveSubscriptionState,
 } from "@/db/queries/billing";
-import { getStoredProfileById, getStoredProfileByUserId } from "@/db/queries/profiles";
+import { getStoredProfileByUserId } from "@/db/queries/profiles";
 import type { BillingSubscription } from "@/db/schema";
+import { FOUNDING_PLAN } from "@/lib/billing/founding";
 import type { PlanId } from "@/lib/billing/plans";
+import type { OfferId } from "@/lib/billing/pricing";
 import { cancelSubscription, getSubscription, isPaddleApiConfigured } from "@/lib/paddle/api";
 import { verifyCheckoutBinding } from "@/lib/paddle/binding";
 import { readPaddleConfig } from "@/lib/paddle/config";
@@ -41,13 +43,20 @@ export type WebhookOutcome =
 /** Plans in order of what they include; the best active subscription wins */
 export const PLAN_RANK: Record<PlanId, number> = { free: 0, starter: 1, pro: 2, internal: 3 };
 
-/** The Scout plan a Paddle price buys, by the configured price IDs */
-export function planForPrice(priceId: string | null | undefined): PlanId | null {
+/** What a Paddle price sells, by the configured price IDs. Whether it's still on sale doesn't matter here. */
+export function offerForPrice(priceId: string | null | undefined): OfferId | null {
   const config = readPaddleConfig();
   if (!config.ok || !priceId) return null;
   if (priceId === config.config.priceIds.starter) return "starter";
   if (priceId === config.config.priceIds.pro) return "pro";
+  if (priceId === config.config.priceIds.founding) return "founding";
   return null;
+}
+
+/** The Scout plan a Paddle price buys */
+export function planForPrice(priceId: string | null | undefined): PlanId | null {
+  const offer = offerForPrice(priceId);
+  return offer === "founding" ? FOUNDING_PLAN.plan : offer;
 }
 
 type EventRecord = { eventId: string; eventType: string; occurredAt: Date };
@@ -73,6 +82,9 @@ async function fetchCurrent(subscriptionId: string): Promise<{ state: PaddleSubs
  */
 export async function handlePaddleEvent(event: PaddleEvent): Promise<WebhookOutcome> {
   if (await hasPaddleEvent(event.event_id)) return "duplicate";
+  // Without the price IDs every price is unknown, and a new subscriber would pay for Free. Paddle retries instead
+  const config = readPaddleConfig();
+  if (!config.ok) throw new Error(`Paddle isn't configured: ${config.problems.join("; ")}`);
   const record: EventRecord = { eventId: event.event_id, eventType: event.event_type, occurredAt: new Date(event.occurred_at) };
 
   if (event.event_type.startsWith("adjustment.")) return handleAdjustment(event, record);
@@ -129,7 +141,7 @@ export async function applySubscriptionState(
       return "unmatched";
     }
     profileId = owner.id;
-    const bought = planForPrice(state.items[0]?.price?.id);
+    const bought = offerForPrice(state.items[0]?.price?.id);
     if (bought !== binding!.tier) {
       await billingAlert(
         "binding_mismatch",
@@ -165,18 +177,20 @@ export async function applySubscriptionState(
     }
   }
 
-  const values = subscriptionValues(state, profileId, version);
-  const profile = await getStoredProfileById(profileId);
-  const plan = effectivePlan([...others, values]);
-  const planChanges = profile && profile.plan !== "internal" && profile.plan !== plan;
+  const values = subscriptionValues(state, profileId, version, existing);
+  if (existing && !values.plan && ACCESS_STATUSES.has(values.status) && values.priceId !== existing.priceId) {
+    await billingAlert(
+      "unknown_price",
+      `Subscription ${state.id} of profile ${profileId} moved to price ${values.priceId ?? "none"}, which isn't a Scout plan. It gives no paid access.`,
+    );
+  }
 
-  await saveSubscriptionState({
+  const newPlan = await saveSubscriptionState({
     subscription: values,
-    profilePlan: planChanges ? { profileId, plan } : null,
     event: event && { ...event, outcome: outcomeOverride ?? outcome, profileId },
   });
-  if (planChanges && (plan === "starter" || plan === "pro")) {
-    await track("subscription_activated", { profileId, props: { plan } });
+  if (newPlan === "starter" || newPlan === "pro") {
+    await track("subscription_activated", { profileId, props: { plan: newPlan } });
   }
   return outcomeOverride ?? outcome;
 }
@@ -190,22 +204,24 @@ async function refreshGranting(subscriptions: BillingSubscription[]): Promise<Bi
       const { state, version } = await fetchCurrent(subscription.paddleSubscriptionId);
       if (state.status === subscription.status) return subscription;
       // Its own webhook hasn't arrived yet: store what Paddle says now
-      const values = subscriptionValues(state, subscription.profileId, version);
-      await saveSubscriptionState({ subscription: values, profilePlan: null, event: null });
+      const values = subscriptionValues(state, subscription.profileId, version, subscription);
+      await saveSubscriptionState({ subscription: values, event: null });
       return { ...subscription, ...values };
     }),
   );
 }
 
-function subscriptionValues(state: PaddleSubscription, profileId: string, version: Date) {
+function subscriptionValues(state: PaddleSubscription, profileId: string, version: Date, stored: BillingSubscription | undefined) {
   const price = state.items[0]?.price ?? null;
+  // Day 67: a price replaced in the configuration (a new Paddle price ID) still buys what it bought
+  const keptPlan = price && stored?.priceId === price.id ? stored.plan : null;
   return {
     profileId,
     paddleSubscriptionId: state.id,
     paddleCustomerId: state.customer_id,
     status: state.status,
     priceId: price?.id ?? null,
-    plan: planForPrice(price?.id),
+    plan: planForPrice(price?.id) ?? keptPlan,
     unitPrice: price?.unit_price ? { amount: price.unit_price.amount, currencyCode: price.unit_price.currency_code } : null,
     currentPeriodEndsAt: state.current_billing_period ? new Date(state.current_billing_period.ends_at) : null,
     scheduledChange: state.scheduled_change
@@ -213,21 +229,6 @@ function subscriptionValues(state: PaddleSubscription, profileId: string, versio
       : null,
     lastEventAt: version,
   };
-}
-
-/**
- * profiles.plan follows the user's subscriptions: the best plan among those
- * still granting access, Free when none does. (Internal accounts are skipped
- * by the caller and by the write itself.)
- */
-function effectivePlan(subscriptions: Pick<BillingSubscription, "plan" | "status">[]): PlanId {
-  let plan: PlanId = "free";
-  for (const subscription of subscriptions) {
-    if (subscription.plan && ACCESS_STATUSES.has(subscription.status) && PLAN_RANK[subscription.plan] > PLAN_RANK[plan]) {
-      plan = subscription.plan;
-    }
-  }
-  return plan;
 }
 
 /**

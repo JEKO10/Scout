@@ -9,7 +9,7 @@ import { getProfileByUserId } from "@/db/queries/profiles";
 import { isMissingSchemaError } from "@/db/schemaErrors";
 import { auth } from "@/lib/auth/server";
 import { track, trackDaily } from "@/services/analytics/track";
-import { enterScout } from "@/services/beta/access";
+import { enterBilling, enterScout } from "@/services/beta/access";
 import { opsAlert } from "@/services/monitoring/alerts";
 
 /** The session, and whether the sign-in service failed to answer (then "no session" says nothing about the user) */
@@ -67,6 +67,19 @@ export const requireProfile = cache(async () => {
   }
   return { user, profile };
 });
+
+/**
+ * Day 67: only for opening a checkout and the billing portal. Like
+ * requireProfile, but also for someone whose access ended (lapsedBilling);
+ * `mayBuy` says whether they may subscribe.
+ */
+export async function requireBillingProfile() {
+  const user = await requireUser();
+  if (await deletionStarted(user.id)) redirect("/account-deleted");
+  const entry = await enterBilling(user);
+  if (!entry.ok) redirect(entry.reason === "deleting" ? "/account-deleted" : "/no-access");
+  return { user, profile: entry.profile, mayBuy: entry.mayBuy };
+}
 
 /**
  * Day 55: the signed-in user's existing profile, read only, for polling

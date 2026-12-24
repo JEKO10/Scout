@@ -8,8 +8,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { changePlanAction, joinWaitlistAction, prepareCheckoutAction } from "@/actions/billing";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { registrationOpen, signUpCta } from "@/lib/auth/registration";
+import { FOUNDING_PLAN } from "@/lib/billing/founding";
 import { PLANS } from "@/lib/billing/plans";
-import type { PaidTierId, PricingAccount, PricingTier } from "@/lib/billing/pricing";
+import { canSubscribe, type OfferId, type PaidTierId, type PricingAccount, type PricingTier } from "@/lib/billing/pricing";
 import { closeCheckout, loadPaddle, onPaddleEvent } from "@/lib/paddle/client";
 import type { PaddleConfigResult } from "@/lib/paddle/config";
 
@@ -18,9 +19,10 @@ type PaidPrice = { total: string; interval: string | null };
 type Prices =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; byTier: Partial<Record<PaidTierId, PaidPrice>> };
+  | { status: "ready"; byTier: Partial<Record<OfferId, PaidPrice>> };
 
 const INTERVAL_LABEL = { day: "day", week: "week", month: "month", year: "year" } as const;
+const date = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 export function PricingPlans({
   tiers,
@@ -31,6 +33,7 @@ export function PricingPlans({
   account,
   resumePlan,
   checkoutOpen,
+  foundingOpen,
 }: {
   tiers: PricingTier[];
   paddle: PaddleConfigResult;
@@ -42,19 +45,21 @@ export function PricingPlans({
   userId: string | null;
   /** Signed-in user's plan and subscription; null when signed out */
   account: PricingAccount | null;
-  resumePlan: PaidTierId | null;
+  resumePlan: OfferId | null;
   /**
    * Paid plans can be bought: only with live Paddle billing (or locally, for
    * Sandbox testing). Otherwise they're shown as coming soon, with a waitlist.
    */
   checkoutOpen: boolean;
+  /** Day 67: the founding price is on sale too (its flag and its own Paddle price) */
+  foundingOpen: boolean;
 }) {
   const router = useRouter();
   const config = paddle.ok ? paddle.config : null;
   const [prices, setPrices] = useState<Prices>(
     paddle.ok ? { status: "loading" } : { status: "error", message: "Checkout isn't configured." },
   );
-  const [opening, setOpening] = useState<PaidTierId | null>(null);
+  const [opening, setOpening] = useState<OfferId | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   // State updates are async; the ref stops a double click opening two checkouts
   const openRef = useRef(false);
@@ -71,21 +76,23 @@ export function PricingPlans({
     if (!config || !checkoutOpen) return;
     let active = true;
     const { starter, pro } = config.priceIds;
+    const founding = foundingOpen ? config.priceIds.founding : null;
     loadPaddle(config)
       .then((instance) =>
         instance.PricePreview({
           items: [
             { priceId: starter, quantity: 1 },
             { priceId: pro, quantity: 1 },
+            ...(founding ? [{ priceId: founding, quantity: 1 }] : []),
           ],
           ...(country ? { address: { countryCode: country } } : {}),
         }),
       )
       .then((result) => {
         if (!active) return;
-        const byTier: Partial<Record<PaidTierId, PaidPrice>> = {};
+        const byTier: Partial<Record<OfferId, PaidPrice>> = {};
         for (const item of result.data.details.lineItems) {
-          const tier = item.price.id === starter ? "starter" : item.price.id === pro ? "pro" : null;
+          const tier = item.price.id === starter ? "starter" : item.price.id === pro ? "pro" : item.price.id === founding ? "founding" : null;
           if (!tier) continue;
           const cycle = item.price.billingCycle;
           byTier[tier] = {
@@ -102,7 +109,7 @@ export function PricingPlans({
     return () => {
       active = false;
     };
-  }, [config, country, checkoutOpen]);
+  }, [config, country, checkoutOpen, foundingOpen]);
 
   // Checkout lifecycle: unlock on close/error, confirmation page on completion.
   // Completion here is only what the browser saw; plans change via webhooks.
@@ -125,14 +132,14 @@ export function PricingPlans({
   );
 
   const subscribe = useCallback(
-    (tier: PaidTierId) => {
+    (tier: OfferId) => {
       if (!config) return;
       if (!email || !userId) {
         router.push(`/auth/sign-in?redirectTo=${encodeURIComponent(`/pricing?plan=${tier}`)}`);
         return;
       }
       // One subscription per user: an existing one is switched, never doubled
-      if (account?.subscription || account?.currentTier === tier) return;
+      if (!canSubscribe(account, tier)) return;
       if (openRef.current) return;
       openRef.current = true;
       setOpening(tier);
@@ -209,7 +216,7 @@ export function PricingPlans({
     window.history.replaceState(null, "", "/pricing");
     if (checkoutOpen) subscribe(resumePlan);
     // After this render: joining updates state
-    else void Promise.resolve().then(() => joinWaitlist(resumePlan));
+    else if (resumePlan !== "founding") void Promise.resolve().then(() => joinWaitlist(resumePlan));
   }, [resumePlan, prices, subscribe, checkoutOpen, joinWaitlist]);
 
   return (
@@ -241,6 +248,30 @@ export function PricingPlans({
         </p>
       )}
 
+      {foundingOpen && canSubscribe(account, "founding") && (
+        <article className="pricing-card pricing-founding">
+          <header>
+            <div className="pricing-card-title">
+              <h2>{FOUNDING_PLAN.label}</h2>
+              <span className="pricing-badge">For early users</span>
+            </div>
+            <p>Everything in {PLANS[FOUNDING_PLAN.plan].label}, with the same limits, at the founding price.</p>
+          </header>
+          <div className="pricing-price" aria-live="polite">
+            <PaidPriceView prices={prices} tier="founding" />
+          </div>
+          <button
+            type="button"
+            className="primary-button pricing-cta"
+            disabled={prices.status !== "ready" || !prices.byTier.founding || opening !== null}
+            onClick={() => subscribe("founding")}
+          >
+            {opening === "founding" ? "Opening checkout…" : email ? "Become a founding member" : "Sign in to subscribe"}
+          </button>
+          {account?.freeStarterUntil && <InvitationNote until={account.freeStarterUntil} />}
+        </article>
+      )}
+
       <div className="pricing-grid">
         {tiers.map((tier) => (
           <article key={tier.id} className="pricing-card" data-recommended={tier.recommended || undefined}>
@@ -263,14 +294,17 @@ export function PricingPlans({
                   <span>/month</span>
                 </>
               ) : (
-                <PaidPriceView prices={prices} tier={tier.id} listPriceOnly={!checkoutOpen} />
+                <PaidPriceView prices={prices} tier={tier.id} listPriceUsd={checkoutOpen ? undefined : PLANS[tier.id].monthlyPriceUsd} />
               )}
             </div>
 
-            {account?.currentTier === tier.id ? (
+            {/* The free Starter of an invitation can be bought once checkout is open */}
+            {account?.currentTier === tier.id && !(checkoutOpen && account.freeStarterUntil) ? (
               <span className="pricing-current pricing-cta">Your plan</span>
             ) : account?.internal && tier.id !== "free" ? (
               <span className="pricing-current pricing-cta">Internal account: not billed</span>
+            ) : account && !account.mayBuy ? (
+              <span className="pricing-current pricing-cta">Your beta access has ended</span>
             ) : tier.id === "free" ? (
               subscription ? (
                 <>
@@ -318,14 +352,17 @@ export function PricingPlans({
                 </p>
               </>
             ) : (
-              <button
-                type="button"
-                className={`${tier.recommended ? "primary-button" : "secondary-button"} pricing-cta`}
-                disabled={prices.status !== "ready" || !prices.byTier[tier.id] || opening !== null}
-                onClick={() => subscribe(tier.id as PaidTierId)}
-              >
-                {opening === tier.id ? "Opening checkout…" : email ? "Subscribe" : "Sign in to subscribe"}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className={`${tier.recommended ? "primary-button" : "secondary-button"} pricing-cta`}
+                  disabled={prices.status !== "ready" || !prices.byTier[tier.id] || opening !== null}
+                  onClick={() => subscribe(tier.id as PaidTierId)}
+                >
+                  {opening === tier.id ? "Opening checkout…" : email ? "Subscribe" : "Sign in to subscribe"}
+                </button>
+                {account?.freeStarterUntil && <InvitationNote until={account.freeStarterUntil} />}
+              </>
             )}
 
             <ul className="pricing-features">
@@ -346,14 +383,29 @@ export function PricingPlans({
         onConfirm={confirmSwitch}
         onCancel={() => setConfirming(null)}
       >
-        {confirming && <SwitchSummary tier={confirming} price={prices.status === "ready" ? prices.byTier[confirming] : undefined} />}
+        {confirming && (
+          <SwitchSummary
+            tier={confirming}
+            founding={subscription?.founding ?? false}
+            price={prices.status === "ready" ? prices.byTier[confirming] : undefined}
+          />
+        )}
       </ConfirmDialog>
     </>
   );
 }
 
+/** An invitation already includes Starter for free: say when paying starts */
+function InvitationNote({ until }: { until: Date }) {
+  return (
+    <p className="pricing-card-note">
+      Your invitation includes Starter for free until {date.format(until)}. If you subscribe now, billing starts today.
+    </p>
+  );
+}
+
 /** What changes when the plan is switched; amounts are Paddle's own strings */
-function SwitchSummary({ tier, price }: { tier: PaidTierId; price: PaidPrice | undefined }) {
+function SwitchSummary({ tier, founding, price }: { tier: PaidTierId; founding: boolean; price: PaidPrice | undefined }) {
   const upgrade = tier === "pro";
   return (
     <ul className="confirm-dialog-list">
@@ -365,6 +417,11 @@ function SwitchSummary({ tier, price }: { tier: PaidTierId; price: PaidPrice | u
           ? "The price difference for the rest of this billing period is charged now to the payment method on file."
           : "The unused part of this period is credited to your next bill. Nothing is charged now."}
       </li>
+      {founding && (
+        <li>
+          <strong>You give up your founding price.</strong> Switching back later is at the regular price.
+        </li>
+      )}
       {price && (
         <li>
           From your next renewal:{" "}
@@ -379,12 +436,12 @@ function SwitchSummary({ tier, price }: { tier: PaidTierId; price: PaidPrice | u
   );
 }
 
-function PaidPriceView({ prices, tier, listPriceOnly }: { prices: Prices; tier: PaidTierId; listPriceOnly: boolean }) {
-  if (listPriceOnly) {
+function PaidPriceView({ prices, tier, listPriceUsd }: { prices: Prices; tier: OfferId; listPriceUsd?: number }) {
+  if (listPriceUsd !== undefined) {
     // Before launch: the planned list price in USD (Paddle localizes it at checkout)
     return (
       <>
-        <strong>${PLANS[tier].monthlyPriceUsd}</strong>
+        <strong>${listPriceUsd}</strong>
         <span>/month</span>
       </>
     );

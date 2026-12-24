@@ -121,7 +121,8 @@ export async function internalUsersWithAccess(now: Date): Promise<string[]> {
 
 /**
  * Retention: grants that ended more than `days` ago (they hold an email).
- * An expired grant whose owner pays is what still lets them in: kept.
+ * An expired grant whose owner pays is what still lets them in: kept, also
+ * while their subscription is paused (it can resume, and is billed again).
  */
 export async function deleteEndedGrants(days: number, now: Date, batch: number): Promise<number> {
   const before = new Date(now.getTime() - days * 86_400_000).toISOString();
@@ -130,7 +131,11 @@ export async function deleteEndedGrants(days: number, now: Date, batch: number):
     .from(t)
     .where(
       sql`coalesce(${t.revokedAt}, ${t.expiresAt}) < ${before}::timestamptz
-        and (${t.revokedAt} is not null or not exists (select 1 from "profiles" p where p."userId" = ${t.userId} and p."plan" in ('starter', 'pro')))`,
+        and (${t.revokedAt} is not null or not exists (select 1 from "profiles" p where p."userId" = ${t.userId} and p."plan" in ('starter', 'pro')))
+        and (${t.revokedAt} is not null or not exists (
+          select 1 from "billing_subscriptions" b join "profiles" bp on bp."id" = b."profileId"
+          where bp."userId" = ${t.userId} and b."status" <> 'canceled'
+        ))`,
     )
     .limit(batch);
   const rows = await db.delete(t).where(inArray(t.id, ended)).returning({ id: t.id });

@@ -32,3 +32,26 @@ export async function enterScout(
   const access = resolveAccess(grant, user.id, stored.plan, now);
   return access.allowed ? { ok: true, profile: { ...stored, plan: access.plan } } : { ok: false, reason: "no_access" };
 }
+
+/**
+ * Day 67: someone who can't use Scout may still have to do with billing.
+ * Their own Paddle portal stays within reach (nobody is charged without a way
+ * to stop it), and if their free period simply ran out they may pay to stay.
+ * A revoked person may not. This opens nothing else.
+ */
+export async function lapsedBilling(userId: string, now = new Date()): Promise<{ profile: Profile; mayBuy: boolean } | null> {
+  const [stored, grant] = await Promise.all([getStoredProfileByUserId(userId), getOpenGrant(userId)]);
+  if (!stored || stored.deletionRequestedAt) return null;
+  return { profile: stored, mayBuy: grant !== undefined && grantState(grant, now) === "expired" };
+}
+
+export type BillingEntry = { ok: true; profile: Profile; mayBuy: boolean } | { ok: false; reason: "no_access" | "deleting" };
+
+/** The way in for checkout and the billing portal only: enterScout first, then a lapsed account's own billing */
+export async function enterBilling(user: Parameters<typeof enterScout>[0], now = new Date()): Promise<BillingEntry> {
+  const entry = await enterScout(user, now);
+  if (entry.ok) return { ...entry, mayBuy: true };
+  if (entry.reason === "deleting") return entry;
+  const lapsed = await lapsedBilling(user.id, now);
+  return lapsed ? { ok: true, ...lapsed } : entry;
+}

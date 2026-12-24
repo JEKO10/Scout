@@ -2,6 +2,8 @@ import "server-only";
 
 import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 
+import { isOffer, type OfferId } from "@/lib/billing/pricing";
+
 // Day 23: which Scout account a checkout belongs to. The server issues a
 // signed, expiring token when it allows a checkout; Paddle stores it in the
 // subscription's custom_data; the webhook accepts only a valid one. A user
@@ -12,7 +14,7 @@ const BINDING_TTL_MS = 2 * 60 * 60_000;
 /** Clock skew between Scout and Paddle we tolerate */
 const SKEW_MS = 5 * 60_000;
 
-export type CheckoutBinding = { userId: string; tier: "starter" | "pro" };
+export type CheckoutBinding = { userId: string; tier: OfferId };
 
 type Payload = { u: string; t: CheckoutBinding["tier"]; iat: number; exp: number };
 
@@ -52,7 +54,7 @@ export function verifyCheckoutBinding(token: unknown, checkoutAt: Date): Checkou
   } catch {
     return null;
   }
-  if (typeof payload.u !== "string" || (payload.t !== "starter" && payload.t !== "pro")) return null;
+  if (typeof payload.u !== "string" || !isOffer(payload.t)) return null;
   const at = checkoutAt.getTime();
   if (at < payload.iat - SKEW_MS || at > payload.exp + SKEW_MS) return null;
   return { userId: payload.u, tier: payload.t };

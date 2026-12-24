@@ -6,7 +6,7 @@ import { lastRefusal, type Reservation, reserveSpend, settleSpend, spendAs, Spen
 import { opsAlert } from "@/services/monitoring/alerts";
 
 import { costCeilingUsd } from "./ceiling";
-import { estimateCostUsd } from "./pricing";
+import { type OpenAIOutcome, outcomeOfNetworkError, outcomeOfResponse, settlementUsd } from "./outcome";
 
 // Override with env vars without touching code. OPENAI_MODEL is the shared
 // fallback; each operation can have its own model.
@@ -50,8 +50,9 @@ function withoutStorage(openai: OpenAI): OpenAI {
  * own request). Afterwards it is settled to the usage OpenAI reports. A
  * request with no max_output_tokens or an unpriced model can't be bounded,
  * so it is never sent.
+ * Exported for tests only (tests/day66b2.test.ts); app code goes through getOpenAI.
  */
-async function guardedFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+export async function guardedFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const body = typeof init?.body === "string" ? init.body : null;
   let model: string | null = null;
   let maxOutputTokens: number | null = null;
@@ -76,39 +77,33 @@ async function guardedFetch(input: string | URL | Request, init?: RequestInit): 
     });
   }
 
-  // A network error or timeout propagates with the reservation kept: OpenAI may have done the work
+  // Day 66b2: the reservation is released or settled only when the outcome is certain (./outcome)
+  // Cancelled while the reservation was being made: nothing goes out
+  if (init?.signal?.aborted) {
+    await settle(reservation, { kind: "not_sent", reason: "aborted_before_send" });
+    throw init.signal.reason ?? new DOMException("This operation was aborted", "AbortError");
+  }
+
   let response: Response;
   try {
     response = await globalThis.fetch(input, init);
   } catch (error) {
     // A request the caller cancelled isn't OpenAI's failure
     if (!init?.signal?.aborted) await reportFailure(null);
+    await settle(reservation, outcomeOfNetworkError(error, init?.signal));
     throw error;
   }
   if (!response.ok) await reportFailure(response);
-  if (response.ok) {
-    try {
-      const json = (await response.clone().json()) as { model?: string; usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } } };
-      const usage = json.usage;
-      const actual =
-        usage && typeof usage.input_tokens === "number" && typeof usage.output_tokens === "number"
-          ? estimateCostUsd(json.model ?? model ?? "", {
-              inputTokens: usage.input_tokens,
-              cachedInputTokens: usage.input_tokens_details?.cached_tokens ?? 0,
-              outputTokens: usage.output_tokens,
-            })
-          : null;
-      // No usage or no price: the reservation stays (the safe side)
-      if (actual !== null) await settleSpend(reservation, actual);
-    } catch {
-      // Unreadable body: the reservation stays
-    }
-  } else if (response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 409) {
-    // OpenAI refused the request outright (bad request, auth, rate limit): nothing was generated
-    await settleSpend(reservation, 0);
-  }
-  // 408, 409 and 5xx: the outcome is unknown, the reservation stays
+  // Unreadable body: undefined (an answer without usage is then uncertain)
+  const json: unknown = await response.clone().json().catch(() => undefined);
+  await settle(reservation, outcomeOfResponse(response.status, json, model));
   return response;
+}
+
+/** Applies an outcome to its reservation; an uncertain one stays reserved in full */
+async function settle(reservation: Reservation, outcome: OpenAIOutcome): Promise<void> {
+  const usd = settlementUsd(outcome);
+  if (usd !== null) await settleSpend(reservation, usd);
 }
 
 /** Day 66: OpenAI failures a person has to fix or know about; the status and OpenAI's own code only, never its message */

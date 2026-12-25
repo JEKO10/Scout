@@ -12,16 +12,27 @@ import { registrationOpen, signUpCta } from "@/lib/auth/registration";
 import { getOptionalUser } from "@/lib/auth/session";
 import { PLANS } from "@/lib/billing/plans";
 import { PRICING_TIERS } from "@/lib/billing/pricing";
-import { FAQ, FEATURES, FINAL_CTA, HERO, NAV_LINKS, PROBLEMS, SITE_DESCRIPTION, STEPS, WHY } from "@/lib/site/landing";
-
-const TITLE = "Scout — Grow on X without doing all the work";
+import { foundingSectionEnabled } from "@/lib/features";
+import {
+  FAQ,
+  FEATURES,
+  FINAL_CTA,
+  foundingOffer,
+  HERO,
+  NAV_LINKS,
+  PROBLEMS,
+  SITE_DESCRIPTION,
+  SITE_TITLE,
+  STEPS,
+  WHY,
+} from "@/lib/site/landing";
 
 export const metadata: Metadata = {
-  title: { absolute: TITLE },
+  title: { absolute: SITE_TITLE },
   description: SITE_DESCRIPTION,
   alternates: { canonical: "/" },
-  openGraph: { type: "website", siteName: "Scout", title: TITLE, description: SITE_DESCRIPTION, url: "/" },
-  twitter: { card: "summary_large_image", title: TITLE, description: SITE_DESCRIPTION },
+  openGraph: { type: "website", siteName: "Scout", title: SITE_TITLE, description: SITE_DESCRIPTION, url: "/" },
+  twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION },
 };
 
 export default function Home() {
@@ -80,8 +91,8 @@ export default function Home() {
       <section className="mk-section mk-shell" aria-labelledby="problem-title">
         <div className="mk-section-head">
           <p className="mk-eyebrow">The problem</p>
-          <h2 id="problem-title">Growing on X is a second job.</h2>
-          <p>The work that moves the needle is also the work that&apos;s easiest to put off.</p>
+          <h2 id="problem-title">Replying is the easy part. Finding where isn&apos;t.</h2>
+          <p>Joining the right conversations takes time every single day, and that&apos;s what makes it hard to keep up.</p>
         </div>
         <div className="mk-problems">
           {PROBLEMS.map((item) => (
@@ -120,8 +131,8 @@ export default function Home() {
       <section id="product" className="mk-section mk-shell" aria-labelledby="features-title">
         <div className="mk-section-head">
           <p className="mk-eyebrow">Product</p>
-          <h2 id="features-title">One workspace for growing on X</h2>
-          <p>Six tools that share one understanding of you: your Scout Brain.</p>
+          <h2 id="features-title">Built around your daily shortlist</h2>
+          <p>Everything works from one understanding of you: your Scout Brain.</p>
         </div>
         <div className="mk-features">
           {FEATURES.map((feature) => (
@@ -140,10 +151,10 @@ export default function Home() {
         <div className="mk-why">
           <div>
             <p className="mk-eyebrow">Why Scout</p>
-            <h2 id="why-title">Your time goes to decisions, not digging.</h2>
+            <h2 id="why-title">A few good replies, not another hour of scrolling.</h2>
             <p className="mk-lede">
-              Scout won&apos;t promise you followers. It takes the repetitive part off your plate, so the time you
-              spend on X goes to the conversations and posts that matter to you.
+              Scout won&apos;t promise you followers. It takes the searching and the first draft off your plate, so
+              the time you spend on X goes to the conversations that matter to you.
             </p>
           </div>
           <ul className="mk-why-list">
@@ -202,6 +213,8 @@ export default function Home() {
         </p>
       </section>
 
+      {foundingSectionEnabled() && <FoundingOffer />}
+
       <section id="faq" className="mk-section mk-shell" aria-labelledby="faq-title">
         <div className="mk-section-head">
           <p className="mk-eyebrow">FAQ</p>
@@ -249,6 +262,44 @@ function planHighlights(id: string, features: string[]): string[] {
 }
 
 /**
+ * Day 75: the founding offer, behind FOUNDING_SECTION_ENABLED. Nothing is sold
+ * here: the button leads to the beta request. This page is prerendered, so
+ * switching the section on or off needs a redeploy.
+ */
+function FoundingOffer() {
+  const offer = foundingOffer();
+  return (
+    <section id="founding" className="mk-section mk-shell" aria-labelledby="founding-title">
+      <div className="mk-founding">
+        <div>
+          <p className="mk-eyebrow">Founding members</p>
+          <h2 id="founding-title">{offer.title}</h2>
+          <p className="mk-lede">{offer.lede}</p>
+          <ul className="mk-ticks">
+            {offer.points.map((point) => (
+              <li key={point}>{point}</li>
+            ))}
+          </ul>
+        </div>
+        <div className="mk-founding-side">
+          {offer.price ? (
+            <p className="mk-plan-price">
+              <strong>{offer.price}</strong> / month
+            </p>
+          ) : (
+            <p className="mk-founding-placeholder">{offer.pricePlaceholder}</p>
+          )}
+          <TrackedLink href={signUpCta().href} event="founding_cta_click" className="primary-button mk-big">
+            {signUpCta().label}
+          </TrackedLink>
+          <p className="mk-founding-note">{offer.note}</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
  * The hero visual: Scout's Home inbox (the real card types, labels and
  * actions), drawn in markup with example content. No numbers, scores or
  * results: there's nothing real to show yet, so nothing is invented.
@@ -287,13 +338,15 @@ function InboxPreview() {
           </article>
           <article className="mk-inbox-card">
             <p className="mk-inbox-label">
-              <span className="mk-dot" data-kind="lead" /> Possible customer
+              <span className="mk-dot" data-kind="conversation" /> Worth joining
             </p>
             <p className="mk-inbox-source">
-              <b>@example_studio</b> · Looking for recommendations: how do you onboard new clients?
+              <b>@example_studio</b> · How do you onboard new clients without endless back and forth?
             </p>
+            <p className="mk-inbox-why">Why Scout picked this: client onboarding is one of your topics.</p>
             <div className="mk-inbox-actions">
-              <span data-primary>Save lead</span>
+              <span data-primary>Prepare reply</span>
+              <span>Save</span>
               <span>Dismiss</span>
             </div>
           </article>

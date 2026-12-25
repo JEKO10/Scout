@@ -193,7 +193,7 @@ test("a founding purchase gives that plan's limits, and keeps them after the off
 });
 
 test("the pricing page offers a checkout to whoever the server would let through", () => {
-  const account = (values: Partial<PricingAccount>): PricingAccount => ({ currentTier: "free", subscription: null, freeStarterUntil: null, internal: false, mayBuy: true, ...values });
+  const account = (values: Partial<PricingAccount>): PricingAccount => ({ currentTier: "free", subscription: null, freeStarterUntil: null, internal: false, mayBuy: true, accessEnded: false, paused: false, ...values });
   const offers = (a: PricingAccount | null) => (["starter", "pro", "founding"] as const).filter((offer) => canSubscribe(a, offer));
   assert.deepEqual(offers(null), ["starter", "pro", "founding"], "signed out: asked to sign in");
   assert.deepEqual(offers(account({})), ["starter", "pro", "founding"]);
@@ -202,6 +202,7 @@ test("the pricing page offers a checkout to whoever the server would let through
   assert.deepEqual(offers(account({ currentTier: null, internal: true })), []);
   assert.deepEqual(offers(account({ currentTier: null })), ["starter", "pro", "founding"], "the invitation ran out");
   assert.deepEqual(offers(account({ currentTier: null, mayBuy: false })), [], "revoked");
+  assert.deepEqual(offers(account({ paused: true })), [], "Day 75: a paused subscription is resumed, not doubled");
 });
 
 // ---- From an invitation to a paid plan, and back ----------------------------------------------------

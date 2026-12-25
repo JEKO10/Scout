@@ -1,55 +1,68 @@
-// Day 48: the landing page's words, in one place so tests can hold them to
-// what Scout actually does in the private beta. Nothing here is a metric, a
-// customer or a result: Scout has none to show yet, so it shows none.
+// The public pages' words, in one place so tests can hold them to what Scout
+// actually does in the private beta (Day 48, rewritten around one outcome on
+// Day 75). Nothing here is a metric, a customer or a result: Scout has none
+// to show yet, so it shows none.
+import { FOUNDING_PLAN } from "@/lib/billing/founding";
+import { PLANS } from "@/lib/billing/plans";
 
 /** In-page sections the navigation links to */
 export const NAV_LINKS = [
-  { href: "#product", label: "Product" },
   { href: "#how-it-works", label: "How It Works" },
+  { href: "#product", label: "Product" },
   { href: "#pricing", label: "Pricing" },
   { href: "#faq", label: "FAQ" },
 ] as const;
 
-export const HERO = {
-  title: "Grow on X without doing all the work.",
-  lede: "Scout finds relevant conversations, discovers opportunities, and helps you create better content — so you can focus on building your business.",
-  brand: "Scout does the work. You make the decisions.",
-} as const;
+/** Browser tab, search results and shared links */
+export const SITE_TITLE = "Scout — The X conversations worth joining, with replies in your voice";
 
 export const SITE_DESCRIPTION =
-  "Scout finds relevant conversations on X, discovers opportunities and drafts replies and posts in your voice. You review every draft and post it yourself. Now in private beta.";
+  "Scout reads the X accounts and topics you choose, picks the conversations worth joining and drafts replies in your voice. You review every draft and post it yourself. Now in private beta.";
+
+/**
+ * The title is the owner's line (docs/roadmap.md, Day 75). While automatic
+ * preparation is off (INBOX_AUTO_PREPARE_ENABLED), a reply is written when the
+ * user asks for it, so the line under the title says exactly that. Scans run
+ * at a fixed interval from when they were turned on, not at a set hour: the FAQ
+ * says so, and nothing but the title says "morning".
+ */
+export const HERO = {
+  title: "Every morning, the X conversations worth joining, with replies already written in your voice.",
+  lede: "Scout scans the accounts and topics you choose and shortlists the posts worth your time. In the beta, you tap once and Scout writes the reply. You edit it and post it yourself.",
+  brand: "Scout does the work. You make the decisions.",
+} as const;
 
 export const PROBLEMS = [
   {
     icon: "clock",
-    title: "Finding conversations takes hours",
+    title: "The good conversations are buried",
     body: "The posts worth replying to are scattered across dozens of accounts, and most of the feed isn't for you.",
   },
   {
-    icon: "pen",
-    title: "Knowing what to post is hard",
-    body: "Staying consistent means a steady stream of ideas that sound like you, not like everyone else.",
+    icon: "inbox",
+    title: "You find them too late",
+    body: "By the time you see a question you could have answered, the conversation has moved on.",
   },
   {
-    icon: "inbox",
-    title: "Opportunities slip away",
-    body: "Someone asks for exactly what you offer. By the time you see it, the conversation has moved on.",
+    icon: "pen",
+    title: "The blank reply box",
+    body: "You know the subject, but saying it well in a few lines takes longer than it should.",
   },
   {
     icon: "layers",
-    title: "Growth is several jobs at once",
-    body: "Research, writing, replying and following up all compete with the work of actually building your business.",
+    title: "So it doesn't become a habit",
+    body: "Replying every day is the first thing to go when the work of running your business gets busy.",
   },
 ] as const;
 
 export const STEPS = [
   {
-    title: "Scout discovers.",
-    body: "Tell Scout what you do and who you want to reach, and pick the accounts that matter. Scout reads their new public posts and finds the conversations, questions and potential customers worth your time.",
+    title: "Scout reads.",
+    body: "Pick the accounts and topics that matter to you and turn on automatic scans. Scout reads the new public posts at least once a day, so you don't have to scroll for them.",
   },
   {
-    title: "Scout prepares.",
-    body: "For each opportunity it explains why it fits and drafts a reply in your voice, from your Scout Brain. It also suggests post ideas and drafts for you to review.",
+    title: "Scout shortlists and drafts.",
+    body: "Each conversation comes with why it fits you. Choose one and Scout drafts the reply in your voice, from your Scout Brain.",
   },
   {
     title: "You decide.",
@@ -57,7 +70,10 @@ export const STEPS = [
   },
 ] as const;
 
-/** Only what works in the private beta: no feature that is switched off is advertised */
+/**
+ * Only what works in the private beta: no feature that is switched off is
+ * advertised (Lead Scout left this list on Day 75; it's off since Day 66b1).
+ */
 export const FEATURES = [
   {
     icon: "search",
@@ -65,24 +81,24 @@ export const FEATURES = [
     body: "Scans the accounts you choose and ranks the posts worth replying to, with why each one fits you and a suggested angle.",
   },
   {
+    icon: "layers",
+    title: "Topic Discovery",
+    body: "Searches X for the topics you pick, so good conversations outside your list of accounts reach you too.",
+  },
+  {
     icon: "brain",
     title: "Scout Brain",
     body: "Learns your voice, expertise, audience and goals from your answers and your past posts. You can review and edit it any time.",
   },
   {
+    icon: "inbox",
+    title: "Home Approval Inbox",
+    body: "Your shortlist and your drafts in one place: approve, edit, regenerate or decline. Nothing is sent without you.",
+  },
+  {
     icon: "pen",
     title: "Content Studio",
     body: "Turns your ideas into post and thread drafts in your voice. You edit, copy and post them yourself.",
-  },
-  {
-    icon: "inbox",
-    title: "Home Approval Inbox",
-    body: "Everything Scout prepared, in one place: approve, edit, regenerate or decline. Nothing is sent without you.",
-  },
-  {
-    icon: "users",
-    title: "Lead Scout",
-    body: "Spots people asking for what you offer and keeps them in a simple lead list with status and notes.",
   },
   {
     icon: "chart",
@@ -92,33 +108,63 @@ export const FEATURES = [
 ] as const;
 
 export const WHY = [
-  { title: "Less manual research", body: "Scout reads the accounts you follow so you don't have to scroll through all of them." },
-  { title: "More relevant opportunities", body: "Posts are ranked against your expertise and goals, not by what's loudest." },
-  { title: "Organized workflows", body: "Opportunities, leads and drafts wait in one inbox until you've dealt with them." },
-  { title: "Human control", body: "Scout drafts; you decide. Every word that goes out on X is one you chose to post." },
-  { title: "One workspace", body: "Discovery, writing and performance in a single place, instead of a stack of tabs." },
+  { title: "A shortlist, not a feed", body: "Posts are ranked against your expertise and goals, not by what's loudest." },
+  { title: "A reason for every pick", body: "Scout says why a conversation fits you, so you can disagree and move on quickly." },
+  { title: "Your voice, not a template", body: "Drafts start from your own answers and past posts, and you can change what Scout learned." },
+  { title: "Nothing without you", body: "Scout drafts; you decide. Every word that goes out on X is one you chose to post." },
+  { title: "A clear limit", body: "Every plan has a fixed monthly allowance. When it's used up, Scout waits instead of charging you more." },
 ] as const;
+
+/**
+ * The founding offer, only what is decided (lib/billing/founding.ts): whose
+ * limits it buys, and the price once the owner sets one. Until then the page
+ * shows a marked placeholder. No number of places, deadline or discount is
+ * claimed: none is decided.
+ */
+export function foundingOffer(monthlyPriceUsd: number | null = FOUNDING_PLAN.monthlyPriceUsd) {
+  const plan = PLANS[FOUNDING_PLAN.plan].label;
+  return {
+    title: "Join early, become a founding member",
+    lede: "For the people who use Scout first and tell us what to fix.",
+    price: monthlyPriceUsd === null ? null : `$${monthlyPriceUsd}`,
+    pricePlaceholder: "Founding price: to be announced",
+    points: [
+      `Everything in ${plan}, with the same limits, at a founding price`,
+      "Free while you test: your beta invitation includes Starter until it ends",
+      "Your feedback goes straight to the people building Scout",
+    ],
+    note: "Nothing is sold here. Asking for beta access doesn't commit you to buying anything.",
+  };
+}
 
 export const FAQ = [
   {
     q: "What is Scout?",
-    a: "An AI assistant for growing on X. It watches the accounts you choose, finds the conversations and potential customers worth your time, and drafts replies and posts in your voice for you to review.",
+    a: "An AI assistant for replying on X. It reads the accounts and topics you choose, shortlists the conversations worth your time, and drafts replies and posts in your voice for you to review.",
   },
   {
     q: "Who is it for?",
     a: "Founders, consultants, freelancers and creators who use X to build their business and want to show up consistently without spending hours on the feed.",
   },
   {
+    q: "Are the replies already written when I open Scout?",
+    a: "Not yet in the beta. The shortlist is there after a scan; the reply is drafted when you tap the conversation you want to join. That way your monthly allowance goes to conversations you picked.",
+  },
+  {
+    q: "When does Scout scan?",
+    a: "Whenever you run it, and on its own once you turn on automatic scans: once or a few times a day, depending on your plan and its limits. Automatic scans count from the moment you turn them on, so turn them on in the morning if you want your shortlist then.",
+  },
+  {
     q: "Does Scout post automatically?",
     a: "No. Scout prepares drafts; it doesn't publish, reply, like or follow on its own. You copy a draft or open it in X's own composer, and nothing is posted unless you post it.",
   },
   {
-    q: "Does Scout guarantee growth?",
-    a: "No. Scout saves you research and writing time and helps you find better conversations, but results depend on what you post and how your audience responds. Suggestions are made by AI and can be wrong: read every draft before you use it.",
-  },
-  {
     q: "Can I edit what Scout writes?",
     a: "Yes. Every draft can be edited, regenerated within your plan's limits, or skipped. You can also review and change your Scout Brain, which shapes how Scout writes for you.",
+  },
+  {
+    q: "Does Scout guarantee growth?",
+    a: "No. Scout saves you research and writing time and helps you find better conversations, but results depend on what you post and how your audience responds. Suggestions are made by AI and can be wrong: read every draft before you use it.",
   },
   {
     q: "Is Scout available now?",
@@ -129,12 +175,37 @@ export const FAQ = [
     a: "Use the request form on this page. We review requests by hand; sending one doesn't create an account or sign you up for anything, and we'll only email you about access.",
   },
   {
+    q: "What does the beta cost?",
+    a: "Nothing, and no card is needed. A beta invitation includes the Starter plan for free until the date the invitation ends. Nothing is charged when it does.",
+  },
+  {
     q: "What happens to my X data?",
     a: "Scout reads public posts through the official X API and never asks for your X password. Posts from other people are kept for a limited time, Scout doesn't train AI models on your data, and you can delete your account and its data in Settings. The Privacy Policy has the details.",
   },
 ] as const;
 
+/** The pricing page's own questions; true whether or not paid plans are on sale */
+export const PRICING_FAQ = [
+  {
+    q: "What happens when I reach a limit?",
+    a: "Scout stops that kind of work until your allowance allows it again, and tells you so. You're never charged more than your plan's price for using it. Reaching a limit doesn't remove anything Scout already found.",
+  },
+  {
+    q: "Why are the limits approximate?",
+    a: "The real limit is what your account may spend on AI and X reads in a month. A long post costs more to score than a short one, so the number of posts and replies varies a little.",
+  },
+  {
+    q: "What do beta testers pay?",
+    a: "Nothing. An invitation includes Starter for free until it ends, with no card, and nothing is charged when it does.",
+  },
+  {
+    q: "Can I cancel a paid plan?",
+    a: "Yes, in Settings, under Plan & billing. You keep the plan until the end of the period you paid for.",
+  },
+] as const;
+
+/** The waitlist: the private beta request form */
 export const FINAL_CTA = {
-  title: "Spend less time searching. More time growing.",
-  note: "Scout is in private beta. Request access and we'll email you if a spot opens up.",
+  title: "Join the private beta waitlist",
+  note: "Scout lets people in a few at a time. Request access and we'll email you if a spot opens up.",
 } as const;

@@ -92,6 +92,10 @@ export type PricingAccount = {
   internal: boolean;
   /** Day 67: false when access was revoked: nothing is for sale to this account */
   mayBuy: boolean;
+  /** Day 75: their access ended, so Scout itself (and the waitlist, which needs it) is closed to them */
+  accessEnded: boolean;
+  /** Day 75: a paused subscription is resumed, never doubled (prepareCheckout refuses a second one) */
+  paused: boolean;
 };
 
 /**
@@ -101,6 +105,6 @@ export type PricingAccount = {
  */
 export function canSubscribe(account: PricingAccount | null, offer: OfferId): boolean {
   if (!account) return true;
-  if (!account.mayBuy || account.internal || account.subscription) return false;
+  if (!account.mayBuy || account.internal || account.subscription || account.paused) return false;
   return account.currentTier !== offer || account.freeStarterUntil !== null;
 }

@@ -304,7 +304,22 @@ export function PricingPlans({
             ) : account?.internal && tier.id !== "free" ? (
               <span className="pricing-current pricing-cta">Internal account: not billed</span>
             ) : account && !account.mayBuy ? (
-              <span className="pricing-current pricing-cta">Your beta access has ended</span>
+              // Their own billing, if they still pay, is reachable from there
+              <Link href="/no-access" className="secondary-button pricing-cta">
+                Your beta access has ended
+              </Link>
+            ) : account?.paused ? (
+              // Resumed where it's managed, never bought a second time
+              <>
+                <Link href={account.accessEnded ? "/no-access" : "/account/settings"} className="secondary-button pricing-cta">
+                  Manage your subscription
+                </Link>
+                <p className="pricing-card-note">Your subscription is paused. Resume or cancel it there.</p>
+              </>
+            ) : account?.accessEnded && (tier.id === "free" || !checkoutOpen) ? (
+              <Link href="/no-access" className="secondary-button pricing-cta">
+                Your invitation has ended
+              </Link>
             ) : tier.id === "free" ? (
               subscription ? (
                 <>

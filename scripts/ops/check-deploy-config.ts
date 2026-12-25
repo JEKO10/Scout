@@ -56,6 +56,9 @@ for (const name of ["NEXT_PUBLIC_REGISTRATION_OPEN", "X_PUBLISHING_ENABLED", "IN
   line(env[name] !== "true", `${name} is not "true"`);
 }
 
+// Day 75: only words on the landing page, nothing for sale
+if (env.FOUNDING_SECTION_ENABLED === "true") console.log("note  FOUNDING_SECTION_ENABLED is on: the landing page shows the founding offer (with a placeholder until lib/billing/founding.ts has a price)");
+
 // Day 64: a decision, not a fault. Off means Scout doesn't learn on its own that a stored post was
 // deleted on X; on means a daily X job whose price X doesn't document. Either way someone must have decided
 console.log(

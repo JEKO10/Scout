@@ -12,6 +12,7 @@ import { getOptionalUser } from "@/lib/auth/session";
 import { canSubscribe, isOffer, isPaidTier, PRICING_TIERS, type PricingAccount } from "@/lib/billing/pricing";
 import { countryFromHeader, isCheckoutOpen, isFoundingOpen, readPaddleConfig } from "@/lib/paddle/config";
 import { ACCESS_STATUSES } from "@/lib/paddle/webhook";
+import { PRICING_FAQ } from "@/lib/site/landing";
 import { lapsedBilling } from "@/services/beta/access";
 import { getBillingOverview } from "@/services/billing/account";
 
@@ -35,14 +36,29 @@ export default function PricingPage({ searchParams }: PageProps<"/pricing">) {
 
       <section className="shell pricing-hero enter-content">
         <p className="eyebrow">Pricing</p>
-        <h1>Pick how much Scout watches for you.</h1>
-        <p>Free during the beta. Upgrade when you want more accounts and more frequent scans.</p>
+        <h1>Pick how much Scout reads for you.</h1>
+        <p>Every plan finds conversations worth joining and drafts replies in your voice. Bigger plans watch more accounts, more often.</p>
       </section>
 
       <section className="shell">
         <Suspense fallback={<PricingSkeleton />}>
           <Pricing searchParams={searchParams} />
         </Suspense>
+      </section>
+
+      <section className="shell pricing-faq" aria-labelledby="pricing-faq-title">
+        <h2 id="pricing-faq-title">Questions about plans</h2>
+        <div className="mk-faq">
+          {PRICING_FAQ.map((item) => (
+            <details key={item.q}>
+              <summary>{item.q}</summary>
+              <p>{item.a}</p>
+            </details>
+          ))}
+        </div>
+        <p className="pricing-faq-more">
+          Something else? See the <Link href="/#faq">main FAQ</Link> or the <Link href="/refund-policy">refund policy</Link>.
+        </p>
       </section>
       <SiteFooter />
     </main>
@@ -54,6 +70,10 @@ async function Pricing({ searchParams }: { searchParams: PageProps<"/pricing">["
   const paddle = readPaddleConfig();
   const account = user ? await pricingAccount(user.id) : null;
   const foundingOpen = isFoundingOpen(paddle);
+  const checkoutOpen = isCheckoutOpen(paddle);
+  // A plan picked before sign-in continues on return: its checkout or, while that's closed, the
+  // waitlist (which needs access to Scout)
+  const picked = user && isOffer(plan) && (plan !== "founding" || foundingOpen) && canSubscribe(account, plan) ? plan : null;
 
   return (
     <PricingPlans
@@ -63,10 +83,9 @@ async function Pricing({ searchParams }: { searchParams: PageProps<"/pricing">["
       email={user?.email ?? null}
       userId={user?.id ?? null}
       account={account}
-      checkoutOpen={isCheckoutOpen(paddle)}
+      checkoutOpen={checkoutOpen}
       foundingOpen={foundingOpen}
-      // A plan picked before sign-in: its checkout opens on return
-      resumePlan={isOffer(plan) && (plan !== "founding" || foundingOpen) && user && canSubscribe(account, plan) ? plan : null}
+      resumePlan={checkoutOpen || !account?.accessEnded ? picked : null}
     />
   );
 }
@@ -76,7 +95,15 @@ async function pricingAccount(userId: string): Promise<PricingAccount> {
   const profile = await getProfileByUserId(userId);
   if (!profile) {
     const lapsed = await lapsedBilling(userId);
-    return { currentTier: lapsed ? null : "free", subscription: null, freeStarterUntil: null, internal: false, mayBuy: lapsed?.mayBuy ?? true };
+    return {
+      currentTier: lapsed ? null : "free",
+      subscription: null,
+      freeStarterUntil: null,
+      internal: false,
+      mayBuy: lapsed?.mayBuy ?? true,
+      accessEnded: lapsed !== null,
+      paused: lapsed !== null && (await getBillingOverview(lapsed.profile)).subscription?.status === "paused",
+    };
   }
   const billing = await getBillingOverview(profile);
   const granting = billing.subscription && ACCESS_STATUSES.has(billing.subscription.status) ? billing.subscription : null;
@@ -87,6 +114,8 @@ async function pricingAccount(userId: string): Promise<PricingAccount> {
     freeStarterUntil: billing.freeStarterUntil,
     internal: profile.plan === "internal",
     mayBuy: true,
+    accessEnded: false,
+    paused: billing.subscription?.status === "paused",
   };
 }
 

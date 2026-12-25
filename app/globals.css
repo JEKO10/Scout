@@ -6315,10 +6315,11 @@ textarea {
   max-width: 600px;
   margin-top: 22px;
   color: var(--navy);
-  font-size: clamp(2.3rem, 5vw, 3.75rem);
+  /* A full sentence since Day 75, so smaller than a slogan */
+  font-size: clamp(1.9rem, 4vw, 3rem);
   font-weight: 800;
   letter-spacing: -0.035em;
-  line-height: 1.04;
+  line-height: 1.1;
   text-wrap: balance;
 }
 
@@ -6515,7 +6516,7 @@ textarea {
   background: var(--blue);
 }
 
-.mk-dot[data-kind="lead"] {
+.mk-dot[data-kind="conversation"] {
   background: var(--green);
 }
 
@@ -6890,6 +6891,88 @@ textarea {
 .mk-pricing-note a {
   color: var(--blue);
   font-weight: 600;
+}
+
+/* Founding offer (Day 75) */
+.mk-founding {
+  display: grid;
+  max-width: 980px;
+  margin-inline: auto;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: 40px;
+  border: 2px solid var(--blue);
+  border-radius: 20px;
+  background: #fff;
+  padding: 36px;
+}
+
+.mk-founding h2 {
+  color: var(--navy);
+  font-size: clamp(1.6rem, 3vw, 2.1rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.mk-founding-side {
+  display: grid;
+  gap: 16px;
+  border-radius: 14px;
+  background: var(--blue-light);
+  padding: 24px;
+}
+
+/* Visibly not a price yet */
+.mk-founding-placeholder {
+  border: 1px dashed #b9cdfd;
+  border-radius: 10px;
+  background: #fff;
+  color: #374151;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 12px 14px;
+}
+
+.mk-founding-note {
+  color: #4b5563;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 900px) {
+  .mk-founding {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding: 24px 18px;
+  }
+}
+
+/* The pricing page's questions */
+.pricing-faq {
+  margin-top: 72px;
+}
+
+.pricing-faq h2 {
+  margin-bottom: 24px;
+  color: var(--ink);
+  font-size: 26px;
+  font-weight: 620;
+  letter-spacing: -0.03em;
+  text-align: center;
+}
+
+.pricing-faq-more {
+  margin-top: 18px;
+  color: var(--muted-ink);
+  font-size: 13px;
+  text-align: center;
+}
+
+.pricing-faq-more a {
+  color: var(--blue);
+  text-decoration: underline;
 }
 
 /* FAQ */

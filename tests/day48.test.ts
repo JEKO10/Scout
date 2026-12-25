@@ -20,7 +20,7 @@ import { BETA_LIMITS, BETA_MESSAGES, BETA_SUCCESS_MESSAGE, betaRequestSchema } f
 import { PLANS } from "@/lib/billing/plans";
 import { monthlyCapacity, PRICING_TIERS } from "@/lib/billing/pricing";
 import { BETA_REQUEST_RETENTION_DAYS, RATE_LIMIT_RETENTION_HOURS } from "@/lib/compliance/retention";
-import { FAQ, FEATURES, FINAL_CTA, HERO, NAV_LINKS, PROBLEMS, STEPS, WHY } from "@/lib/site/landing";
+import { FAQ, FEATURES, FINAL_CTA, HERO, NAV_LINKS, PROBLEMS, SITE_TITLE, STEPS, WHY } from "@/lib/site/landing";
 import { clientIpFrom, keyedHash, requestBetaAccess } from "@/services/beta/requestAccess";
 import { runHourlyRetention } from "@/services/scheduler/cleanup";
 
@@ -63,11 +63,12 @@ after(async () => {
 // ---- Landing page ----------------------------------------------------------------------------
 
 test("landing: the approved hero, brand line and final call to action", () => {
-  assert.equal(HERO.title, "Grow on X without doing all the work.");
+  // Day 75: the roadmap's one outcome, word for word
+  assert.equal(HERO.title, "Every morning, the X conversations worth joining, with replies already written in your voice.");
   assert.equal(HERO.brand, "Scout does the work. You make the decisions.");
-  assert.match(HERO.lede, /^Scout finds relevant conversations, discovers opportunities, and helps you create better content/);
-  assert.equal(FINAL_CTA.title, "Spend less time searching. More time growing.");
-  assert.match(FINAL_CTA.note, /private beta/);
+  assert.match(HERO.lede, /shortlists the posts worth your time/);
+  assert.equal(FINAL_CTA.title, "Join the private beta waitlist");
+  assert.match(FINAL_CTA.note, /Request access/);
   assert.match(page, /See How Scout Works/);
   assert.match(page, /\{HERO\.title\}/);
   assert.equal((page.match(/<h1\b/g) ?? []).length, 1, "one h1");
@@ -78,12 +79,13 @@ test("landing: the problem, the three steps and the six features", () => {
   assert.equal(PROBLEMS.length, 4);
   assert.deepEqual(
     STEPS.map((step) => step.title),
-    ["Scout discovers.", "Scout prepares.", "You decide."],
+    ["Scout reads.", "Scout shortlists and drafts.", "You decide."],
   );
   assert.match(STEPS[2].body, /never posts on its own/);
   assert.deepEqual(
     FEATURES.map((feature) => feature.title),
-    ["Opportunity Scout", "Scout Brain", "Content Studio", "Home Approval Inbox", "Lead Scout", "Growth Intelligence"],
+    // Day 75: Lead Scout is switched off for the beta (Day 66b1), so it isn't advertised
+    ["Opportunity Scout", "Topic Discovery", "Scout Brain", "Home Approval Inbox", "Content Studio", "Growth Intelligence"],
   );
   assert.equal(WHY.length, 5);
   assert.match(page, /Publishing to X from Scout isn&apos;t switched on in the beta/);
@@ -104,7 +106,7 @@ test("landing: nothing fabricated (no metrics, customers, testimonials or guaran
 test("landing: every navigation link has its section; Sign In and the beta form are reachable", () => {
   assert.deepEqual(
     NAV_LINKS.map((link) => link.label),
-    ["Product", "How It Works", "Pricing", "FAQ"],
+    ["How It Works", "Product", "Pricing", "FAQ"],
   );
   for (const link of NAV_LINKS) assert.match(page, new RegExp(`id="${link.href.slice(1)}"`), `${link.href} has a section`);
   assert.equal(BETA_REQUEST_HREF, "/#request-access");
@@ -134,11 +136,11 @@ test("landing pricing: Free $0, Starter $12, Pro $24 from the plan config; plann
 });
 
 test("SEO: title, description, canonical, Open Graph and Twitter metadata", () => {
-  assert.match(page, /title: \{ absolute: TITLE \}/);
-  assert.match(page, /const TITLE = "Scout — Grow on X without doing all the work"/);
+  assert.match(page, /title: \{ absolute: SITE_TITLE \}/);
+  assert.equal(SITE_TITLE, "Scout — The X conversations worth joining, with replies in your voice");
   assert.match(page, /description: SITE_DESCRIPTION/);
   assert.match(page, /alternates: \{ canonical: "\/" \}/);
-  assert.match(page, /openGraph: \{[^}]*title: TITLE/);
+  assert.match(page, /openGraph: \{[^}]*title: SITE_TITLE/);
   assert.match(page, /twitter: \{ card: "summary_large_image"/);
   const layout = readFileSync("app/layout.tsx", "utf8");
   assert.match(layout, /metadataBase: new URL\(appUrl\(\)\)/);

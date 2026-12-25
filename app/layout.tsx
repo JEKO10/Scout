@@ -4,6 +4,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
 
 import { appUrl } from "@/lib/appUrl";
+import { SITE_DESCRIPTION, SITE_TITLE } from "@/lib/site/landing";
 
 import { Providers } from "./providers";
 
@@ -17,29 +18,26 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const description =
-  "Scout finds relevant conversations on X, discovers opportunities and drafts replies and posts in your voice. You review every draft and post it yourself. Now in private beta.";
-
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl()),
   title: {
-    default: "Scout — Grow on X without doing all the work",
+    default: SITE_TITLE,
     template: "%s · Scout",
   },
-  description,
+  description: SITE_DESCRIPTION,
   applicationName: "Scout",
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     siteName: "Scout",
-    title: "Scout — Grow on X without doing all the work",
-    description,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
     url: "/",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Scout — Grow on X without doing all the work",
-    description,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
   },
 };
 

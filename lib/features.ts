@@ -40,6 +40,15 @@ export function foundingPlanEnabled(): boolean {
   return process.env.FOUNDING_PLAN_ENABLED === "true";
 }
 
+/**
+ * Day 75: the landing page's founding offer section. It only tells people
+ * about the offer (the button is the beta request); selling it is
+ * foundingPlanEnabled above. Read when the page is built: redeploy to change it.
+ */
+export function foundingSectionEnabled(): boolean {
+  return process.env.FOUNDING_SECTION_ENABLED === "true";
+}
+
 /** Day 68: the first-run checklist and the sample mission (Home and onboarding's last screen). Off, neither is shown. */
 export function firstRunGuideEnabled(): boolean {
   return process.env.FIRST_RUN_GUIDE_ENABLED === "true";

@@ -12,6 +12,8 @@ export const CLIENT_EVENTS = [
   "beta_cta_click",
   "pricing_cta_click",
   "beta_request_submitted",
+  // Day 75: the landing page's founding offer
+  "founding_cta_click",
 ] as const;
 
 /** Events recorded on the server, tied to the signed-in profile */
@@ -106,6 +108,7 @@ export const FUNNEL: AnalyticsEvent[] = [
   "hero_cta_click",
   "beta_cta_click",
   "pricing_cta_click",
+  "founding_cta_click",
   "beta_request_submitted",
   "beta_request_created",
   "start_free_click",

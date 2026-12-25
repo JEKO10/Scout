@@ -9,7 +9,7 @@ Stanje na dan 19. 12. 2026. Ništa odavde još nije izvršeno na produkciji. Sva
 | Poslednji zabeležen deploy | `4af8954` (Day 47.3), 46 migracija. **Nije ponovo provereno.** |
 | `origin/master` | `da58ab2` (Day 50) |
 | Lokalni `master` | `3e2483a` (Day 65) + Day 66 (čeka odobrenje za commit) |
-| Migracije u repozitorijumu | 54 |
+| Migracije u repozitorijumu | 55 |
 
 ### Migracije koje čekaju (ovim redom)
 
@@ -23,6 +23,7 @@ Stanje na dan 19. 12. 2026. Ništa odavde još nije izvršeno na produkciji. Sva
 | 52 | `20261206185224_agent_tasks` | nova tabela |
 | 53 | `20261218104839_trend_snapshots` | nova tabela, 2 kolone koje mogu biti prazne |
 | 54 | `20261219171016_beta_grants` | nova tabela |
+| 55 | `20261225121454_x_handle_cache` | nova tabela (Day 72); kod radi i bez nje dok je `SHARED_HANDLE_CACHE_ENABLED` isključen |
 
 Sve migracije samo dodaju: ništa se ne briše, ne preimenuje i ne menja tip. Zato **stari kod radi sa novom bazom**, ali novi kod ne radi sa starom. Redosled je uvek: migracije, pa pozivnice, pa kod.
 
@@ -61,6 +62,13 @@ Takođe po odluci vlasnika: `STYLE_LEARNING_ENABLED` (Day 70, učenje stila iz o
 
 Takođe po odluci vlasnika: `INBOX_SPEED_ENABLED` (Day 71, prečice na tastaturi, odlučivanje o više nacrta odjednom i poništavanje odluke na Home). Podrazumevano je isključena. Nema troškova ni poziva ka X-u ili OpenAI-ju, i ništa ne objavljuje, pa sme da bude `true` u beti posle pregleda u pregledaču.
 
+Takođe po odluci vlasnika, obe iz Day 72 i podrazumevano isključene (detalji u `docs/cost-model.md`):
+
+- `SHARED_HANDLE_CACHE_ENABLED`: odgovor X-a na proveru naloga čuva se 24 sata u bazi, pa se isti nalog u tom roku ne plaća ponovo. Traži migraciju 55.
+- `LIGHT_MODEL_ENABLED` (model: `OPENAI_LIGHT_MODEL`, podrazumevano `gpt-5.4-mini`): manji model samo za predloge ključnih reči i profila kupca, koje korisnik ionako pregleda. Pre uključivanja potvrditi cenu modela i probati ga sa pravim pozivom (G3).
+
+Proveriti i `OPENAI_SCORING_REASONING_EFFORT`: treba da bude bez vrednosti ili `low`. Vrednost `default` poskupljuje ocenjivanje objava za oko 70% (mereno na 40 objava, po 3 prolaza).
+
 Posebna odluka: `X_COMPLIANCE_JOBS_ENABLED`. Uključuje se tek kada su potvrđeni pristup i cena.
 
 Provera (fajl van repozitorijuma, obrisati ga posle):
@@ -92,7 +100,7 @@ npx drizzle-kit migrate
 Remove-Item Env:SCOUT_DB_TARGET
 ```
 
-Posle: 54 reda u `drizzle.__drizzle_migrations`; stara verzija aplikacije i dalje radi. Ako je primenjenih bilo koji drugi broj osim 46, stani i uporedi imena.
+Posle: 55 redova u `drizzle.__drizzle_migrations`; stara verzija aplikacije i dalje radi. Ako je primenjenih bilo koji drugi broj osim 46, stani i uporedi imena.
 
 **4.4 [PROD] Pristup za postojeće naloge.** Komande sa `--confirm` pišu u bazu; bez njega samo kažu šta bi uradile.
 
@@ -124,9 +132,9 @@ Prvo skeniranje i prvi odgovor troše pravi novac: tek uz posebno odobrenje.
 
 Redosled: **prvo kod, baza samo ako mora**.
 
-1. **Kod:** u Vercelu vrati prethodni deploy (Instant Rollback). Baza sa 54 migracije mu ne smeta.
+1. **Kod:** u Vercelu vrati prethodni deploy (Instant Rollback). Baza sa 55 migracija mu ne smeta.
    Pazi: verzija pre Day 65 ne zna za pozivnice i opozive. Registracija ostaje zatvorena, ali opozvan korisnik bi opet mogao da uđe. Takav nalog prvo blokiraj u Neon Auth.
-2. **Baza, samo uz odobrenje:** skripte su u `drizzle/rollbacks/`, pokreću se od 54 unazad. One **brišu tabele sa podacima** (pozivnice, zadaci, planovi), zato prvo nova rezervna kopija. Pre toga mora da radi kod koji te tabele ne koristi.
+2. **Baza, samo uz odobrenje:** skripte su u `drizzle/rollbacks/`, pokreću se od 55 unazad. One **brišu tabele sa podacima** (pozivnice, zadaci, planovi), zato prvo nova rezervna kopija. Pre toga mora da radi kod koji te tabele ne koristi.
 3. **Oštećeni podaci:** Neon oporavak na vreme zabeleženo u 4.2, ili `backup.ts restore` pa `load` u praznu bazu sa primenjenim migracijama. Ne učitavaj preko postojećih podataka.
 
 **Hitno zaustavljanje bez deploya:** `beta-grants.ts revoke` zatvara jednog korisnika. Za sve odjednom: limit potrošnje na nuli u OpenAI i X konzoli. Promene `OPENAI_DAILY_USD_LIMIT` i `AUTOMATIONS_KILL_SWITCH` u Vercelu važe tek od sledećeg deploya.

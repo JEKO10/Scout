@@ -6,7 +6,7 @@ import { z } from "zod";
 import { countAiCallsSince } from "@/db/queries/aiUsage";
 import { saveLeadProfile } from "@/db/queries/leads";
 import type { Profile } from "@/db/schema";
-import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
+import { getOpenAI, lightStepModel } from "@/lib/ai/client";
 import { MAX_OUTPUT_TOKENS, outputOrNull } from "@/lib/ai/limits";
 import { LEAD_SCOUT_OFF, leadScoutEnabled } from "@/lib/features";
 import type { LeadProfile } from "@/lib/leads/types";
@@ -80,7 +80,7 @@ export async function suggestIcp(profile: Profile): Promise<{ ok: true; icp: Lea
     topics: brain?.interests.topics.map((item) => item.label).slice(0, 10) ?? profile.topics,
   };
   const response = await getOpenAI(profile.id).responses.parse({
-    model: AI_MODELS.scoring,
+    model: lightStepModel(),
     instructions: INSTRUCTIONS,
     input: JSON.stringify(context),
     reasoning: { effort: "low" },

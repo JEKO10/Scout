@@ -72,6 +72,23 @@ export function inboxSpeedEnabled(): boolean {
   return process.env.INBOX_SPEED_ENABLED === "true";
 }
 
+/**
+ * Day 72: X's answer about a handle is kept in the database for a day and
+ * shared by everyone who looks it up (services/x/lookupHandle.ts). Needs the
+ * x_handle_cache migration. Off, every lookup asks X as before.
+ */
+export function sharedHandleCacheEnabled(): boolean {
+  return process.env.SHARED_HANDLE_CACHE_ENABLED === "true";
+}
+
+/**
+ * Day 72: a smaller model for the low-risk steps (lightStepModel in
+ * lib/ai/client.ts). Off, they use the same model as before.
+ */
+export function lightModelEnabled(): boolean {
+  return process.env.LIGHT_MODEL_ENABLED === "true";
+}
+
 /** Day 69: "Check with AI" on a draft: a paid call on the user's click. Never without the gate itself. */
 export function contentQualityAiCheckEnabled(): boolean {
   return contentQualityGateEnabled() && process.env.CONTENT_QUALITY_AI_CHECK_ENABLED === "true";

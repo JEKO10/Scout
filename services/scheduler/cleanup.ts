@@ -12,14 +12,17 @@ import {
 import { deleteOldAnalyticsEvents } from "@/db/queries/compliance";
 import { deleteOldPeerStats } from "@/db/queries/peers";
 import { deleteExpiredTrendSnapshots } from "@/db/queries/trends";
+import { deleteOldCachedHandles } from "@/db/queries/xHandleCache";
 import { isMissingSchemaError, missingSchemaMessage } from "@/db/schemaErrors";
 import {
   ANALYTICS_RETENTION_DAYS,
   BETA_GRANT_RETENTION_DAYS,
   BETA_REQUEST_RETENTION_DAYS,
+  HANDLE_CACHE_HOURS,
   RATE_LIMIT_RETENTION_HOURS,
   RETENTION_BATCH,
 } from "@/lib/compliance/retention";
+import { sharedHandleCacheEnabled } from "@/lib/features";
 import { TREND_HISTORY } from "@/lib/trends/history";
 import { resumeAccountDeletions } from "@/services/account/deleteAccount";
 import { applyRetention } from "@/services/compliance/xCompliance";
@@ -76,6 +79,22 @@ export async function runCleanup(now = new Date()) {
   return { cachedPosts, rejectedCandidates, jobs, locks, peerStats, automationRecords, trendSnapshots, ...(await runHourlyRetention()) };
 }
 
+/**
+ * Day 72: X profiles in the shared handle cache, once they're too old to be
+ * reused. Runs whether or not the cache is switched on. Separate, so its
+ * pending migration never stops the other retention.
+ */
+async function handleCacheRetention(now: Date) {
+  try {
+    return { cachedHandles: await deleteOldCachedHandles(new Date(now.getTime() - HANDLE_CACHE_HOURS * 3_600_000), RETENTION_BATCH) };
+  } catch (error) {
+    if (!isMissingSchemaError(error)) throw error;
+    // The cache is optional: only worth a log line when it's meant to work
+    if (sharedHandleCacheEnabled()) console.error(missingSchemaMessage("Handle cache retention", "20261225121454_x_handle_cache"));
+    return {};
+  }
+}
+
 /** The first UTC day kept: rows of days before it are deleted */
 export function trendSnapshotCutoff(now: Date): string {
   return new Date(now.getTime() - TREND_HISTORY.retentionDays * 86_400_000).toISOString().slice(0, 10);
@@ -94,7 +113,7 @@ export async function runHourlyRetention(now = new Date(), { force = false } = {
       deleteOldAnalyticsEvents(ANALYTICS_RETENTION_DAYS, now, RETENTION_BATCH),
       resumeAccountDeletions(now),
     ]);
-    return { thirdParty, analyticsEvents, deletions, ...(await betaRetention(now)) };
+    return { thirdParty, analyticsEvents, deletions, ...(await betaRetention(now)), ...(await handleCacheRetention(now)) };
   } catch (error) {
     if (!isMissingSchemaError(error)) throw error;
     console.error(missingSchemaMessage("Content retention", "compliance_hardening"));

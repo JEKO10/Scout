@@ -24,6 +24,8 @@ import type { THIRD_PARTY_RETENTION_DAYS } from "@/lib/compliance/retention";
 import { normalizeLabel, OBSERVATION_DAYS, WINDOW_HOURS } from "@/lib/trends/detect";
 import { TREND_HISTORY } from "@/lib/trends/history";
 
+import { deleteCachedHandlesOf } from "./xHandleCache";
+
 /**
  * Day 62.1: a lead's Day 62 assessment keeps words copied from the post;
  * they go with the post. The kind of signal and the approach (no post text)
@@ -51,6 +53,8 @@ export type RemovalCounts = {
   /** The user's own posts */
   ownPosts?: number;
   peerBios?: number;
+  /** Day 72: profiles in the shared handle cache */
+  handles?: number;
   /** Day 51: derived numbers of removed competitor posts */
   peerStats?: number;
   trendTexts?: number;
@@ -138,6 +142,11 @@ export async function removeXContent(
         .where(and(inArray(growthPeersTable.platformUserId, authorIds), or(isNotNull(growthPeersTable.bio), isNotNull(growthPeersTable.displayName))))
         .returning({ id: growthPeersTable.id })
     ).length;
+    // Day 72: the shared handle cache (name and picture); a database without it has nothing to remove
+    counts.handles = await deleteCachedHandlesOf(authorIds).catch((error: unknown) => {
+      if (!isMissingSchemaError(error)) throw error;
+      return 0;
+    });
   }
   // Day 51: derived numbers of removed competitor posts go too, so they're never shown as a "top post"
   counts.peerStats = (

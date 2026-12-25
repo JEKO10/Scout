@@ -45,6 +45,12 @@ for (const name of ["OPENAI_SCORING_MODEL", "OPENAI_REPLY_MODEL", "OPENAI_BRAIN_
   line(pricingFor(model) !== null, `${name}${env[name] ? "" : " (default)"} is in the pricing registry`);
 }
 
+// Day 72: the small model for low-risk steps, only when it's switched on
+if (env.LIGHT_MODEL_ENABLED === "true") {
+  line(pricingFor(env.OPENAI_LIGHT_MODEL || "gpt-5.4-mini") !== null, `OPENAI_LIGHT_MODEL${env.OPENAI_LIGHT_MODEL ? "" : " (default)"} is in the pricing registry`);
+}
+if (env.SHARED_HANDLE_CACHE_ENABLED === "true") console.log("note  SHARED_HANDLE_CACHE_ENABLED is on: migration x_handle_cache must be applied first");
+
 // 3. Things that must stay off before launch
 for (const name of ["NEXT_PUBLIC_REGISTRATION_OPEN", "X_PUBLISHING_ENABLED", "INBOX_AUTO_PREPARE_ENABLED", "PEER_REFRESH_ENABLED", "COMPETITOR_INTELLIGENCE_ENABLED", "TREND_HISTORY_ENABLED", "PADDLE_LIVE_ENABLED", "FOUNDING_PLAN_ENABLED", "CONTENT_QUALITY_AI_CHECK_ENABLED", "LEAD_SCOUT_ENABLED"]) {
   line(env[name] !== "true", `${name} is not "true"`);

@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { countAiCallsSince } from "@/db/queries/aiUsage";
 import type { Profile } from "@/db/schema";
-import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
+import { getOpenAI, lightStepModel } from "@/lib/ai/client";
 import { MAX_OUTPUT_TOKENS, outputOrNull } from "@/lib/ai/limits";
 import { cleanKeywords, MAX_EXCLUDED, MAX_KEYWORDS } from "@/lib/discovery/query";
 import { recordAiUsage } from "@/services/ai/usage";
@@ -60,7 +60,7 @@ export async function suggestKeywords(
   };
 
   const response = await getOpenAI(profile.id).responses.parse({
-    model: AI_MODELS.scoring,
+    model: lightStepModel(),
     instructions: INSTRUCTIONS,
     input: JSON.stringify(context),
     reasoning: { effort: "low" },

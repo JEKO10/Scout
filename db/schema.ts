@@ -730,6 +730,28 @@ export const xPostsTable = pgTable(
   (t) => [index().on(t.authorPlatformUserId, t.postedAt.desc())],
 );
 
+/**
+ * Day 72: X's answer to "who is @handle", shared by everyone who asks within
+ * a day (each lookup is billed). Public profile data only, and never who
+ * asked. Found accounts only; rows past their day are deleted hourly.
+ */
+export const xHandleCacheTable = pgTable(
+  "x_handle_cache",
+  {
+    /** As asked, lowercase */
+    handle: text().primaryKey(),
+    platformUserId: text().notNull(),
+    /** As X writes it */
+    canonicalHandle: text().notNull(),
+    displayName: text(),
+    avatarUrl: text(),
+    /** When X answered */
+    fetchedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  // Removing an author's content finds their row by user ID
+  (t) => [index().on(t.platformUserId), index().on(t.fetchedAt)],
+);
+
 export type XAccount = typeof xAccountsTable.$inferSelect;
 export type XPost = typeof xPostsTable.$inferSelect;
 

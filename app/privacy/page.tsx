@@ -192,6 +192,10 @@ export default function PrivacyPage() {
           The shared cache of posts from monitored accounts: 14 days after they were posted, unless one is still linked
           to an opportunity.
         </li>
+        <li>
+          The shared cache of public profiles (name, picture and user ID) behind looked-up X handles: about a day. The
+          profile of an account on your watchlist stays with it until you remove the account.
+        </li>
       </ul>
       <p>
         When X or the author asks us to remove a post, or X tells us it was deleted, made private or suspended, Scout

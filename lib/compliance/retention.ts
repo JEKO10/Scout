@@ -33,6 +33,12 @@ export const BETA_REQUEST_RETENTION_DAYS = 365;
 /** Day 65: private beta grants (they hold an email), from when they ended */
 export const BETA_GRANT_RETENTION_DAYS = 90;
 
+/**
+ * Day 72: X's answer to a handle lookup (name, picture, user ID), reused and
+ * kept this long. A renamed or deleted account is asked about again after it.
+ */
+export const HANDLE_CACHE_HOURS = 24;
+
 /** Day 48: public rate-limit counters (keyed hashes only) */
 export const RATE_LIMIT_RETENTION_HOURS = 48;
 

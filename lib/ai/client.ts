@@ -3,6 +3,7 @@ import "server-only";
 import OpenAI from "openai";
 
 import { lastRefusal, type Reservation, reserveSpend, settleSpend, spendAs, SpendCapError, spendOffline, spendShared } from "@/lib/billing/spend";
+import { lightModelEnabled } from "@/lib/features";
 import { opsAlert } from "@/services/monitoring/alerts";
 
 import { costCeilingUsd } from "./ceiling";
@@ -19,6 +20,18 @@ export const AI_MODELS = {
   /** Day 6 Brain eval (development only) */
   eval: DEFAULT_MODEL,
 };
+
+/**
+ * Day 72: the model for a low-risk step, one that drafts a short list the
+ * user reviews and edits before anything uses it (discovery search terms,
+ * the customer profile). With LIGHT_MODEL_ENABLED it is OPENAI_LIGHT_MODEL;
+ * otherwise the scoring model, as before. Never for scoring, lead checks or
+ * writing: against 67 posts rated by a person, a small model found 16% of
+ * the conversations worth joining instead of 67% (docs/cost-model.md).
+ */
+export function lightStepModel(): string {
+  return lightModelEnabled() ? process.env.OPENAI_LIGHT_MODEL || "gpt-5.4-mini" : AI_MODELS.scoring;
+}
 
 let client: OpenAI | undefined;
 

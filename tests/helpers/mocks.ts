@@ -485,6 +485,8 @@ export function installMocks() {
         const input = JSON.parse(String(body.input));
         return aiResponse(ai.strategy ? ai.strategy(input) : defaultStrategy(input));
       }
+      // Day 72: search terms for a Smart Discovery topic
+      if (format === "discovery_keywords") return aiResponse({ keywords: ["first customers", "early traction"], excludedKeywords: ["hiring"] }, String(body.model));
       if (format === "lead_profile") {
         return aiResponse({
           product: "An AI tool that helps SaaS founders find their first customers on X.",

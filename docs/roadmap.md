@@ -67,7 +67,7 @@ Day 66 phases 7–10 (production deploy, internal real-world testing, inviting t
 - [x] **Day 75: Landing and pricing rewrite** (done 2026-12-25; owner: headline decision before deploy, founding section, browser check also at 375px)
   - Lead with one outcome: "Every morning, the X conversations worth joining, with replies already written in your voice."
   - Founding offer section, FAQ, waitlist. No fabricated testimonials, numbers or logos (clearly marked placeholders only).
-- [ ] **Day 76: Security and production QA (local)**
+- [x] **Day 76: Security and production QA (local)** (done 2026-12-25; owner: run the secret scan and `npm audit`, patch `app/auth/[path]/page.tsx`, browser check before enforcing CSP)
   - Authorization tests across every route handler and server action, rate limits, security headers and CSP
   - Report-only scan for committed secrets; list direct dependencies and versions so the owner can run `npm audit` (needs network, owner task)
 - [ ] **Day 77: Public launch readiness (flags off)**

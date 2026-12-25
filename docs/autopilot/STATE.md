@@ -1,8 +1,10 @@
 STATUS: CONTINUE
-CURRENT: none (next: Day 76)
-LAST_CYCLE: 2026-12-25, Day 75 done (5d26e0c on autopilot; report docs/reports/day-75.md)
+CURRENT: none (next: Day 77)
+LAST_CYCLE: 2026-12-25, Day 76 done (1b6c790 on autopilot; report docs/reports/day-76.md)
 
 ## Waiting on owner
+- Day 76: run `npx tsx scripts/scan-secrets.ts` (never run yet) and `npm audit --omit=dev`; apply the two-line redirect patch in app/auth/[path]/page.tsx (docs/reports/day-76.md, questions 1–2). Not blocking, but before launch.
+- Day 76: browser check with the console open before setting CSP_ENFORCED=true; Neon Auth's trusted domains before registration opens (questions 3–4). The second belongs in Day 77's launch checklist.
 - Guard refuses commit paths with `[` or `]` (scripts/autopilot/rules.ts), so Next.js dynamic routes (e.g. app/crm/[id]/page.tsx) can't be committed. Unblocks any item that must edit a dynamic route. See docs/reports/day-66b1.md, question 1.
 - G1: answers to Day 66 questions 1–11 (see docs/reports/day-66.md). Unblocks Day 66c, 66d. Question 7 also decides when LEAD_SCOUT_ENABLED may be turned on.
 - Day 75, before this code is deployed (the new landing copy has no flag): keep the headline "Every morning … replies already written" although in the beta a reply is written on a tap and scans have no set hour? A truer line is proposed (docs/reports/day-75.md, question 1).
@@ -26,12 +28,15 @@ LAST_CYCLE: 2026-12-25, Day 75 done (5d26e0c on autopilot; report docs/reports/d
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
+- Day 76: a new server action or route must be added to ACTIONS or ROUTES in tests/day76.test.ts (`own(...)` if it takes a row id). A new action that sends something, calls Paddle or adds a row each time needs `withinUserLimit` (services/security/userLimits.ts). A redirect taken from a URL goes through `sameSitePath` (lib/auth/redirect.ts). A new outside host in the browser must be added to lib/security/headers.ts. See docs/security.md.
+- Tests that run real actions or routes: import tests/helpers/session.ts and use signInAs/outcomeOf. Rows in x_accounts outlive a profile: call trackXUser, or the next test file refuses to start.
+- A test must not take "the first row" of a query without an order: that was the day65 failure (fixed on Day 76).
 - Day 75: every public word is in lib/site/landing.ts, checked by tests/day48.test.ts and tests/day75.test.ts. Advertise only what is on in the beta; when a flag changes (Lead Scout, automatic preparation), update that file. Only HERO.title may say "morning". The landing page is prerendered: flags read in it change only with a new build. Day 77's Instagram button can follow `founding_cta_click` (CLIENT_EVENTS and FUNNEL).
 - In headless runs `cat > file` and `python` need approval too: write files with the Write tool.
 - Day 74: beta numbers are pure in lib/beta/overview.ts, rows from getTesterRows. A new activation step must need every step before it (a Studio post doesn't need a scan). Whether a tester has access follows resolveAccess; whether they can scan follows runScout (active accounts or active topics).
 - Edit no source while `npm test` runs. The day-reviewer can run beside it if told to run no tests or build.
 - Day 73: the page and the email share activityRows/engagementRows (lib/review/week.ts), so change both there. "Scout read X" means lastXPostRead (db/queries/weeklyReview.ts), never lastSyncedAt (a CSV import sets it too) or refreshedAt (a failed read sets it too). Before any email goes out: consent, an unsubscribe page and a schedule, none of which exist.
-- Don't run the guard's build beside `npm test`: one day65 test failed that way once and passed without it (cause not confirmed). tsc and eslint beside the suite are fine. If a test fails, keep its error output.
+- Don't run the guard's build beside `npm test` (a day65 failure once blamed on this was probably the row order fixed on Day 76, but the two together are untested). tsc and eslint beside the suite are fine. If a test fails, keep its error output.
 - Day 72: the cost table in docs/cost-model.md is printed by tests/day72.test.ts; add every new AI operation there. `lightStepModel()` (lib/ai/client.ts) is only for steps whose result the user reviews, never for scoring, lead checks or writing. x_handle_cache holds public profiles for about 24 hours; the proposals in section 6 are not applied and need the owner's answer first.
 - Day 71: undo reads inbox_decisions.meta.before (states and ids, never text). An action on Home that changes more when deciding a draft or conversation must also be put back in undoDraftDecision/undoOpportunityDecision (db/queries/inbox.ts). List rules are pure in lib/inbox/speed.ts; a decided card stays on screen through `hold` until `release`. Before X publishing is ever turned on, approveForPublishing must lock the draft row (race with undo, see the report).
 - The guard's commit message must be one line: a newline cuts off the file list on Windows. Put the attribution inline at its end, in parentheses.

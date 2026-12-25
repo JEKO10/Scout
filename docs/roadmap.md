@@ -61,7 +61,7 @@ Day 66 phases 7–10 (production deploy, internal real-world testing, inviting t
 - [x] **Day 73: Weekly Growth Review** (done 2026-12-25; browser check, also at 375px: owner; no email is sent until G6)
   - In-app weekly summary: actions approved, replies copied/opened, available engagement, next week's focus
   - Email-ready template and a provider interface with no provider active (G6 to activate)
-- [ ] **Day 74: Activation and retention analytics**
+- [x] **Day 74: Activation and retention analytics** (done 2026-12-25; browser check, also at 375px: owner)
   - D1/D3/D7 cohorts, activation funnel and top blockers in the internal beta overview
   - Privacy-minimal, internal only
 - [ ] **Day 75: Landing and pricing rewrite**

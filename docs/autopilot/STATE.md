@@ -1,6 +1,6 @@
 STATUS: CONTINUE
-CURRENT: none (next: Day 74)
-LAST_CYCLE: 2026-12-25, Day 73 done (228d6ac on autopilot; report docs/reports/day-73.md)
+CURRENT: none (next: Day 75)
+LAST_CYCLE: 2026-12-25, Day 74 done (e136cfa on autopilot; report docs/reports/day-74.md)
 
 ## Waiting on owner
 - Guard refuses commit paths with `[` or `]` (scripts/autopilot/rules.ts), so Next.js dynamic routes (e.g. app/crm/[id]/page.tsx) can't be committed. Unblocks any item that must edit a dynamic route. See docs/reports/day-66b1.md, question 1.
@@ -14,6 +14,7 @@ LAST_CYCLE: 2026-12-25, Day 73 done (228d6ac on autopilot; report docs/reports/d
 - Day 70: keep STYLE_LEARNING_ENABLED off until a short check with a real model (G3)? Proposed: yes. The privacy page sentence about learning was extended; look at it with Day 66c (docs/reports/day-70.md, questions 1–2). Not blocking.
 - Day 71: try shortcuts, selecting several drafts and undo on Home (also at 375px) with INBOX_SPEED_ENABLED=true locally, and decide whether to turn it on for testers (docs/reports/day-71.md, questions 1–2). Not blocking.
 - Day 73: look at /review and its link on Home (also at 375px) with WEEKLY_REVIEW_ENABLED=true locally, and decide whether to turn it on for testers. Weekly email: wanted, and through which service (G6)? (docs/reports/day-73.md, questions 1–3). Not blocking.
+- Day 74: look at "Private beta" on /dev/runs with an internal account, also at 375px (docs/reports/day-74.md, question 1). Not blocking.
 - Day 66b3: unsaved draft text stays in localStorage after sign-out (up to 7 days, or until another profile signs in on that browser). OK for beta on shared devices, or shorten? docs/reports/day-66b3.md, question 1. Not blocking.
 - Day 66b3: browser check at 375px of Home long-word wrapping and the "Restore unsaved changes" notice (docs/reports/day-66b3.md, question 2). Not blocking.
 - Day 66b2: pick any of the proposed mitigations for uncertain OpenAI outcomes eating a tester's $4 cap (docs/reports/day-66b2.md, "Predlozi"). Not blocking.
@@ -23,6 +24,8 @@ LAST_CYCLE: 2026-12-25, Day 73 done (228d6ac on autopilot; report docs/reports/d
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
+- Day 74: beta numbers are pure in lib/beta/overview.ts, rows from getTesterRows. A new activation step must need every step before it (a Studio post doesn't need a scan). Whether a tester has access follows resolveAccess; whether they can scan follows runScout (active accounts or active topics).
+- Edit no source while `npm test` runs. The day-reviewer can run beside it if told to run no tests or build.
 - Day 73: the page and the email share activityRows/engagementRows (lib/review/week.ts), so change both there. "Scout read X" means lastXPostRead (db/queries/weeklyReview.ts), never lastSyncedAt (a CSV import sets it too) or refreshedAt (a failed read sets it too). Before any email goes out: consent, an unsubscribe page and a schedule, none of which exist.
 - Don't run the guard's build beside `npm test`: one day65 test failed that way once and passed without it (cause not confirmed). tsc and eslint beside the suite are fine. If a test fails, keep its error output.
 - Day 72: the cost table in docs/cost-model.md is printed by tests/day72.test.ts; add every new AI operation there. `lightStepModel()` (lib/ai/client.ts) is only for steps whose result the user reviews, never for scoring, lead checks or writing. x_handle_cache holds public profiles for about 24 hours; the proposals in section 6 are not applied and need the owner's answer first.

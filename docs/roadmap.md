@@ -38,7 +38,7 @@ Day 66 phases 7–10 (production deploy, internal real-world testing, inviting t
   - Founding plan defined in config (price set by owner; placeholder until then)
   - Sandbox checkout, webhook idempotency, entitlement mapping, upgrade from beta grant to paid plan, cancellation and expiry
   - Paddle Live stays off (G5). Tests for all webhook paths.
-- [ ] **Day 68: Onboarding to first value**
+- [x] **Day 68: Onboarding to first value** (done 2026-12-25; browser check: owner)
   - Guided first run with a checklist (Brain → watchlist → first scan → first approved reply)
   - Clearly labeled sample mission from synthetic data, shown before the first real scan
   - Helpful empty states everywhere in the core flow

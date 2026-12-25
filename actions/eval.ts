@@ -14,6 +14,7 @@ import { requireProfile } from "@/lib/auth/session";
 import { AiLimitError } from "@/services/billing/aiCaps";
 import { runBrainEval } from "@/services/brain-eval/runEval";
 import { SAMPLE_EVAL_CASES } from "@/services/brain-eval/sampleCases";
+import { TOO_MANY, withinUserLimit } from "@/services/security/userLimits";
 
 export type EvalActionState = {
   status: "idle" | "success" | "error";
@@ -83,6 +84,7 @@ export async function addEvalCaseAction(
   if (!parsed.success) {
     return { status: "error", message: parsed.error.issues[0]?.message };
   }
+  if (!(await withinUserLimit("new_rows", profile.id))) return { status: "error", message: TOO_MANY };
   await createEvalCases(profile.id, [parsed.data]);
   refresh();
   return { status: "success", message: "Test post added." };

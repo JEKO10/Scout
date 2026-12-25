@@ -21,6 +21,7 @@ import {
   scheduleFollowUp,
 } from "@/services/leads/crm";
 import { type LeadProfileInput, saveIcp, suggestIcp } from "@/services/leads/icp";
+import { TOO_MANY, withinUserLimit } from "@/services/security/userLimits";
 
 // Lead Scout: every action is for the signed-in user; queries check ownership.
 // Day 66b1: with Lead Scout off, services/leads refuse everything but deleting.
@@ -98,7 +99,10 @@ export async function setLeadStatusAction(id: string, status: string): Promise<C
 }
 
 export async function addLeadNoteAction(leadId: string, body: string): Promise<CrmResult> {
-  return withLead(leadId, (profile) => addNote(profile, leadId, String(body)));
+  return withLead(leadId, async (profile) => {
+    if (!(await withinUserLimit("new_rows", profile.id))) return { ok: false, message: TOO_MANY };
+    return addNote(profile, leadId, String(body));
+  });
 }
 
 export async function editLeadNoteAction(noteId: string, body: string): Promise<CrmResult> {
@@ -119,7 +123,10 @@ export async function completeFollowUpAction(leadId: string): Promise<CrmResult>
 
 export async function logLeadInteractionAction(leadId: string, kind: "contact" | "response"): Promise<CrmResult> {
   if (kind !== "contact" && kind !== "response") return { ok: false, message: "Unknown action." };
-  return withLead(leadId, (profile) => logInteraction(profile, leadId, kind));
+  return withLead(leadId, async (profile) => {
+    if (!(await withinUserLimit("new_rows", profile.id))) return { ok: false, message: TOO_MANY };
+    return logInteraction(profile, leadId, kind);
+  });
 }
 
 export async function deleteLeadAction(leadId: string): Promise<CrmResult> {

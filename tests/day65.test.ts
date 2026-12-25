@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { after, afterEach, before, beforeEach, test } from "node:test";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import db from "@/db";
 import { deleteProfileData } from "@/db/queries/accountDeletions";
@@ -321,7 +321,13 @@ test("off: removal, stored ids for X compliance and account deletion still cover
   const { profile, authors } = await competitorUser();
   await loadCompetitorIntelligence(profile);
   competitors(false);
-  const [first] = await statsOf(profile.id);
+  // A post of the account that stays: rows come back in no fixed order, and one of authors[1]'s would be counted twice below
+  const [first] = await db
+    .select({ id: s.peerPostStatsTable.platformPostId })
+    .from(s.peerPostStatsTable)
+    .innerJoin(s.growthPeersTable, eq(s.growthPeersTable.id, s.peerPostStatsTable.peerId))
+    .where(and(eq(s.growthPeersTable.profileId, profile.id), eq(s.growthPeersTable.platformUserId, authors[0])))
+    .limit(1);
   assert.ok((await storedXIds("users", 100_000)).includes(authors[0]));
   assert.ok((await storedXIds("tweets", 100_000)).includes(first.id));
   await removeXContent({ postIds: [first.id] }, "deleted");

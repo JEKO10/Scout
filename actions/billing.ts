@@ -16,6 +16,7 @@ import {
   openBillingPortal,
   prepareCheckout,
 } from "@/services/billing/account";
+import { TOO_MANY, withinUserLimit } from "@/services/security/userLimits";
 
 type ActionResult = { ok: true; url?: string; message?: string } | { ok: false; message: string };
 
@@ -46,13 +47,17 @@ export async function prepareCheckoutAction(
   if (!parsed.success) return { ok: false, message: "Unknown plan." };
   const { user, profile, mayBuy } = await requireBillingProfile();
   if (!mayBuy) return { ok: false, message: "Your access to the private beta has ended, so this account can't subscribe." };
+  if (!(await withinUserLimit("billing", profile.id))) return { ok: false, message: TOO_MANY };
   const result = await prepareCheckout(profile, parsed.data);
   if (!result.ok) return result;
   await track("checkout_started", { profileId: profile.id, props: { plan: parsed.data } });
   return { ok: true, priceId: result.priceId, email: user.email, binding: result.binding };
 }
 
-/** Settings → Manage billing: a fresh, short-lived Paddle portal link */
+/**
+ * Settings → Manage billing: a fresh, short-lived Paddle portal link. No
+ * per-person limit: after access ends it's the only way in Scout to cancel.
+ */
 export async function openBillingPortalAction(): Promise<ActionResult> {
   const { profile } = await requireBillingProfile();
   try {
@@ -69,6 +74,7 @@ export async function changePlanAction(target: string): Promise<ActionResult> {
   const parsed = tierSchema.safeParse(target);
   if (!parsed.success) return { ok: false, message: "Unknown plan." };
   const { profile } = await requireProfile();
+  if (!(await withinUserLimit("billing", profile.id))) return { ok: false, message: TOO_MANY };
   try {
     const result = await changePlan(profile, parsed.data);
     if (!result.ok) return result;

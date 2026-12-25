@@ -1,3 +1,4 @@
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { paddleEventSchema, verifyPaddleSignature } from "@/lib/paddle/webhook";
 import { handlePaddleEvent } from "@/services/billing/paddleWebhook";
 import { opsAlert } from "@/services/monitoring/alerts";
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
     }
     return Response.json({ outcome });
   } catch (error) {
-    console.error(`Paddle webhook ${event.data.event_id} failed`, error);
+    console.error(`Paddle webhook ${event.data.event_id} failed`, safeErrorMessage(error));
     await opsAlert("billing_webhook", { event: event.data.event_type });
     return Response.json({ error: "Processing failed" }, { status: 500 });
   }

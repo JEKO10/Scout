@@ -16,6 +16,7 @@ import {
   listSlackChannels,
   sendSlackTestMessage,
 } from "@/services/notifications/slackConnection";
+import { TOO_MANY, withinUserLimit } from "@/services/security/userLimits";
 
 type ActionResult = { ok: boolean; message: string };
 
@@ -57,6 +58,7 @@ export async function listSlackChannelsAction(): Promise<
   { ok: true; channels: { id: string; name: string }[] } | { ok: false; message: string }
 > {
   const { profile } = await requireProfile();
+  if (!(await withinUserLimit("slack", profile.id))) return { ok: false, message: TOO_MANY };
   const result = await listSlackChannels(profile.id);
   if (!result.ok) return { ok: false, message: result.message };
   return { ok: true, channels: result.value.map(({ id, name }) => ({ id, name })) };
@@ -68,6 +70,7 @@ export async function chooseSlackChannelAction(channelId: string): Promise<Actio
   const { profile } = await requireProfile();
   const parsed = channelSchema.safeParse(channelId);
   if (!parsed.success) return { ok: false, message: "Choose a channel." };
+  if (!(await withinUserLimit("slack", profile.id))) return { ok: false, message: TOO_MANY };
   const result = await chooseSlackChannel(profile.id, parsed.data);
   refresh();
   return result.ok
@@ -78,6 +81,7 @@ export async function chooseSlackChannelAction(channelId: string): Promise<Actio
 /** Sends one labeled test message; "ok" only after Slack confirmed it. */
 export async function sendTestNotificationAction(): Promise<ActionResult> {
   const { profile } = await requireProfile();
+  if (!(await withinUserLimit("slack", profile.id))) return { ok: false, message: TOO_MANY };
   const result = await sendSlackTestMessage(profile.id);
   if (!result.ok) {
     // A failure may have flagged the connection (reconnect / pick another channel)

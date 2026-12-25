@@ -13,7 +13,6 @@ import { isMissingSchemaError } from "@/db/schemaErrors";
 import { FUNNEL } from "@/lib/analytics/events";
 import { requireProfile } from "@/lib/auth/session";
 import { PLANS } from "@/lib/billing/plans";
-import { isScoutTestMode } from "@/lib/scout/testLimits";
 import { X_PRICING } from "@/lib/x/pricing";
 import { getRunAnalytics, type RunAnalytics } from "@/services/analytics/runAnalytics";
 
@@ -47,8 +46,9 @@ export default function RunAnalyticsPage() {
 
 async function RunAnalyticsView() {
   const { profile } = await requireProfile();
-  // Day 66: in production, the owner's own page (Internal is set by hand, never by a plan or an invitation)
-  if (process.env.NODE_ENV === "production" && !isScoutTestMode() && profile.plan !== "internal") notFound();
+  // Day 66: in production, the owner's own page (Internal is set by hand, never by a plan or an invitation).
+  // Day 76: in testing mode too, since the closed beta runs in it and testers aren't internal
+  if (process.env.NODE_ENV === "production" && profile.plan !== "internal") notFound();
   if (!profile.onboardingCompleted) redirect("/onboarding");
 
   const { runs, budget, autoScout } = await getRunAnalytics(profile);

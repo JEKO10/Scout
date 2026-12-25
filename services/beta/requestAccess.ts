@@ -21,7 +21,7 @@ const DAY = 24 * HOUR;
  * leaked table can't be reversed by hashing guesses). The key is derived from
  * TOKEN_ENCRYPTION_KEY for this purpose only. Without it: null (fail closed).
  */
-export function keyedHash(kind: "ip" | "email", value: string): string | null {
+export function keyedHash(kind: "ip" | "email" | "user", value: string): string | null {
   const secret = process.env.TOKEN_ENCRYPTION_KEY;
   if (!secret) return null;
   const key = Buffer.from(hkdfSync("sha256", secret, "", "scout:public-rate-limit:v1", 32));

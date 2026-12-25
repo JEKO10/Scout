@@ -25,6 +25,7 @@ import {
 } from "@/lib/strategy/types";
 import { xHandleSchema } from "@/schemas/onboarding";
 import { track } from "@/services/analytics/track";
+import { TOO_MANY, withinUserLimit } from "@/services/security/userLimits";
 import { addPeer, refreshPeer } from "@/services/strategy/peers";
 import { generateStrategy } from "@/services/strategy/strategist";
 
@@ -124,6 +125,7 @@ export async function addObservationAction(experimentId: string, text: string): 
   const parsedId = id.safeParse(experimentId);
   const parsed = observationSchema.safeParse(text);
   if (!parsedId.success || !parsed.success) return { ok: false, message: "Write a short observation (up to 500 characters)." };
+  if (!(await withinUserLimit("new_rows", profile.id))) return { ok: false, message: TOO_MANY };
   const saved = await addExperimentObservation(profile.id, parsedId.data, { at: new Date().toISOString(), text: parsed.data });
   if (!saved) return { ok: false, message: "Experiment not found." };
   refresh();

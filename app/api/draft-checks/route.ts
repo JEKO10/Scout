@@ -4,6 +4,7 @@ import { requireProfile } from "@/lib/auth/session";
 import { contentQualityGateEnabled } from "@/lib/features";
 import { safeErrorMessage } from "@/lib/logging/safeError";
 import { checkDraft, draftCheckSchema } from "@/services/quality/gate";
+import { withinUserLimit } from "@/services/security/userLimits";
 
 // Day 69: the quality checks of the text on screen, for the signed-in user's
 // own draft. Reads only: nothing is stored, no AI, no X. A route and not a
@@ -21,6 +22,8 @@ const empty = (status: number) => new NextResponse(null, { status, headers: NO_S
 export async function POST(request: Request) {
   if (!contentQualityGateEnabled()) return empty(404);
   const { profile } = await requireProfile();
+  // The page shows no checks then, as when it's offline
+  if (!(await withinUserLimit("draft_checks", profile.id))) return empty(429);
   // Before reading it; the length check below covers a request that doesn't say
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return empty(413);
   const body = await request.text();

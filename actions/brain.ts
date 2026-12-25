@@ -12,6 +12,7 @@ import { AiLimitError } from "@/services/billing/aiCaps";
 import { analyzeUser } from "@/services/scout-brain/analyzeUser";
 import { buildColdStartBrain } from "@/services/scout-brain/buildColdStartBrain";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
+import { TOO_MANY, withinUserLimit } from "@/services/security/userLimits";
 
 export type BrainActionState = {
   status: "idle" | "success" | "error";
@@ -107,6 +108,7 @@ export async function addOpinionAction(
   if (!parsed.success) {
     return { status: "error", message: parsed.error.issues[0]?.message ?? "Check your opinion." };
   }
+  if (!(await withinUserLimit("new_rows", profile.id))) return { status: "error", message: TOO_MANY };
   await addOpinionSample(profile.id, parsed.data.prompt || "Their own take", parsed.data.opinion);
   refresh();
   return { status: "success", message: "Saved. Rebuild your Brain to use it." };

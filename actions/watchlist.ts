@@ -16,6 +16,7 @@ import { getScoutLimits } from "@/lib/scout/testLimits";
 import { xHandleSchema } from "@/schemas/onboarding";
 import { BUDGET_MESSAGES, maxActiveWatchlist } from "@/services/billing/budget";
 import { runScout } from "@/services/scout/runScout";
+import { TOO_MANY, withinUserLimit } from "@/services/security/userLimits";
 import {
   addWatchlistAccount,
   WATCHLIST_LIMIT,
@@ -169,6 +170,7 @@ export async function importPostsAction(
   if (file.size > MAX_IMPORT_BYTES) {
     return { status: "error", message: "That file is too large (max 1 MB)." };
   }
+  if (!(await withinUserLimit("csv_import", profile.id))) return { status: "error", message: TOO_MANY };
 
   let posts;
   try {

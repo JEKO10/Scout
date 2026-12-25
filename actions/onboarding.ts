@@ -23,6 +23,7 @@ import { getOnboardingFacts } from "@/services/onboarding/facts";
 import { analyzeUser } from "@/services/scout-brain/analyzeUser";
 import { buildColdStartBrain } from "@/services/scout-brain/buildColdStartBrain";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
+import { TOO_MANY, withinUserLimit } from "@/services/security/userLimits";
 import { addWatchlistAccount } from "@/services/watchlist/addAccount";
 import { importOwnPosts } from "@/services/x/importOwnPosts";
 import { syncXAccount } from "@/services/x/syncAccount";
@@ -113,6 +114,7 @@ export async function importOwnPostsAction(
   if (file.size > MAX_IMPORT_BYTES) {
     return { status: "error", message: "That file is too large (max 1 MB)." };
   }
+  if (!(await withinUserLimit("csv_import", profile.id))) return { status: "error", message: TOO_MANY };
 
   try {
     const result = await importOwnPosts(profile.id, await file.text());

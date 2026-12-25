@@ -5,6 +5,7 @@ import { getStoredProfileByUserId } from "@/db/queries/profiles";
 import { auth } from "@/lib/auth/server";
 import { requireUser } from "@/lib/auth/session";
 import { deleteAccount, type DeleteAccountResult } from "@/services/account/deleteAccount";
+import { TOO_MANY, withinUserLimit } from "@/services/security/userLimits";
 
 /**
  * Neon Auth deletes the signed-in user (Better Auth's delete-user). True
@@ -45,6 +46,7 @@ export async function deleteAccountAction(confirmation: string): Promise<DeleteA
 export async function resendVerificationAction(): Promise<string> {
   const user = await requireUser();
   if (user.emailVerified) return "Your email is already verified. Sign out and sign in again.";
+  if (!(await withinUserLimit("verification_email", user.id))) return TOO_MANY;
   const { error } = await auth.sendVerificationEmail({ email: user.email, callbackURL: "/dashboard" });
   return error ? "The email couldn't be sent right now. Try again in a few minutes." : "Sent. Open the link in the email, then sign in again.";
 }

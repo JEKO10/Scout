@@ -22,6 +22,7 @@ import {
   saveDraftEdits,
   type writeInputSchema,
 } from "@/services/content/studio";
+import { TOO_MANY, withinUserLimit } from "@/services/security/userLimits";
 
 // Content Studio: every action runs for the signed-in user; the service checks
 // ownership, budget and pacing again. AI runs only on these explicit requests.
@@ -81,6 +82,7 @@ export async function saveDraftAction(draftId: string, input: z.input<typeof edi
 export async function duplicateDraftAction(draftId: string) {
   if (!idSchema.safeParse(draftId).success) return { ok: false as const, message: "Draft not found." };
   const { profile } = await requireProfile();
+  if (!(await withinUserLimit("new_rows", profile.id))) return { ok: false as const, message: TOO_MANY };
   return duplicateDraft(profile, draftId);
 }
 

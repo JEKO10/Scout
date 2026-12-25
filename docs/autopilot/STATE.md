@@ -1,6 +1,6 @@
 STATUS: CONTINUE
-CURRENT: none (next: Day 70)
-LAST_CYCLE: 2026-12-25, Day 69 done (7f32205 on autopilot; report docs/reports/day-69.md)
+CURRENT: none (next: Day 71)
+LAST_CYCLE: 2026-12-25, Day 70 done (e519a59 on autopilot; report docs/reports/day-70.md)
 
 ## Waiting on owner
 - Guard refuses commit paths with `[` or `]` (scripts/autopilot/rules.ts), so Next.js dynamic routes (e.g. app/crm/[id]/page.tsx) can't be committed. Unblocks any item that must edit a dynamic route. See docs/reports/day-66b1.md, question 1.
@@ -9,6 +9,7 @@ LAST_CYCLE: 2026-12-25, Day 69 done (7f32205 on autopilot; report docs/reports/d
 - Day 67: one real Paddle Sandbox run (buy, switch, cancel) with a founding price, plus a 375px look at /pricing and /no-access (question 3). Not blocking.
 - Day 68: look at the first-run checklist and sample mission (Home, last onboarding screen, also at 375px) with FIRST_RUN_GUIDE_ENABLED=true locally, and decide whether to turn it on for the first testers (docs/reports/day-68.md, questions 1–2). Not blocking.
 - Day 69: look at the draft checks (Home, Opportunities, Studio, also at 375px) with CONTENT_QUALITY_GATE_ENABLED=true locally; decide whether to turn them on for testers, and whether X Premium accounts may approve posts over 280 characters (docs/reports/day-69.md, questions 1–3). Not blocking.
+- Day 70: keep STYLE_LEARNING_ENABLED off until a short check with a real model (G3)? Proposed: yes. The privacy page sentence about learning was extended; look at it with Day 66c (docs/reports/day-70.md, questions 1–2). Not blocking.
 - Day 66b3: unsaved draft text stays in localStorage after sign-out (up to 7 days, or until another profile signs in on that browser). OK for beta on shared devices, or shorten? docs/reports/day-66b3.md, question 1. Not blocking.
 - Day 66b3: browser check at 375px of Home long-word wrapping and the "Restore unsaved changes" notice (docs/reports/day-66b3.md, question 2). Not blocking.
 - Day 66b2: pick any of the proposed mitigations for uncertain OpenAI outcomes eating a tester's $4 cap (docs/reports/day-66b2.md, "Predlozi"). Not blocking.
@@ -18,6 +19,7 @@ LAST_CYCLE: 2026-12-25, Day 69 done (7f32205 on autopilot; report docs/reports/d
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
+- Day 70: style facts are names from the closed list in lib/inbox/style.ts, stored in inbox_decisions.meta (patterns, kept, traits); never store text there. Every new way to approve or decline on Home (Day 71: batch, undo) must go through actOnItem, so the facts are recorded, and an undone decision must not keep teaching. An AI rewrite of a Scout-prepared post must call keepAiVersion (services/content/studio.ts). After changing learning rules, check the eval in tests/day70.test.ts.
 - Day 69: rules live in lib/quality/checks.ts (pure; fixtures in tests/helpers/qualityFixtures.ts). `facts` (about the user) and `source` (other people's words) must stay separate. A phrase newly forbidden in a writing prompt must also be added to AI_PHRASES or AI_OPENERS (a test checks it). New draft editors can render `<DraftChecks>`; its flags come from AppHeader through DraftChecksSwitch. Count X characters only with countXChars/xWeightedLength.
 - tests/day66b1.test.ts expects LEAD_SCOUT_ENABLED to be the last flag in scripts/ops/check-deploy-config.ts: add new flags before it.
 - Bash chains with `sed -i`, `node -e` or `${...}` need approval in headless runs: edit with the Edit tool, keep commands simple.

@@ -47,7 +47,7 @@ Day 66 phases 7–10 (production deploy, internal real-world testing, inviting t
   - Deterministic checks on every draft: X length limits, banned AI-isms list, repetition, duplicate of recent drafts, unsupported claims flagged
   - Optional structured AI self-check behind a flag (off; mocked in tests)
   - Fixtures and unit tests
-- [ ] **Day 70: Voice and style learning from decisions**
+- [x] **Day 70: Voice and style learning from decisions** (done 2026-12-25; effect with a real model unverified: G3)
   - Learn from approve, edit and decline: edits become stored style preferences (minimal data, no raw third-party text kept longer than retention rules allow)
   - Offline eval harness with local fixtures. Real-model eval runs only under G3.
 - [ ] **Day 71: Approval Inbox speed**

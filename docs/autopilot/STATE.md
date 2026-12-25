@@ -1,6 +1,6 @@
 STATUS: CONTINUE
-CURRENT: none (next: Day 73)
-LAST_CYCLE: 2026-12-25, Day 72 done (7407c13 on autopilot; report docs/reports/day-72.md)
+CURRENT: none (next: Day 74)
+LAST_CYCLE: 2026-12-25, Day 73 done (228d6ac on autopilot; report docs/reports/day-73.md)
 
 ## Waiting on owner
 - Guard refuses commit paths with `[` or `]` (scripts/autopilot/rules.ts), so Next.js dynamic routes (e.g. app/crm/[id]/page.tsx) can't be committed. Unblocks any item that must edit a dynamic route. See docs/reports/day-66b1.md, question 1.
@@ -13,6 +13,7 @@ LAST_CYCLE: 2026-12-25, Day 72 done (7407c13 on autopilot; report docs/reports/d
 - Day 69: look at the draft checks (Home, Opportunities, Studio, also at 375px) with CONTENT_QUALITY_GATE_ENABLED=true locally; decide whether to turn them on for testers, and whether X Premium accounts may approve posts over 280 characters (docs/reports/day-69.md, questions 1–3). Not blocking.
 - Day 70: keep STYLE_LEARNING_ENABLED off until a short check with a real model (G3)? Proposed: yes. The privacy page sentence about learning was extended; look at it with Day 66c (docs/reports/day-70.md, questions 1–2). Not blocking.
 - Day 71: try shortcuts, selecting several drafts and undo on Home (also at 375px) with INBOX_SPEED_ENABLED=true locally, and decide whether to turn it on for testers (docs/reports/day-71.md, questions 1–2). Not blocking.
+- Day 73: look at /review and its link on Home (also at 375px) with WEEKLY_REVIEW_ENABLED=true locally, and decide whether to turn it on for testers. Weekly email: wanted, and through which service (G6)? (docs/reports/day-73.md, questions 1–3). Not blocking.
 - Day 66b3: unsaved draft text stays in localStorage after sign-out (up to 7 days, or until another profile signs in on that browser). OK for beta on shared devices, or shorten? docs/reports/day-66b3.md, question 1. Not blocking.
 - Day 66b3: browser check at 375px of Home long-word wrapping and the "Restore unsaved changes" notice (docs/reports/day-66b3.md, question 2). Not blocking.
 - Day 66b2: pick any of the proposed mitigations for uncertain OpenAI outcomes eating a tester's $4 cap (docs/reports/day-66b2.md, "Predlozi"). Not blocking.
@@ -22,9 +23,11 @@ LAST_CYCLE: 2026-12-25, Day 72 done (7407c13 on autopilot; report docs/reports/d
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
+- Day 73: the page and the email share activityRows/engagementRows (lib/review/week.ts), so change both there. "Scout read X" means lastXPostRead (db/queries/weeklyReview.ts), never lastSyncedAt (a CSV import sets it too) or refreshedAt (a failed read sets it too). Before any email goes out: consent, an unsubscribe page and a schedule, none of which exist.
+- Don't run the guard's build beside `npm test`: one day65 test failed that way once and passed without it (cause not confirmed). tsc and eslint beside the suite are fine. If a test fails, keep its error output.
 - Day 72: the cost table in docs/cost-model.md is printed by tests/day72.test.ts; add every new AI operation there. `lightStepModel()` (lib/ai/client.ts) is only for steps whose result the user reviews, never for scoring, lead checks or writing. x_handle_cache holds public profiles for about 24 hours; the proposals in section 6 are not applied and need the owner's answer first.
 - Day 71: undo reads inbox_decisions.meta.before (states and ids, never text). An action on Home that changes more when deciding a draft or conversation must also be put back in undoDraftDecision/undoOpportunityDecision (db/queries/inbox.ts). List rules are pure in lib/inbox/speed.ts; a decided card stays on screen through `hold` until `release`. Before X publishing is ever turned on, approveForPublishing must lock the draft row (race with undo, see the report).
-- The guard's commit message must be one line: a newline cuts off the file list on Windows.
+- The guard's commit message must be one line: a newline cuts off the file list on Windows. Put the attribution inline at its end, in parentheses.
 - Day 70: style facts are names from the closed list in lib/inbox/style.ts, stored in inbox_decisions.meta (patterns, kept, traits); never store text there. Every new way to approve or decline on Home must go through actOnItem, so the facts are recorded. An AI rewrite of a Scout-prepared post must call keepAiVersion (services/content/studio.ts). After changing learning rules, check the eval in tests/day70.test.ts.
 - Day 69: rules live in lib/quality/checks.ts (pure; fixtures in tests/helpers/qualityFixtures.ts). `facts` (about the user) and `source` (other people's words) must stay separate. A phrase newly forbidden in a writing prompt must also be added to AI_PHRASES or AI_OPENERS (a test checks it). New draft editors can render `<DraftChecks>`; its flags come from AppHeader through DraftChecksSwitch. Count X characters only with countXChars/xWeightedLength.
 - tests/day66b1.test.ts expects LEAD_SCOUT_ENABLED to be the last flag in scripts/ops/check-deploy-config.ts: add new flags before it.

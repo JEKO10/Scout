@@ -58,7 +58,7 @@ Day 66 phases 7–10 (production deploy, internal real-world testing, inviting t
   - Compare per-operation estimates in code with actual request shapes (tokens, calls), including `LEAD_CHECK_USD` and scoring reservations
   - Caching of shared X data, cheaper model routing for low-risk steps behind a flag
   - Write `docs/cost-model.md`. Do not change limits, prices or models in production config; propose changes to the owner.
-- [ ] **Day 73: Weekly Growth Review**
+- [x] **Day 73: Weekly Growth Review** (done 2026-12-25; browser check, also at 375px: owner; no email is sent until G6)
   - In-app weekly summary: actions approved, replies copied/opened, available engagement, next week's focus
   - Email-ready template and a provider interface with no provider active (G6 to activate)
 - [ ] **Day 74: Activation and retention analytics**

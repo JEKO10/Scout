@@ -1,6 +1,6 @@
 import { countInvitations, getTesterRows } from "@/db/queries/betaOverview";
 import { isMissingSchemaError } from "@/db/schemaErrors";
-import { activation, blockerOf, commonBlockers, ofText, retention, totals } from "@/lib/beta/overview";
+import { activation, blockerOf, commonBlockers, durationText, firstUsefulText, ofText, retention, timeToUseful, totals } from "@/lib/beta/overview";
 
 const usd = (value: number) => `$${value.toFixed(2)}`;
 
@@ -15,6 +15,7 @@ export async function BetaOverview() {
   }
   const [invitations, testers] = data;
   const sum = totals(testers);
+  const useful = timeToUseful(testers);
   const now = new Date();
   const metrics: [string, string][] = [
     [String(invitations.open), "Invited, not signed up"],
@@ -22,6 +23,7 @@ export async function BetaOverview() {
     [`${sum.scansCompleted} / ${sum.scansFailed}`, "Scans: completed / failed"],
     [ofText(sum.scansEmpty, sum.scansCompleted), "Scans that found nothing"],
     [ofText(sum.used, sum.recommendations), "Recommendations used"],
+    [durationText(useful.medianMs), `Median time to first useful recommendation (${useful.reached} of ${useful.total} got there)`],
     [ofText(sum.approved, sum.approved + sum.declined), "Approved of decided"],
     [usd(sum.spentUsd), "API spend this month"],
     [String(sum.refused), "Hit their allowance"],
@@ -85,6 +87,7 @@ export async function BetaOverview() {
                   <th title="UTC days with a signed-in visit">Days active</th>
                   <th title="Completed / failed">Scans</th>
                   <th title="Used / found">Recommendations</th>
+                  <th title="From joining to the first conversation they saved, or whose reply they approved, copied or opened on X">First useful</th>
                   <th title="Approved / declined">Decisions</th>
                   <th>Spend this month</th>
                   <th>In the way</th>
@@ -102,6 +105,7 @@ export async function BetaOverview() {
                     <td>
                       {t.recommendationsUsed} / {t.recommendations}
                     </td>
+                    <td>{firstUsefulText(t)}</td>
                     <td>
                       {t.approved} / {t.declined}
                     </td>

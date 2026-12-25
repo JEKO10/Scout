@@ -24,6 +24,8 @@ export const SERVER_EVENTS = [
   "checkout_started",
   "subscription_activated",
   "waitlist_joined",
+  // Day 68: the first conversation Scout found that the user saved, or whose reply they approved, copied or opened on X
+  "first_useful_recommendation",
   // Day 25
   "first_watchlist_added",
   "first_opportunity_viewed",
@@ -93,6 +95,7 @@ export const ONCE_EVENTS = new Set<AnalyticsEvent>([
   "waitlist_joined",
   "first_watchlist_added",
   "first_opportunity_viewed",
+  "first_useful_recommendation",
 ]);
 
 /** The launch funnel, in order, for the internal dashboard */
@@ -109,6 +112,7 @@ export const FUNNEL: AnalyticsEvent[] = [
   "first_watchlist_added",
   "first_scan_completed",
   "first_opportunity_viewed",
+  "first_useful_recommendation",
   "first_reply_generated",
   "first_reply_on_x",
   "reply_on_x_clicked",

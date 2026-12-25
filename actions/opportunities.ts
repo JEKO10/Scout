@@ -7,6 +7,7 @@ import { setOpportunityStatus, surfaceScoredCandidates } from "@/db/queries/oppo
 import { updateProfileByUserId } from "@/db/queries/profiles";
 import { requireProfile } from "@/lib/auth/session";
 import { OPPORTUNITY_SENSITIVITIES, surfaceThreshold } from "@/lib/scout/sensitivity";
+import { track } from "@/services/analytics/track";
 import { MAX_POST_AGE_DAYS } from "@/services/scout/filters";
 
 const statusSchema = z.object({
@@ -28,6 +29,7 @@ export async function setOpportunityStatusAction(
     parsed.data.opportunityId,
     parsed.data.status,
   );
+  if (ok && parsed.data.status === "saved") await track("first_useful_recommendation", { profileId: profile.id });
   // No refresh(): the card keeps its own state, so a dismissed card stays
   // on screen with Undo instead of vanishing from the filtered list
   return { ok };

@@ -27,6 +27,12 @@ export type TesterRow = {
   refused: number;
   /** UTC days (YYYY-MM-DD) with a signed-in visit */
   activeDays: string[];
+  /**
+   * Day 68: when they first saved a conversation Scout found, or approved,
+   * copied or opened on X a reply to one. Recorded once per account, so it
+   * can be from before they joined.
+   */
+  firstUsefulAt: Date | null;
 };
 
 export type Retention = { day: number; returned: number; eligible: number };
@@ -97,6 +103,38 @@ export function totals(testers: TesterRow[]) {
     spentUsd: sum((t) => t.spentMicros) / 1_000_000,
     refused: testers.filter((t) => t.refused > 0).length,
   };
+}
+
+/**
+ * Day 68: from accepting the invitation to the first useful recommendation.
+ * The median is of the testers who got there; `reached` says how many did,
+ * so a fast median never hides those still waiting. Accounts that got there
+ * before joining can't be timed, so they aren't counted at all.
+ */
+export function timeToUseful(testers: Pick<TesterRow, "acceptedAt" | "firstUsefulAt">[]): { medianMs: number | null; reached: number; total: number } {
+  const timed = testers.filter((t) => !t.firstUsefulAt || t.firstUsefulAt >= t.acceptedAt);
+  const times = timed.flatMap((t) => (t.firstUsefulAt ? [t.firstUsefulAt.getTime() - t.acceptedAt.getTime()] : [])).sort((a, b) => a - b);
+  const mid = Math.floor(times.length / 2);
+  const medianMs = times.length === 0 ? null : times.length % 2 ? times[mid] : (times[mid - 1] + times[mid]) / 2;
+  return { medianMs, reached: times.length, total: timed.length };
+}
+
+/** One tester's time in the overview */
+export function firstUsefulText({ acceptedAt, firstUsefulAt }: Pick<TesterRow, "acceptedAt" | "firstUsefulAt">): string {
+  if (!firstUsefulAt) return "–";
+  return firstUsefulAt < acceptedAt ? "before joining" : durationText(firstUsefulAt.getTime() - acceptedAt.getTime());
+}
+
+/** "12 min", "3.5 h", "2.1 days" */
+export function durationText(ms: number | null): string {
+  if (ms === null) return "–";
+  const minutes = ms / 60_000;
+  if (minutes < 1) return "under 1 min";
+  if (minutes < 59.5) return `${Math.round(minutes)} min`;
+  const oneDecimal = (value: number) => Math.round(value * 10) / 10;
+  if (minutes < 24 * 60) return `${oneDecimal(minutes / 60)} h`;
+  const days = oneDecimal(minutes / (24 * 60));
+  return `${days} ${days === 1 ? "day" : "days"}`;
 }
 
 /** "3 of 4", with a percentage only once there are enough people for one to mean something */

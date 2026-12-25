@@ -20,6 +20,8 @@ import { getVoiceSamples } from "@/db/queries/voiceSamples";
 import { requireProfile } from "@/lib/auth/session";
 import { storedPostText } from "@/lib/compliance/retention";
 import { formatRelative } from "@/lib/format";
+import { feedEmptyCopy, unscoredReason } from "@/lib/opportunities/feedEmpty";
+import { surfaceThreshold } from "@/lib/scout/sensitivity";
 import { getAiCostSummary } from "@/services/ai/costSummary";
 import { buildUserMemory } from "@/services/memory/buildUserMemory";
 import { opportunityTier } from "@/services/opportunities/score";
@@ -154,13 +156,14 @@ async function Dashboard() {
             </ul>
           ) : (
             <EmptyState
-              title="No strong opportunities right now."
-              description={
-                activeAccounts
-                  ? `Scout only surfaces posts worth your time. Run Scout to scan your ${activeAccounts} watched accounts again.`
-                  : "Add accounts to your watchlist and run Scout to find conversations worth joining."
-              }
-              action={{ href: "/watchlist", label: activeAccounts ? "Review your watchlist" : "Build your watchlist" }}
+              {...feedEmptyCopy({
+                filter: "new",
+                hasWatchlist: activeAccounts > 0,
+                lastScan: latestRun
+                  ? { status: latestRun.status, analyzed: latestRun.stats?.scoring?.scored ?? 0, notScored: unscoredReason(latestRun.stats?.scoring) }
+                  : null,
+                threshold: surfaceThreshold(profile.opportunitySensitivity),
+              })}
             />
           )}
         </section>
@@ -273,7 +276,7 @@ async function Dashboard() {
         ) : (
           <EmptyState
             title="No posts connected"
-            description="Once your social account is connected and synced, every post will appear here."
+            description="Scout can learn your voice from your own posts. Add your X handle in Settings and import them. It works without them too."
             action={{ href: "/account/settings", label: "Review account settings" }}
           />
         )}

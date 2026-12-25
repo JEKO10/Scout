@@ -8606,6 +8606,92 @@ a.stat-card:hover {
   margin-top: 18px;
 }
 
+/* ---- Day 68: first-run checklist and sample mission ------------------------------ */
+
+.first-run {
+  margin-top: 22px;
+}
+
+.first-run-title {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.first-run-title span {
+  margin-left: 6px;
+  color: var(--muted-ink);
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.brief-also {
+  margin-top: 18px;
+  color: var(--muted-ink);
+  font-size: 14px;
+}
+
+/* Dashed and flat, so it's never mistaken for real work */
+.sample-mission {
+  margin: 0 0 30px;
+  border: 1px dashed var(--muted-ink);
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+  padding: 20px;
+}
+
+.first-value + .sample-mission {
+  margin-top: 28px;
+}
+
+.sample-mission-tag {
+  display: inline-block;
+  border-radius: 999px;
+  background: var(--navy);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 10px;
+}
+
+.sample-mission h2 {
+  margin-top: 10px;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.sample-mission-note {
+  margin-top: 4px;
+  color: var(--muted-ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.sample-mission ul {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sample-mission li {
+  border-top: 1px dashed var(--line);
+  padding: 14px 0;
+}
+
+.sample-mission li:last-child {
+  padding-bottom: 0;
+}
+
+.sample-mission blockquote {
+  margin: 8px 0 0;
+  border-left: 3px solid var(--line);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  padding-left: 12px;
+}
+
 /* ---- Day 49 Home: Daily Briefing ------------------------------------------------ */
 
 .brief {

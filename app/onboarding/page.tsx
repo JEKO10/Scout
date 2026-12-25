@@ -9,6 +9,7 @@ import { BuildBrainStep } from "@/components/onboarding/BuildBrainStep";
 import { CompleteSetupButton } from "@/components/onboarding/CompleteSetupButton";
 import { ConnectXStep } from "@/components/onboarding/ConnectXStep";
 import { FirstScan, type FirstScanState } from "@/components/onboarding/FirstScan";
+import { SampleMission } from "@/components/onboarding/SampleMission";
 import { SuggestedWatchlist } from "@/components/onboarding/SuggestedWatchlist";
 import { VoiceCalibration } from "@/components/onboarding/VoiceCalibration";
 import { OpportunityCard } from "@/components/opportunities/OpportunityCard";
@@ -39,6 +40,7 @@ import { suggestAccounts } from "@/lib/onboarding/suggestedAccounts";
 import { getScoutLimits } from "@/lib/scout/testLimits";
 import { BUDGET_MESSAGES, getUsageBudget, maxActiveWatchlist } from "@/services/billing/budget";
 import { ENOUGH_POSTS, getOnboardingFacts } from "@/services/onboarding/facts";
+import { showSampleMission } from "@/services/onboarding/firstRun";
 import { scanBlockedNow } from "@/services/opportunities/scoringBudget";
 import { autoScanInterval } from "@/services/scheduler/tick";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
@@ -329,12 +331,13 @@ async function AccountsStep({ profile }: { profile: Profile }) {
 }
 
 async function ScanStep({ profile }: { profile: Profile }) {
-  const [activeRun, runs, gate, budget, accounts] = await Promise.all([
+  const [activeRun, runs, gate, budget, accounts, sample] = await Promise.all([
     getActiveScoutRun(profile.id),
     getRecentScoutRuns(profile.id, 1),
     getRunGate(profile.id, getScoutLimits(profile.plan)),
     getUsageBudget(profile),
     getWatchlist(profile.id),
+    showSampleMission(profile.id),
   ]);
   const activeAccounts = accounts.filter((account) => account.isActive).length;
   const latest = runs[0];
@@ -438,6 +441,7 @@ async function ScanStep({ profile }: { profile: Profile }) {
           </p>
         </div>
       </section>
+      {sample && <SampleMission />}
     </>
   );
 }

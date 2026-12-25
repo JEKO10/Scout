@@ -106,6 +106,12 @@ async function Watchlist() {
             }))}
           />
 
+          {accounts.length === 0 && (
+            <Link href="/onboarding?step=accounts" className="text-link">
+              See suggested accounts <span aria-hidden="true">→</span>
+            </Link>
+          )}
+
           {accounts.length < WATCHLIST_LIMIT ? (
             <AddWatchlistAccountForm />
           ) : (

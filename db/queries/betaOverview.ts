@@ -43,7 +43,9 @@ export async function getTesterRows(): Promise<TesterRow[]> {
         or exists (select 1 from analytics_events e where e."profileId" = t.id and e.name in ('content_copied', 'content_opened_on_x') and e."createdAt" >= t."acceptedAt")) as "usedText",
       coalesce(m.spent, 0) as "spentMicros", coalesce(m.refused, 0) as refused,
       coalesce((select array_agg(distinct to_char(e."createdAt" at time zone 'utc', 'YYYY-MM-DD')) from analytics_events e
-        where e."profileId" = t.id and e.name = 'app_active' and e."createdAt" >= t."acceptedAt" - interval '1 day'), '{}') as "activeDays"
+        where e."profileId" = t.id and e.name = 'app_active' and e."createdAt" >= t."acceptedAt" - interval '1 day'), '{}') as "activeDays",
+      (select min(e."createdAt") from analytics_events e
+        where e."profileId" = t.id and e.name = 'first_useful_recommendation') as "firstUsefulAt"
     from testers t
     cross join lateral (select (count(*) filter (where status = 'completed'))::int as completed, (count(*) filter (where status = 'failed'))::int as failed,
       (count(*) filter (where status = 'completed' and "opportunitiesFound" = 0))::int as empty
@@ -61,5 +63,6 @@ export async function getTesterRows(): Promise<TesterRow[]> {
     acceptedAt: new Date(row.acceptedAt as string),
     spentMicros: Number(row.spentMicros),
     refused: Number(row.refused),
+    firstUsefulAt: row.firstUsefulAt ? new Date(row.firstUsefulAt as string) : null,
   }));
 }

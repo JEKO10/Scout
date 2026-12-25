@@ -40,8 +40,9 @@ import { getXConnectionOverview } from "@/services/x/oauthConnection";
 
 /** A real next step for a user without anything to review yet */
 export type SetupStep =
-  | { kind: "link"; label: string; detail: string; cta: string; href: string; external?: boolean }
-  | { kind: "scan"; label: string; detail: string };
+  // firstRun (Day 68): also a step of the first-run checklist, which replaces it when shown
+  | { kind: "link"; label: string; detail: string; cta: string; href: string; external?: boolean; firstRun?: true }
+  | { kind: "scan"; label: string; detail: string; firstRun: true };
 
 /**
  * Day 57: a mission lane with nothing to do today, and why, from stored
@@ -134,15 +135,15 @@ export async function loadDailyBriefing(profile: Profile, inbox: InboxForBriefin
   const [activeAccounts, strategy, x] = await Promise.all([countActiveWatchlist(profile.id), strategyOnce(), getXConnectionOverview(profile)]);
   const steps: SetupStep[] = [];
   if (!resolveScoutBrain(profile)) {
-    steps.push({ kind: "link", label: "Build your Scout Brain", detail: "Scout learns your voice and topics from your posts.", cta: "Open your Brain", href: "/dashboard/overview#brain-title" });
+    steps.push({ kind: "link", label: "Build your Scout Brain", detail: "Scout learns your voice and topics from your posts.", cta: "Open your Brain", href: "/dashboard/overview#brain-title", firstRun: true });
   }
   if (x.enabled && !x.connection) {
     steps.push({ kind: "link", label: "Connect your X account", detail: "So Scout can learn from your own posts.", cta: "Connect X", href: "/api/x/oauth/start", external: true });
   }
   if (activeAccounts === 0) {
-    steps.push({ kind: "link", label: "Add accounts to watch", detail: "Scout finds conversations worth joining among them.", cta: "Add accounts", href: "/watchlist" });
+    steps.push({ kind: "link", label: "Add accounts to watch", detail: "Scout finds conversations worth joining among them.", cta: "Add accounts", href: "/watchlist", firstRun: true });
   } else if (!lastScan) {
-    steps.push({ kind: "scan", label: "Run your first scan", detail: "Scout reads recent posts from your watchlist and ranks them." });
+    steps.push({ kind: "scan", label: "Run your first scan", detail: "Scout reads recent posts from your watchlist and ranks them.", firstRun: true });
   }
   const isNew = steps.length > 0;
   if (!strategy) {

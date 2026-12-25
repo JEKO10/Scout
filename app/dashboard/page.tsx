@@ -7,6 +7,8 @@ import { AppHeader } from "@/components/AppHeader";
 import { DailyBriefing } from "@/components/inbox/DailyBriefing";
 import { InboxCard } from "@/components/inbox/InboxCard";
 import { WritePostButton } from "@/components/inbox/WritePostButton";
+import { FirstRunChecklist } from "@/components/onboarding/FirstRunChecklist";
+import { SampleMission } from "@/components/onboarding/SampleMission";
 import { isMissingSchemaError } from "@/db/schemaErrors";
 import { requireProfile } from "@/lib/auth/session";
 import { cardAnchor } from "@/lib/briefing/briefing";
@@ -15,6 +17,7 @@ import { planSummary } from "@/services/autopilot/autopilot";
 import { loadDailyBriefing } from "@/services/briefing/dailyBriefing";
 import { openPlanOrNull } from "@/services/fusion/goal";
 import { loadInbox } from "@/services/inbox/inbox";
+import { loadFirstRun } from "@/services/onboarding/firstRun";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -75,7 +78,8 @@ async function Home({ searchParams }: { searchParams: PageProps<"/dashboard">["s
   await trackDaily("inbox_viewed", profile.id);
   const { items } = inbox;
   // Day 49: today's priorities, from the same items (no AI, no X); each points at its card below
-  const briefing = await loadDailyBriefing(profile, inbox, undefined, plan);
+  // Day 68: the first-run checklist, until the first reply is approved (null: off or done)
+  const [briefing, firstRun] = await Promise.all([loadDailyBriefing(profile, inbox, undefined, plan), loadFirstRun(profile, items)]);
   // Day 52: a link to the user's Autopilot plan, if one is open
   const autopilot = planSummary(plan);
   // Day 57: the mission lane it fills, on the cards still waiting
@@ -86,7 +90,13 @@ async function Home({ searchParams }: { searchParams: PageProps<"/dashboard">["s
 
   return (
     <main className="workspace shell inbox-home enter-content">
-      <DailyBriefing briefing={briefing} greeting={`${inbox.greeting}${firstName ? `, ${firstName}` : ""}`} dateLabel={dateLabel} />
+      <DailyBriefing
+        briefing={briefing}
+        greeting={`${inbox.greeting}${firstName ? `, ${firstName}` : ""}`}
+        dateLabel={dateLabel}
+        guide={firstRun && <FirstRunChecklist steps={firstRun.steps} />}
+      />
+      {firstRun?.showSample && <SampleMission />}
 
       {returned && (
         <p className="form-message" data-status={returned.ok ? "success" : "error"} role="status">

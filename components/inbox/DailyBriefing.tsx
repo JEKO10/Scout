@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { PriorityList } from "@/components/inbox/PriorityList";
 import { WritePostButton } from "@/components/inbox/WritePostButton";
@@ -12,17 +13,23 @@ import type { DailyBriefing as Briefing, MissionLaneView } from "@/services/brie
  * progress. Day 57: the plan is a Daily Mission, one row per lane (Engage,
  * Create, Convert, Improve). Every priority points at its card in the inbox
  * below, where the decision is made: the mission never acts. An empty lane
- * says honestly why it's empty and offers the existing next step.
+ * says honestly why it's empty and offers the existing next step. Day 68:
+ * `guide` is the first-run checklist; it takes over the setup steps it covers.
  */
-export function DailyBriefing({ briefing, greeting, dateLabel }: { briefing: Briefing; greeting: string; dateLabel: string }) {
+export function DailyBriefing({ briefing, greeting, dateLabel, guide }: { briefing: Briefing; greeting: string; dateLabel: string; guide?: ReactNode }) {
   const { state, lanes, progress } = briefing;
   const allReviewed = progress.total > 0 && progress.reviewed === progress.total;
   const lead = lanes.findIndex((l) => l.lane === briefing.leadLane && l.priority?.status === "pending");
+  const setupSteps = guide ? briefing.steps.filter((step) => !step.firstRun) : briefing.steps;
   const headline =
     state === "setup"
-      ? "Let's build your first growth plan."
+      ? guide
+        ? "Let's get to your first reply."
+        : "Let's build your first growth plan."
       : state === "caught_up"
-        ? "You're caught up."
+        ? guide
+          ? "Let's get to your first reply."
+          : "You're caught up."
         : allReviewed
           ? "You've reviewed today's priorities."
           : "Here's today's mission.";
@@ -30,7 +37,9 @@ export function DailyBriefing({ briefing, greeting, dateLabel }: { briefing: Bri
     state === "setup"
       ? "A few steps and Scout starts finding conversations and preparing work for you."
       : state === "caught_up"
-        ? "Scout has no pending recommendations right now. Nothing is posted without your approval."
+        ? guide
+          ? "Your next step is below. Nothing is posted without your approval."
+          : "Scout has no pending recommendations right now. Nothing is posted without your approval."
         : briefing.summary;
 
   return (
@@ -69,9 +78,12 @@ export function DailyBriefing({ briefing, greeting, dateLabel }: { briefing: Bri
         </PriorityList>
       )}
 
-      {state === "setup" && (
+      {guide}
+
+      {state === "setup" && guide && setupSteps.length > 0 && <p className="brief-also">Also worth setting up:</p>}
+      {state === "setup" && setupSteps.length > 0 && (
         <ol className="brief-list" aria-label="Set up Scout">
-          {briefing.steps.map((step, index) => (
+          {setupSteps.map((step, index) => (
             <li key={step.label} className="brief-item" data-status="pending">
               <span className="brief-num" aria-hidden="true">
                 {String(index + 1).padStart(2, "0")}

@@ -264,6 +264,7 @@ const TESTER: TesterRow = {
   spentMicros: 0,
   refused: 0,
   activeDays: [],
+  firstUsefulAt: null,
 };
 
 test("retention counts only testers whose day is over, and never dresses up tiny numbers", () => {

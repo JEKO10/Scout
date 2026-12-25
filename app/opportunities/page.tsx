@@ -20,6 +20,7 @@ import { getRecentScoutRuns } from "@/db/queries/scoutRuns";
 import { getActiveWatchlist } from "@/db/queries/watchlist";
 import { requireProfile } from "@/lib/auth/session";
 import { formatRelative } from "@/lib/format";
+import { feedEmptyCopy, unscoredReason } from "@/lib/opportunities/feedEmpty";
 import { radarView } from "@/lib/opportunities/radar";
 import { surfaceThreshold } from "@/lib/scout/sensitivity";
 
@@ -124,66 +125,15 @@ async function Opportunities({
           ))}
         </div>
       ) : (
-        <FeedEmptyState
-          filter={filter}
-          hasWatchlist={activeAccounts.length > 0}
-          hasRun={Boolean(latestRun)}
-          analyzed={analyzed}
-          threshold={surfaceThreshold(profile.opportunitySensitivity)}
+        <EmptyState
+          {...feedEmptyCopy({
+            filter,
+            hasWatchlist: activeAccounts.length > 0,
+            lastScan: latestRun ? { status: latestRun.status, analyzed, notScored: unscoredReason(latestRun.stats?.scoring) } : null,
+            threshold: filter === "high" ? HIGH_SCORE : surfaceThreshold(profile.opportunitySensitivity),
+          })}
         />
       )}
     </main>
-  );
-}
-
-function FeedEmptyState({
-  filter,
-  hasWatchlist,
-  hasRun,
-  analyzed,
-  threshold,
-}: {
-  filter: OpportunityFilter;
-  threshold: number;
-  hasWatchlist: boolean;
-  hasRun: boolean;
-  analyzed: number;
-}) {
-  if (!hasWatchlist) {
-    return (
-      <EmptyState
-        title="Scout isn't watching anyone yet"
-        description="Add the accounts whose conversations you want to join, then run Scout."
-        action={{ href: "/watchlist", label: "Build your watchlist" }}
-      />
-    );
-  }
-  if (!hasRun) {
-    return (
-      <EmptyState
-        title="No scans yet"
-        description="Run Scout to scan your watchlist for conversations worth joining."
-      />
-    );
-  }
-  if (filter === "saved") {
-    return (
-      <EmptyState
-        title="Nothing saved"
-        description="Save an opportunity to come back to it later."
-      />
-    );
-  }
-  // Honest by design: Scout never pads the feed with weak matches
-  return (
-    <EmptyState
-      title="No strong opportunities right now."
-      description={
-        analyzed > 0
-          ? `Scout analyzed ${analyzed} posts in the last scan, but none passed your threshold (${filter === "high" ? HIGH_SCORE : threshold}+). For more matches, choose "More" in settings.`
-          : "The last scan found no new posts to analyze. Import fresh posts or run Scout again later."
-      }
-      action={{ href: "/watchlist", label: "Review your watchlist" }}
-    />
   );
 }

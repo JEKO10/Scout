@@ -39,3 +39,8 @@ export const LEAD_SCOUT_OFF = "Lead Scout isn't available right now.";
 export function foundingPlanEnabled(): boolean {
   return process.env.FOUNDING_PLAN_ENABLED === "true";
 }
+
+/** Day 68: the first-run checklist and the sample mission (Home and onboarding's last screen). Off, neither is shown. */
+export function firstRunGuideEnabled(): boolean {
+  return process.env.FIRST_RUN_GUIDE_ENABLED === "true";
+}

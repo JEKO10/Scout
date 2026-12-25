@@ -434,6 +434,7 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
           // Handled, not sent: it leaves "new" in Opportunities (a reply opened or confirmed on X is never downgraded)
           if (opportunity.status === "new") await setOpportunityStatus(profile.id, id, "saved");
           await closeAutomationItemsFor(profile.id, [id], "reviewed", now);
+          await track("first_useful_recommendation", { profileId: profile.id });
           return {
             outcome: "Approved. Copy it and post it on X yourself.",
             opportunityId: id,
@@ -464,6 +465,7 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
         if (action === "save") {
           await setOpportunityStatus(profile.id, id, "saved");
           await closeAutomationItemsFor(profile.id, [id], "reviewed", now);
+          await track("first_useful_recommendation", { profileId: profile.id });
           return { outcome: "Saved to Opportunities." };
         }
         await discardReplyDrafts(profile.id, id);

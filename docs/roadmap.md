@@ -54,7 +54,7 @@ Day 66 phases 7–10 (production deploy, internal real-world testing, inviting t
   - Keyboard shortcuts, batch approve/decline, undo
   - "Open reply on X" via web intent link so the user posts manually; no API posting
   - Mobile at 375px
-- [ ] **Day 72: API cost and performance audit**
+- [x] **Day 72: API cost and performance audit** (done 2026-12-25; prices not re-checked online; proposals in docs/cost-model.md wait for the owner)
   - Compare per-operation estimates in code with actual request shapes (tokens, calls), including `LEAD_CHECK_USD` and scoring reservations
   - Caching of shared X data, cheaper model routing for low-risk steps behind a flag
   - Write `docs/cost-model.md`. Do not change limits, prices or models in production config; propose changes to the owner.

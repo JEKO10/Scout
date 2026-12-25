@@ -1,10 +1,12 @@
 STATUS: CONTINUE
-CURRENT: none (next: Day 72)
-LAST_CYCLE: 2026-12-25, Day 71 done (8383872 on autopilot; report docs/reports/day-71.md)
+CURRENT: none (next: Day 73)
+LAST_CYCLE: 2026-12-25, Day 72 done (7407c13 on autopilot; report docs/reports/day-72.md)
 
 ## Waiting on owner
 - Guard refuses commit paths with `[` or `]` (scripts/autopilot/rules.ts), so Next.js dynamic routes (e.g. app/crm/[id]/page.tsx) can't be committed. Unblocks any item that must edit a dynamic route. See docs/reports/day-66b1.md, question 1.
 - G1: answers to Day 66 questions 1–11 (see docs/reports/day-66.md). Unblocks Day 66c, 66d. Question 7 also decides when LEAD_SCOUT_ENABLED may be turned on.
+- Day 72: check in Vercel that `OPENAI_SCORING_REASONING_EFFORT` is unset or `low` (`default` costs about 70% more per scored post), and in the X console whether searches bill for authors (docs/reports/day-72.md, questions 1–2). Not blocking.
+- Day 72: approve the proposals in docs/cost-model.md section 6 (planning estimates, scoring output cap 5,000), and decide on SHARED_HANDLE_CACHE_ENABLED (needs migration 55) and LIGHT_MODEL_ENABLED (docs/reports/day-72.md, questions 3–5). Not blocking.
 - Day 67: founding plan price, and whether it gives Starter (proposed) or Pro limits; is buying after an invitation expired OK? (docs/reports/day-67.md, questions 1–2). Needed before selling it (G5), not blocking.
 - Day 67: one real Paddle Sandbox run (buy, switch, cancel) with a founding price, plus a 375px look at /pricing and /no-access (question 3). Not blocking.
 - Day 68: look at the first-run checklist and sample mission (Home, last onboarding screen, also at 375px) with FIRST_RUN_GUIDE_ENABLED=true locally, and decide whether to turn it on for the first testers (docs/reports/day-68.md, questions 1–2). Not blocking.
@@ -20,6 +22,7 @@ LAST_CYCLE: 2026-12-25, Day 71 done (8383872 on autopilot; report docs/reports/d
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
+- Day 72: the cost table in docs/cost-model.md is printed by tests/day72.test.ts; add every new AI operation there. `lightStepModel()` (lib/ai/client.ts) is only for steps whose result the user reviews, never for scoring, lead checks or writing. x_handle_cache holds public profiles for about 24 hours; the proposals in section 6 are not applied and need the owner's answer first.
 - Day 71: undo reads inbox_decisions.meta.before (states and ids, never text). An action on Home that changes more when deciding a draft or conversation must also be put back in undoDraftDecision/undoOpportunityDecision (db/queries/inbox.ts). List rules are pure in lib/inbox/speed.ts; a decided card stays on screen through `hold` until `release`. Before X publishing is ever turned on, approveForPublishing must lock the draft row (race with undo, see the report).
 - The guard's commit message must be one line: a newline cuts off the file list on Windows.
 - Day 70: style facts are names from the closed list in lib/inbox/style.ts, stored in inbox_decisions.meta (patterns, kept, traits); never store text there. Every new way to approve or decline on Home must go through actOnItem, so the facts are recorded. An AI rewrite of a Scout-prepared post must call keepAiVersion (services/content/studio.ts). After changing learning rules, check the eval in tests/day70.test.ts.

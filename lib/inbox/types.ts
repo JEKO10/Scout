@@ -191,6 +191,8 @@ export type LearnedPreference = {
 export type InboxPreferences = {
   /** Drafts come out short */
   shorter: boolean;
+  /** Day 70: the user keeps expanding drafts */
+  longer: boolean;
   /** Promotional drafts are avoided */
   lessPromotional: boolean;
   /** Stay closer to their own voice (declined for tone) */
@@ -215,6 +217,7 @@ export type InboxPreferences = {
 
 export const NO_PREFERENCES: InboxPreferences = {
   shorter: false,
+  longer: false,
   lessPromotional: false,
   closerToVoice: false,
   avoidTopics: [],

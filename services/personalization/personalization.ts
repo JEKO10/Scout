@@ -2,6 +2,7 @@ import "server-only";
 
 import { learningSignals } from "@/db/queries/inbox";
 import type { Profile } from "@/db/schema";
+import { styleLearningEnabled } from "@/lib/features";
 import { type InboxSignal, LEARNING, learnPreferences, preferenceGuidance } from "@/lib/inbox/learning";
 import { type InboxPreferences, NO_PREFERENCES } from "@/lib/inbox/types";
 import { type ExplicitPreferences, replyLearningDimension, ruleCovering, topicConflict } from "@/lib/personalization/explicit";
@@ -49,6 +50,8 @@ export async function learnedPreferences(profile: PersonalizationProfile, now = 
       originalLength: d.meta?.originalLength ?? null,
       finalLength: d.meta?.finalLength ?? null,
       patterns: d.meta?.patterns ?? null,
+      kept: d.meta?.kept ?? null,
+      traits: d.meta?.traits ?? null,
       // A reason added later belongs to the decision's own time
       at: d.createdAt,
     })),
@@ -56,7 +59,7 @@ export async function learnedPreferences(profile: PersonalizationProfile, now = 
   ];
   // Nothing done while personalization was off is a signal, also after it's back on
   const learnable = signals.filter((signal) => !duringPause(signal.at, profile.learningPauses, now));
-  return learnPreferences(learnable, { now, rejected: new Set(profile.learnedRejectedKeys ?? []), explicit: explicitPreferences(profile) });
+  return learnPreferences(learnable, { now, rejected: new Set(profile.learnedRejectedKeys ?? []), explicit: explicitPreferences(profile), style: styleLearningEnabled() });
 }
 
 /** What the engines apply: nothing learned when the user turned personalization off */

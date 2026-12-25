@@ -4,9 +4,12 @@ import { getRecentPostsForProfile } from "@/db/queries/posts";
 import { getProfileById } from "@/db/queries/profiles";
 import { getVoiceSamples } from "@/db/queries/voiceSamples";
 import type { Opportunity } from "@/db/schema";
+import { styleLearningEnabled } from "@/lib/features";
+import { NO_EMOJI_LINE, replyHabits } from "@/lib/inbox/learning";
 import { refreshLearning } from "@/services/learning/refreshLearning";
 import { formatLearningForReply } from "@/services/learning/replyLearning";
 import { formatMemoryForReply } from "@/services/memory/replyMemory";
+import { appliedPreferences } from "@/services/personalization/personalization";
 import { hasTextBeyondLinks } from "@/services/scout-brain/prompt";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
 import { pickRelevantPosts } from "@/services/scout-brain/retrieval";
@@ -28,6 +31,8 @@ export type ReplyContext = {
   memory: string | null;
   /** Learned writing preferences with evidence; null until learned */
   learning: string | null;
+  /** Day 70: writing habits from Home decisions that reply learning doesn't cover; empty while style learning is off */
+  habits: string[];
   /** Standing rules the user wrote themselves */
   rules: string[];
 };
@@ -64,8 +69,15 @@ export async function buildReplyContext(
 
   const emojiShare = brain.voice.measured?.emojiShare ?? 0;
   const emojis = topEmojis(writing);
+  // Day 70: Home decisions teach replies too, below what the user's own replies show
+  const prefs = profile && styleLearningEnabled() ? await appliedPreferences(profile) : null;
+  const inReplies = learning ? [learning.preferredReplyLength, ...learning.stylePreferences, ...learning.styleAvoidances].flatMap((item) => (item ? [item.key] : [])) : [];
+  const removed = [...(profile?.learnedRejectedKeys ?? []), ...(profile?.learningProfile?.rejectedKeys ?? [])];
+  const habits = prefs ? replyHabits(prefs, new Set([...inReplies, ...removed])) : [];
+  // An emoji drawn from old posts would contradict the learned "no emoji"
+  const noEmoji = prefs !== null && (inReplies.includes("style:removed_emoji") || habits.includes(NO_EMOJI_LINE));
   const drawEmoji = () =>
-    emojis.length && Math.random() < emojiShare
+    !noEmoji && emojis.length && Math.random() < emojiShare
       ? emojis[Math.floor(Math.random() * emojis.length)]
       : null;
 
@@ -77,6 +89,7 @@ export async function buildReplyContext(
     // Day 50: edits to imitate follow personalization (off, paused periods, reset); the rest guards against repetition
     memory: formatMemoryForReply({ ...memory, editExamples }, opportunity),
     learning: formatLearningForReply(learning),
+    habits,
     rules: profile?.replyRules ?? [],
   };
 }

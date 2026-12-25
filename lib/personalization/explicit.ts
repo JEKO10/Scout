@@ -17,7 +17,22 @@ export type ExplicitPreferences = {
 export const NO_EXPLICIT: ExplicitPreferences = { rules: [], want: [], avoid: [] };
 
 /** Writing dimensions a learned preference can be about */
-export type WritingDimension = "length" | "emoji" | "hashtags" | "questions" | "promotion" | "openings" | "tone" | "exclamation" | "hedging";
+export type WritingDimension =
+  | "length"
+  | "emoji"
+  | "hashtags"
+  | "questions"
+  | "promotion"
+  | "openings"
+  | "tone"
+  | "exclamation"
+  | "hedging"
+  // Day 70
+  | "dashes"
+  | "lineBreaks"
+  | "contractions"
+  | "periods"
+  | "capitalization";
 
 const DIMENSION_WORDS: Record<WritingDimension, RegExp> = {
   length: /\b(short|shorter|long|longer|length|concise|brief|detailed|detail|characters?|words?|sentences?|lines?)\b/i,
@@ -29,6 +44,11 @@ const DIMENSION_WORDS: Record<WritingDimension, RegExp> = {
   tone: /\b(tone|formal|casual|conversational|friendly|professional|voice)\b/i,
   exclamation: /exclamation|!/i,
   hedging: /\b(hedg\w*|i think|maybe|probably)\b/i,
+  dashes: /\bdash(es)?\b|—|\bpunctuation\b/i,
+  lineBreaks: /\b(line ?breaks?|new ?lines?|paragraphs?|spacing|one block)\b/i,
+  contractions: /\bcontractions?\b|\b(in)?formal(ly)?\b|\b(don|isn|can|won)['’]t\b.*\b(do|is|can|will) ?not\b|\b(do|is|can|will) ?not\b.*\b(don|isn|can|won)['’]t\b/i,
+  periods: /\b(periods?|full stops?|punctuation)\b/i,
+  capitalization: /\b(lower[- ]?case|upper[- ]?case|sentence case|capital\w*|caps)\b/i,
 };
 
 /** The user's rule that covers this dimension, if any */

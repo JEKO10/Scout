@@ -25,6 +25,7 @@ import {
   getRevision,
   hasOriginal,
   insertRevision,
+  lastAcceptedText,
   preparedDrafts,
   profilesToPrepare,
   proposedExperiments,
@@ -54,10 +55,11 @@ import { effectiveLimits } from "@/lib/billing/plans";
 import { windowStart } from "@/lib/billing/windows";
 import { isValidTimeZone, zonedParts, zonedTimeToUtc } from "@/lib/content/calendar";
 import { type ContentGoal, MAX_POST_CHARS, xIntentUrl } from "@/lib/content/types";
-import { contentQualityGateEnabled, LEAD_SCOUT_OFF, leadScoutEnabled } from "@/lib/features";
+import { contentQualityGateEnabled, LEAD_SCOUT_OFF, leadScoutEnabled, styleLearningEnabled } from "@/lib/features";
 import { formatRelative } from "@/lib/format";
 import { assembleInbox, compareItems, greeting, type InboxSources, RANK, summarizeInbox, taskNeeds } from "@/lib/inbox/assemble";
 import { preferenceGuidance } from "@/lib/inbox/learning";
+import { approvalFacts, declineTraits } from "@/lib/inbox/style";
 import {
   DECLINE_REASONS,
   INBOX_MAX_AGE_HOURS,
@@ -360,6 +362,25 @@ async function currentReply(profileId: string, opportunityId: string) {
 /** Day 69: why this text can't be approved (X wouldn't take it); null when it can, or the gate is off */
 const approvalProblem = (text: string) => (contentQualityGateEnabled() ? (lengthIssue([text])?.message ?? null) : null);
 
+/**
+ * What an approval teaches about writing (Day 50): lengths and the names of
+ * what the user changed, never the text. Day 70: compared with the last AI
+ * version they took (Home or Studio), so an edit Scout's AI made isn't read as
+ * their habit, plus what they left as it was. Asking for "Shorter" or "Less
+ * promotional" counts on its own; other requests, and what the user typed
+ * before taking an AI version, teach nothing.
+ */
+async function learnedFromApproval(profileId: string, key: string, original: string, final: string, since: Date) {
+  const edited = original !== final;
+  if (!styleLearningEnabled()) return { originalLength: original.length, finalLength: final.length, edited, patterns: detectEditPatterns(original, final) as string[] };
+  // Approved as first written, also after undoing an AI version: they changed nothing
+  const scoutText = (edited ? await lastAcceptedText(profileId, key, since) : null) ?? original;
+  return { originalLength: scoutText.length, finalLength: final.length, edited, ...approvalFacts(scoutText, final) };
+}
+
+/** Day 70: what the declined text had, as names; read only if the user says its tone was wrong */
+const learnedFromDecline = (text: string) => (styleLearningEnabled() ? { traits: declineTraits(text) } : {});
+
 export async function actOnItem(profile: Profile, key: string, action: InboxAction, now = new Date()): Promise<InboxResult<ActOutcome>> {
   const parsed = parseKey(key);
   if (!parsed || !ALLOWED[parsed.kind].includes(action)) return { ok: false, message: "That action isn't available here." };
@@ -378,6 +399,7 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
     const text = draft.posts[0] ?? "";
     if (action === "approve") {
       const original = (await getOriginal(profile.id, key)) ?? text;
+      const learned = await learnedFromApproval(profile.id, key, original, text, draft.createdAt);
       return decideOnce(
         profile,
         key,
@@ -396,7 +418,7 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
           return { outcome: "Approved. It's in Content, ready for you to post.", copyText: text, openUrl: xIntentUrl(text) };
         },
         // Day 50: what the user changed, as pattern names only (never the text)
-        { meta: { topic: draft.topic, goal: draft.goal, originalLength: original.length, finalLength: text.length, edited: original !== text, patterns: detectEditPatterns(original, text) } },
+        { meta: { topic: draft.topic, goal: draft.goal, ...learned } },
       );
     }
     return decideOnce(
@@ -408,7 +430,7 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
         await updateDraft(profile.id, id, { archivedAt: now });
         return { outcome: "Declined." };
       },
-      { meta: { topic: draft.topic, goal: draft.goal } },
+      { meta: { topic: draft.topic, goal: draft.goal, ...learnedFromDecline(text) } },
     );
   }
 
@@ -430,6 +452,7 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
       if (await decided(profile, key)) return { ok: true, ...ALREADY };
       const reply = await currentReply(profile.id, id);
       if (!reply) return { ok: false, message: "There's no reply to approve yet." };
+      const learned = await learnedFromApproval(profile.id, key, reply.originalContent, reply.content, reply.createdAt);
       return decideOnce(
         profile,
         key,
@@ -451,18 +474,11 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
             openUrl: replyIntentUrl(opportunity.platformPostId, reply.content) ?? opportunity.postUrl,
           };
         },
-        {
-          meta: {
-            ...meta,
-            originalLength: reply.originalContent.length,
-            finalLength: reply.content.length,
-            edited: reply.originalContent !== reply.content,
-            patterns: detectEditPatterns(reply.originalContent, reply.content),
-          },
-        },
+        { meta: { ...meta, ...learned } },
       );
     }
-    const hasReply = Boolean(await currentReply(profile.id, id));
+    const reply = await currentReply(profile.id, id);
+    const hasReply = Boolean(reply);
     const decision: InboxDecision = action === "save" ? "saved" : action === "decline" ? "declined" : "dismissed";
     return decideOnce(
       profile,
@@ -481,7 +497,7 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
         await closeAutomationItemsFor(profile.id, [id], "dismissed", now);
         return { outcome: action === "decline" ? "Declined." : "Dismissed." };
       },
-      { meta },
+      { meta: reply && action === "decline" ? { ...meta, ...learnedFromDecline(reply.content) } : meta },
     );
   }
 

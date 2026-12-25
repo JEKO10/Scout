@@ -17,10 +17,10 @@ export type EditPattern =
 export const AGREEMENT_OPENER =
   /^\s*(great point|good point|i completely agree|i agree|couldn'?t agree more|this is so true|so true|absolutely|exactly|100\s?%|totally|agreed|love this|well said|this[.!]|yes[,.!]|true[,.!])/i;
 
-const HEDGING = /\b(i think|i believe|i feel like|in my opinion|imo|probably|maybe|perhaps|kind of|sort of|arguably|it seems)\b/i;
-const INTENSIFIERS = /\b(dramatically|incredibly|extremely|really|very|truly|completely|absolutely|massively|hugely|increasingly)\b/i;
-const EMOJI = /\p{Extended_Pictographic}/u;
-const HASHTAG = /(^|\s)#\w+/;
+export const HEDGING = /\b(i think|i believe|i feel like|in my opinion|imo|probably|maybe|perhaps|kind of|sort of|arguably|it seems)\b/i;
+export const INTENSIFIERS = /\b(dramatically|incredibly|extremely|really|very|truly|completely|absolutely|massively|hugely|increasingly)\b/i;
+export const EMOJI = /\p{Extended_Pictographic}/u;
+export const HASHTAG = /(^|\s)#\w+/;
 /** Length change that counts as a real rewrite, not a typo fix */
 const LENGTH_CHANGE = 0.15;
 

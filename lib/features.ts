@@ -54,6 +54,15 @@ export function contentQualityGateEnabled(): boolean {
   return process.env.CONTENT_QUALITY_GATE_ENABLED === "true";
 }
 
+/**
+ * Day 70: learning writing style from every decision (lib/inbox/style.ts) and
+ * using it in replies too. Off, what is learned follows the Day 50 rules and
+ * none of the new facts are stored or read. No AI and no X calls of its own.
+ */
+export function styleLearningEnabled(): boolean {
+  return process.env.STYLE_LEARNING_ENABLED === "true";
+}
+
 /** Day 69: "Check with AI" on a draft: a paid call on the user's click. Never without the gate itself. */
 export function contentQualityAiCheckEnabled(): boolean {
   return contentQualityGateEnabled() && process.env.CONTENT_QUALITY_AI_CHECK_ENABLED === "true";

@@ -119,7 +119,8 @@ function buildInput(
     ]
       .filter(Boolean)
       .join("\n"),
-    context.learning && `## Learned preferences\n${context.learning}`,
+    (context.learning || context.habits.length > 0) &&
+      ["## Learned preferences", context.learning, ...context.habits.map((line) => `- ${line}`)].filter(Boolean).join("\n"),
     context.memory && `## Memory\n${context.memory}`,
     context.rules.length > 0 &&
       ["## User rules", ...context.rules.map((rule) => `- ${rule}`)].join("\n"),

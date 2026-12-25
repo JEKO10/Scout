@@ -1,9 +1,9 @@
 import "server-only";
 
-import { and, desc, eq, gte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, like } from "drizzle-orm";
 
 import db from "@/db";
-import { opportunitiesTable, repliesTable } from "@/db/schema";
+import { inboxRevisionsTable, opportunitiesTable, repliesTable } from "@/db/schema";
 
 // Memory is assembled from behavior already on record: replies (what Scout
 // wrote vs what the user kept) and opportunities (what they engaged with).
@@ -36,6 +36,25 @@ export async function getReplyHistory(profileId: string, since: Date) {
 }
 
 export type ReplyHistoryRow = Awaited<ReturnType<typeof getReplyHistory>>[number];
+
+/** Day 70: AI edits of replies the user took on Home ("Use this"), oldest first */
+export async function acceptedReplyEdits(profileId: string, since: Date) {
+  return db
+    .select({ itemKey: inboxRevisionsTable.itemKey, text: inboxRevisionsTable.text, createdAt: inboxRevisionsTable.createdAt })
+    .from(inboxRevisionsTable)
+    .where(
+      and(
+        eq(inboxRevisionsTable.profileId, profileId),
+        eq(inboxRevisionsTable.kind, "ai_edit"),
+        eq(inboxRevisionsTable.outcome, "accepted"),
+        like(inboxRevisionsTable.itemKey, "opportunity:%"),
+        gte(inboxRevisionsTable.createdAt, since),
+      ),
+    )
+    .orderBy(asc(inboxRevisionsTable.createdAt));
+}
+
+export type AcceptedReplyEdit = Awaited<ReturnType<typeof acceptedReplyEdits>>[number];
 
 export async function getEngagementHistory(profileId: string, since: Date) {
   return db

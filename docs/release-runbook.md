@@ -57,6 +57,8 @@ Po odluci vlasnika: `FIRST_RUN_GUIDE_ENABLED` (Day 68, lista prvih koraka i prim
 
 Takođe po odluci vlasnika: `CONTENT_QUALITY_GATE_ENABLED` (Day 69, provera nacrta pravilima). Podrazumevano je isključena. Nema troškova ni poziva ka X-u ili OpenAI-ju, pa sme da bude `true` u beti posle pregleda u pregledaču.
 
+Takođe po odluci vlasnika: `STYLE_LEARNING_ENABLED` (Day 70, učenje stila iz odobravanja, izmena i odbijanja, i primena naučenog u odgovorima). Podrazumevano je isključena. Nema novih poziva ka OpenAI-ju ni X-u, ali menja prompt za odgovore, a to sa pravim modelom nije provereno (G3).
+
 Posebna odluka: `X_COMPLIANCE_JOBS_ENABLED`. Uključuje se tek kada su potvrđeni pristup i cena.
 
 Provera (fajl van repozitorijuma, obrisati ga posle):

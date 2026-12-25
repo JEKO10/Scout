@@ -1,11 +1,14 @@
 import "server-only";
 
 import {
+  type AcceptedReplyEdit,
+  acceptedReplyEdits,
   type EngagementRow,
   getEngagementHistory,
   getReplyHistory,
   type ReplyHistoryRow,
 } from "@/db/queries/memory";
+import { styleLearningEnabled } from "@/lib/features";
 import { REPLY_STYLE_INFO, REPLY_STYLES, type ReplyStyle } from "@/lib/replies/styles";
 
 import {
@@ -256,6 +259,27 @@ export function summarizeMemory(
   };
 }
 
+/**
+ * Day 70: an edited reply is compared with the last AI edit the user took of
+ * that draft, not with the first draft: what the AI changed isn't their
+ * habit. An edit belongs to the newest draft that existed when it was made; of
+ * two saved together, to the first by style: the one Home shows.
+ */
+export function withAiBaseline(rows: ReplyHistoryRow[], edits: AcceptedReplyEdit[]): ReplyHistoryRow[] {
+  if (edits.length === 0) return rows;
+  return rows.map((row) => {
+    if (row.reply.content === row.reply.originalContent) return row;
+    const same = rows.filter((other) => other.opportunity.id === row.opportunity.id);
+    if (same.some((other) => other.reply.createdAt.getTime() === row.reply.createdAt.getTime() && (other.reply.variant ?? "") < (row.reply.variant ?? ""))) return row;
+    const newer = same.filter((other) => other.reply.createdAt > row.reply.createdAt);
+    const last = edits.findLast(
+      (edit) =>
+        edit.itemKey === `opportunity:${row.opportunity.id}` && edit.createdAt > row.reply.createdAt && !newer.some((other) => other.reply.createdAt <= edit.createdAt),
+    );
+    return last ? { ...row, reply: { ...row.reply, originalContent: last.text } } : row;
+  });
+}
+
 export async function buildUserMemory(
   profileId: string,
   options: {
@@ -268,10 +292,12 @@ export async function buildUserMemory(
   const windowStart = new Date(now.getTime() - WINDOW_DAYS * 86_400_000);
   // Day 50: after a reset, learning reads only what happened since
   const since = options.since && options.since > windowStart ? options.since : windowStart;
-  const [replies, engagement] = await Promise.all([
+  const [history, engagement, aiEdits] = await Promise.all([
     getReplyHistory(profileId, since),
     getEngagementHistory(profileId, since),
+    styleLearningEnabled() ? acceptedReplyEdits(profileId, since) : [],
   ]);
+  const replies = withAiBaseline(history, aiEdits);
   const { exclude } = options;
   if (!exclude) return summarizeMemory(replies, engagement, now);
   // The last change is when the user acted on it (edited, copied, skipped)

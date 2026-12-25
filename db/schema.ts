@@ -1885,6 +1885,10 @@ export const inboxDecisionsTable = pgTable(
       edited?: boolean;
       /** Day 50: what the user changed before approving, as pattern names (never the text) */
       patterns?: string[];
+      /** Day 70: changes they could have made but didn't, as names (lib/inbox/style.ts) */
+      kept?: string[];
+      /** Day 70: what a declined draft had, as names; used only with the reason "wrong tone" */
+      traits?: string[];
     }>(),
     ...timestamps,
   },

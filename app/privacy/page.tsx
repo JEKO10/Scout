@@ -62,8 +62,8 @@ export default function PrivacyPage() {
         <li>
           <strong>What Scout produces and what you do with it:</strong> your Scout Brain, opportunity scores and
           explanations, reply and post drafts, earlier versions of drafts you edited or regenerated, your decisions on
-          prepared items (approve, decline and the optional reason, snooze), the kinds of changes you made before
-          approving a draft (for example &quot;removed hashtags&quot;; stored as categories, not as text), what Scout learned
+          prepared items (approve, decline and the optional reason, snooze), the kinds of changes you made or didn&apos;t
+          make before approving a draft and the writing features of drafts you declined (for example &quot;removed hashtags&quot;; stored as categories, not as text), what Scout learned
           from them, your content plan and schedule, trends found in the posts Scout already read for you, your growth
           plans, and when you opened X&apos;s composer from Scout.
         </li>

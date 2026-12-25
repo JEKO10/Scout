@@ -13,6 +13,7 @@ import {
   lastContentAiCallAt,
   updateDraft,
 } from "@/db/queries/content";
+import { insertRevision } from "@/db/queries/inbox";
 import { getRecentPostsForProfile } from "@/db/queries/posts";
 import { getTrend } from "@/db/queries/trends";
 import type { ContentDraft, Profile, Trend } from "@/db/schema";
@@ -38,7 +39,8 @@ import {
   MAX_THREAD_POSTS,
   SECTION_ACTIONS,
 } from "@/lib/content/types";
-import { competitorIntelligenceEnabled } from "@/lib/features";
+import { competitorIntelligenceEnabled, styleLearningEnabled } from "@/lib/features";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { currentStatus, isPromotable } from "@/lib/trends/lifecycle";
 import { acquireLease, assertStillHeld, BUSY_MESSAGE, type GenerationLease, LEASE_SECONDS } from "@/services/ai/lease";
 import { recordAiUsage } from "@/services/ai/usage";
@@ -407,7 +409,24 @@ async function regenerateDraftLeased(profile: Profile, draftId: string, pattern:
   if (posts.length === 0) return { ok: false, message: "Couldn't rewrite it this time." };
   await assertStillHeld(lease);
   await updateDraft(profile.id, draftId, { posts, review: null });
+  await keepAiVersion(profile.id, draft, posts[0]);
   return { ok: true, posts };
+}
+
+/**
+ * Day 70: a post Scout prepared can be rewritten here by AI and approved on
+ * Home: the AI's text is kept as a version there, so learning compares the
+ * approved text with it and doesn't read the rewrite as the user's own edit.
+ * Kind "original": it isn't an Inbox AI edit and doesn't count to their limit.
+ */
+async function keepAiVersion(profileId: string, draft: ContentDraft, text: string) {
+  if (!styleLearningEnabled() || draft.origin !== "scout" || draft.format !== "post") return;
+  try {
+    await insertRevision({ profileId, itemKey: `draft:${draft.id}`, kind: "original", text, outcome: "accepted" });
+  } catch (error) {
+    // The paid rewrite is already saved: never shown as failed over a learning detail
+    console.error("Keeping an AI version for learning failed", draft.id, safeErrorMessage(error));
+  }
 }
 
 const sectionSchema = z.object({ text: z.string() });
@@ -469,6 +488,7 @@ Rewrite only the post marked "rewrite"; the others are context. Return only its 
   const posts = [...latest.posts];
   posts[index] = text;
   await updateDraft(profile.id, draftId, { posts });
+  await keepAiVersion(profile.id, draft, text);
   await track("content_draft_edited", { profileId: profile.id, props: { action: parsedAction.data } });
   return { ok: true, text };
 }

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 
 import db from "@/db";
 import {
@@ -337,6 +337,24 @@ export async function getOriginal(profileId: string, itemKey: string): Promise<s
     .from(inboxRevisionsTable)
     .where(and(eq(inboxRevisionsTable.profileId, profileId), eq(inboxRevisionsTable.itemKey, itemKey), eq(inboxRevisionsTable.kind, "original")))
     .orderBy(asc(inboxRevisionsTable.createdAt))
+    .limit(1);
+  return row?.text ?? null;
+}
+
+/** Day 70: the last AI version the user took ("Use this"), created after `since`: what they edit from there is theirs */
+export async function lastAcceptedText(profileId: string, itemKey: string, since: Date): Promise<string | null> {
+  const [row] = await db
+    .select({ text: inboxRevisionsTable.text })
+    .from(inboxRevisionsTable)
+    .where(
+      and(
+        eq(inboxRevisionsTable.profileId, profileId),
+        eq(inboxRevisionsTable.itemKey, itemKey),
+        eq(inboxRevisionsTable.outcome, "accepted"),
+        gt(inboxRevisionsTable.createdAt, since),
+      ),
+    )
+    .orderBy(desc(inboxRevisionsTable.createdAt))
     .limit(1);
   return row?.text ?? null;
 }

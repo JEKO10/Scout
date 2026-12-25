@@ -37,6 +37,9 @@ export type GrowthPost = {
   privateFetchedAt?: Date | null;
 };
 
+/** The public numbers the totals need */
+export type PostNumbers = Pick<GrowthPost, "likes" | "replies" | "reposts" | "impressions">;
+
 export type Snapshot = { day: string; followers: number | null };
 
 // ---- Definitions -------------------------------------------------------------
@@ -126,7 +129,7 @@ export type Overview = {
 const change = (value: number | null, previous: number | null) =>
   value === null || previous === null || previous === 0 ? null : (value - previous) / previous;
 
-function periodTotals(posts: GrowthPost[]) {
+function periodTotals(posts: PostNumbers[]) {
   const withImpressions = posts.filter((post) => post.impressions !== null);
   const impressions = withImpressions.length ? withImpressions.reduce((sum, post) => sum + post.impressions!, 0) : null;
   const engaged = posts.map(engagement);
@@ -151,8 +154,8 @@ function followersAt(snapshots: Snapshot[], day: string): Snapshot | undefined {
 }
 
 export function overview(
-  current: GrowthPost[],
-  previous: GrowthPost[],
+  current: PostNumbers[],
+  previous: PostNumbers[],
   { complete, previousComplete, snapshots, start, previousStart, now }: {
     complete: boolean;
     previousComplete: boolean;

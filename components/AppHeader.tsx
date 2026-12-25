@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 import { requireProfile } from "@/lib/auth/session";
 import { effectiveLimits } from "@/lib/billing/plans";
-import { competitorIntelligenceEnabled, contentQualityAiCheckEnabled, contentQualityGateEnabled, leadScoutEnabled } from "@/lib/features";
+import { competitorIntelligenceEnabled, contentQualityAiCheckEnabled, contentQualityGateEnabled, leadScoutEnabled, weeklyReviewEnabled } from "@/lib/features";
 
 import { AppNav, NavLinks } from "./AppNav";
 import { LocalBackupOwner } from "./drafts/LocalBackupOwner";
@@ -25,6 +25,7 @@ async function PlanNav() {
         showInternal={effectiveLimits(profile.plan, profile.usageLimitOverrides).maxBrainEvalRunsPerMonth > 0}
         showCompetitors={competitorIntelligenceEnabled()}
         showLeads={leadScoutEnabled()}
+        showReview={weeklyReviewEnabled()}
       />
       {/* Day 66b3: forgets another profile's unsaved drafts on this browser */}
       <LocalBackupOwner profileId={profile.id} />

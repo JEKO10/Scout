@@ -62,6 +62,8 @@ Takođe po odluci vlasnika: `STYLE_LEARNING_ENABLED` (Day 70, učenje stila iz o
 
 Takođe po odluci vlasnika: `INBOX_SPEED_ENABLED` (Day 71, prečice na tastaturi, odlučivanje o više nacrta odjednom i poništavanje odluke na Home). Podrazumevano je isključena. Nema troškova ni poziva ka X-u ili OpenAI-ju, i ništa ne objavljuje, pa sme da bude `true` u beti posle pregleda u pregledaču.
 
+Takođe po odluci vlasnika: `WEEKLY_REVIEW_ENABLED` (Day 73, stranica `/review` sa nedeljnim pregledom i linkovi ka njoj). Podrazumevano je isključena. Koristi samo sačuvane podatke, bez poziva ka X-u ili OpenAI-ju, i ne šalje email, pa sme da bude `true` u beti posle pregleda u pregledaču.
+
 Takođe po odluci vlasnika, obe iz Day 72 i podrazumevano isključene (detalji u `docs/cost-model.md`):
 
 - `SHARED_HANDLE_CACHE_ENABLED`: odgovor X-a na proveru naloga čuva se 24 sata u bazi, pa se isti nalog u tom roku ne plaća ponovo. Traži migraciju 55.

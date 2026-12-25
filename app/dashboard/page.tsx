@@ -13,7 +13,7 @@ import { SampleMission } from "@/components/onboarding/SampleMission";
 import { isMissingSchemaError } from "@/db/schemaErrors";
 import { requireProfile } from "@/lib/auth/session";
 import { cardAnchor } from "@/lib/briefing/briefing";
-import { inboxSpeedEnabled } from "@/lib/features";
+import { inboxSpeedEnabled, weeklyReviewEnabled } from "@/lib/features";
 import { trackDaily } from "@/services/analytics/track";
 import { planSummary } from "@/services/autopilot/autopilot";
 import { loadDailyBriefing } from "@/services/briefing/dailyBriefing";
@@ -136,6 +136,11 @@ async function Home({ searchParams }: { searchParams: PageProps<"/dashboard">["s
           <Link href="/autopilot" className="text-link">
             {autopilot.status === "active" ? "Your Autopilot plan" : autopilot.status === "paused" ? "Your paused Autopilot plan" : "Your Autopilot plan (not started)"}: {autopilot.goalLabel}{" "}
             <span aria-hidden="true">→</span>
+          </Link>
+        )}
+        {weeklyReviewEnabled() && (
+          <Link href="/review" className="text-link">
+            Your weekly review <span aria-hidden="true">→</span>
           </Link>
         )}
         <Link href="/dashboard/overview" className="text-link">

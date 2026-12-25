@@ -89,6 +89,15 @@ export function lightModelEnabled(): boolean {
   return process.env.LIGHT_MODEL_ENABLED === "true";
 }
 
+/**
+ * Day 73: the Weekly review page (/review) and its links on Home and in the
+ * navigation. Off, the page is a 404. Stored data only: no AI and no X calls,
+ * and no email is sent (lib/email/provider.ts has no provider).
+ */
+export function weeklyReviewEnabled(): boolean {
+  return process.env.WEEKLY_REVIEW_ENABLED === "true";
+}
+
 /** Day 69: "Check with AI" on a draft: a paid call on the user's click. Never without the gate itself. */
 export function contentQualityAiCheckEnabled(): boolean {
   return contentQualityGateEnabled() && process.env.CONTENT_QUALITY_AI_CHECK_ENABLED === "true";

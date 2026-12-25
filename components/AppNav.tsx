@@ -82,6 +82,7 @@ const explore = [
   // Day 52: approval-first growth plans
   { href: "/autopilot", label: "Autopilot", icon: "route" },
   { href: "/growth", label: "Growth", icon: "chart" },
+  { href: "/review", label: "Weekly review", icon: "check", review: true },
   { href: "/activity", label: "Activity", icon: "chat" },
   { href: "/discovery", label: "Discovery", icon: "compass" },
   { href: "/leads", label: "Lead Scout", icon: "user", leads: true },
@@ -103,6 +104,8 @@ type Shown = {
   showCompetitors?: boolean;
   /** Day 66b1: Lead Scout and CRM, the same way */
   showLeads?: boolean;
+  /** Day 73: the weekly review, the same way */
+  showReview?: boolean;
 };
 
 export function AppNav(shown: Shown) {
@@ -113,9 +116,13 @@ export function AppNav(shown: Shown) {
  * The same links without the highlight: the Suspense fallback on dynamic
  * routes (e.g. /opportunities/[id]), where the pathname is only known at request time.
  */
-export function NavLinks({ pathname, showInternal = false, showCompetitors = false, showLeads = false }: { pathname?: string } & Shown) {
+export function NavLinks({ pathname, showInternal = false, showCompetitors = false, showLeads = false, showReview = false }: { pathname?: string } & Shown) {
   const tools = explore.filter(
-    (item) => (showInternal || !("internalOnly" in item)) && (showCompetitors || !("competitors" in item)) && (showLeads || !("leads" in item)),
+    (item) =>
+      (showInternal || !("internalOnly" in item)) &&
+      (showCompetitors || !("competitors" in item)) &&
+      (showLeads || !("leads" in item)) &&
+      (showReview || !("review" in item)),
   );
   const link = (item: { href: string; label: string; icon: string }) => (
     <Link

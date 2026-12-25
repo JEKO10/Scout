@@ -79,6 +79,8 @@ export const SERVER_EVENTS = [
   "autopilot_plan_action",
   // Day 66: one signed-in visit per account and UTC day (return visits); nothing about what was opened
   "app_active",
+  // Day 73: the weekly review was opened, at most once per account and UTC day
+  "weekly_review_viewed",
 ] as const;
 
 export type ClientEvent = (typeof CLIENT_EVENTS)[number];

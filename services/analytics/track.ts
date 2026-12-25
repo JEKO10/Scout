@@ -24,7 +24,7 @@ export async function track(name: AnalyticsEvent, { profileId = null, props }: {
 }
 
 /** Records an event at most once per profile and UTC day: visits, not page loads. Best effort, like track. */
-export async function trackDaily(name: "app_active" | "inbox_viewed", profileId: string, now = new Date()) {
+export async function trackDaily(name: "app_active" | "inbox_viewed" | "weekly_review_viewed", profileId: string, now = new Date()) {
   try {
     await insertDailyEvent(name, profileId, now);
   } catch (error) {

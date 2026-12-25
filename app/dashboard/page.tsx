@@ -6,12 +6,14 @@ import { Suspense } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { DailyBriefing } from "@/components/inbox/DailyBriefing";
 import { InboxCard } from "@/components/inbox/InboxCard";
+import { InboxQueue } from "@/components/inbox/InboxQueue";
 import { WritePostButton } from "@/components/inbox/WritePostButton";
 import { FirstRunChecklist } from "@/components/onboarding/FirstRunChecklist";
 import { SampleMission } from "@/components/onboarding/SampleMission";
 import { isMissingSchemaError } from "@/db/schemaErrors";
 import { requireProfile } from "@/lib/auth/session";
 import { cardAnchor } from "@/lib/briefing/briefing";
+import { inboxSpeedEnabled } from "@/lib/features";
 import { trackDaily } from "@/services/analytics/track";
 import { planSummary } from "@/services/autopilot/autopilot";
 import { loadDailyBriefing } from "@/services/briefing/dailyBriefing";
@@ -86,6 +88,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/dashboard">["s
   const priorityOf = new Map(briefing.lanes.flatMap((l) => (l.priority?.status === "pending" ? [[l.priority.key, l.label] as const] : [])));
   // The mission's empty Create lane already offers "Prepare a post"
   const missionPrepares = briefing.lanes.some((l) => l.empty?.action?.kind === "prepare");
+  const speed = inboxSpeedEnabled();
   const dateLabel = new Intl.DateTimeFormat("en", { weekday: "long", month: "long", day: "numeric", timeZone: inbox.local.tz }).format(new Date());
 
   return (
@@ -103,7 +106,9 @@ async function Home({ searchParams }: { searchParams: PageProps<"/dashboard">["s
           {returned.text}
         </p>
       )}
-      {items.length > 0 && (
+      {/* Day 71: rendered without items too, so a just-approved card outlives the refresh that takes it off the list */}
+      {speed && <InboxQueue slots={items.map((item) => ({ item, anchor: cardAnchor(item.key), priority: priorityOf.get(item.key) }))} />}
+      {!speed && items.length > 0 && (
         <section className="inbox-list" aria-labelledby="inbox-list-title">
           <h2 id="inbox-list-title" className="inbox-list-title">
             Ready for your decision

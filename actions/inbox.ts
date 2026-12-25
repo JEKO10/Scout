@@ -6,17 +6,21 @@ import { z } from "zod";
 
 import { setAutoPrepare } from "@/db/queries/inbox";
 import { requireProfile } from "@/lib/auth/session";
+import { BATCH_ACTIONS, MAX_BATCH, UNDO_ACTIONS } from "@/lib/inbox/speed";
 import { safeErrorMessage } from "@/lib/logging/safeError";
 import {
   actOnItem,
+  actOnItems,
   type ActOutcome,
   decideRevision,
   INBOX_ACTIONS,
   type InboxResult,
+  type ItemResult,
   preparePost,
   recordDeclineReason,
   reviseText,
   saveText,
+  undoDecisions,
 } from "@/services/inbox/inbox";
 
 // Day 38 Approval Inbox. Every action re-reads the profile from the session
@@ -47,6 +51,28 @@ export async function inboxActAction(key: string, action: string): Promise<Inbox
   // The card shows its own success state, then leaves; only a new reply draft changes the card itself
   if (result.ok && (parsedAction.data === "write_reply" || parsedAction.data === "prepare")) refresh();
   return result;
+}
+
+const keysSchema = z.array(keySchema).min(1).max(MAX_BATCH);
+
+/** Day 71: the drafts the user selected, approved or declined together; each card shows its own result (no refresh) */
+export async function inboxBatchAction(keys: string[], action: string): Promise<InboxResult<{ results: ItemResult[] }>> {
+  const { profile } = await requireProfile();
+  const parsedKeys = keysSchema.safeParse(keys);
+  const parsedAction = z.enum(BATCH_ACTIONS).safeParse(action);
+  if (!parsedKeys.success || !parsedAction.success) return { ok: false, message: "Invalid request." };
+  return safely(async () => ({ ok: true, results: await actOnItems(profile, parsedKeys.data, parsedAction.data) }));
+}
+
+/** Day 71: takes back what was just decided (`action`); the list and the briefing follow */
+export async function inboxUndoAction(keys: string[], action: string): Promise<InboxResult<{ results: ItemResult[] }>> {
+  const { profile } = await requireProfile();
+  const parsedKeys = keysSchema.safeParse(keys);
+  const parsedAction = z.enum(UNDO_ACTIONS).safeParse(action);
+  if (!parsedKeys.success || !parsedAction.success) return { ok: false, message: "Invalid request." };
+  const undone = await safely(async () => ({ ok: true as const, results: await undoDecisions(profile, parsedKeys.data, parsedAction.data) }));
+  if (undone.ok && undone.results.some((r) => r.result.ok)) refresh();
+  return undone;
 }
 
 export async function inboxDeclineReasonAction(key: string, reason: string): Promise<InboxResult> {

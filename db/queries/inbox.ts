@@ -20,8 +20,12 @@ import {
   leadsTable,
   opportunitiesTable,
   profilesTable,
+  repliesTable,
+  replyIntentsTable,
+  xPublicationsTable,
 } from "@/db/schema";
 import { leadScoutEnabled } from "@/lib/features";
+import { type BeforeDecision, decidedStatus } from "@/lib/inbox/speed";
 import type { DeclineReason, InboxDecision, InboxItemType, RevisionKind } from "@/lib/inbox/types";
 import { liveScore, rankOpportunities } from "@/lib/opportunities/radar";
 import { MAX_LEARNING_PAUSES } from "@/lib/personalization/pauses";
@@ -275,6 +279,73 @@ export async function claimDecision(values: {
 /** Undoes a claim whose action failed, so the user can try again */
 export async function releaseDecision(profileId: string, id: string): Promise<void> {
   await db.delete(inboxDecisionsTable).where(and(eq(inboxDecisionsTable.profileId, profileId), eq(inboxDecisionsTable.id, id)));
+}
+
+/**
+ * Day 71: takes back an approved or declined post draft, in one statement:
+ * the decision is deleted (so it teaches nothing) and the draft gets its
+ * state back, or neither. False when the draft moved on since: published or
+ * approved for publishing, marked as posted, or changed in Content.
+ */
+export async function undoDraftDecision(profileId: string, decision: InboxDecisionRow, draftId: string, before: BeforeDecision): Promise<boolean> {
+  const d = contentDraftsTable;
+  const asDecided = decision.decision === "approved" ? sql`"status" = 'ready' and "archivedAt" is null` : sql`"status" = ${before.status} and "archivedAt" is not null`;
+  const result = await db.execute(sql`
+    with unchanged as (
+      -- Locked: a change made at the same moment is waited for and then seen
+      select "id" from ${d}
+      where "id" = ${draftId}::uuid and "profileId" = ${profileId}::uuid and "publishedConfirmedAt" is null and ${asDecided}
+      for update
+    ), undone as (
+      delete from ${inboxDecisionsTable}
+      where "id" = ${decision.id}::uuid and "profileId" = ${profileId}::uuid and "decision" = ${decision.decision}
+        and exists (select 1 from unchanged)
+        and not exists (select 1 from ${xPublicationsTable} where "profileId" = ${profileId}::uuid and "draftId" = ${draftId}::uuid and "status" <> 'cancelled')
+      returning "id"
+    ), draft as (
+      update ${d} set "status" = ${before.status}::draft_status, "archivedAt" = ${before.archivedAt ?? null}::timestamptz, "updatedAt" = now()
+      where "id" = ${draftId}::uuid and "profileId" = ${profileId}::uuid and exists (select 1 from undone)
+    )
+    select "id" from undone
+  `);
+  return result.rows.length > 0;
+}
+
+/**
+ * Day 71: the same for a conversation: its status, the reply drafts the
+ * decision approved or discarded, and the reminders it closed. False when it
+ * moved on since (the reply was opened on X or copied, or its status changed).
+ */
+export async function undoOpportunityDecision(profileId: string, decision: InboxDecisionRow, opportunityId: string, before: BeforeDecision): Promise<boolean> {
+  const status = decidedStatus(decision.decision, before.status);
+  const replyIds = before.replyIds ?? [];
+  const replyStatus = decision.decision === "approved" ? "approved" : "discarded";
+  const result = await db.execute(sql`
+    with unchanged as (
+      select "id" from ${opportunitiesTable}
+      where "id" = ${opportunityId}::uuid and "profileId" = ${profileId}::uuid and "status" = ${status}::opportunity_status
+      for update
+    ), undone as (
+      delete from ${inboxDecisionsTable}
+      where "id" = ${decision.id}::uuid and "profileId" = ${profileId}::uuid and "decision" = ${decision.decision}
+        and exists (select 1 from unchanged)
+        and not exists (select 1 from ${replyIntentsTable} where "opportunityId" = ${opportunityId}::uuid and "openedAt" >= ${before.at}::timestamptz)
+      returning "id"
+    ), conversation as (
+      update ${opportunitiesTable} set "status" = ${before.status}::opportunity_status, "updatedAt" = now()
+      where "id" = ${opportunityId}::uuid and "profileId" = ${profileId}::uuid and exists (select 1 from undone)
+    ), drafts as (
+      update ${repliesTable} set "status" = 'draft', "updatedAt" = now()
+      where "opportunityId" = ${opportunityId}::uuid and "status" = ${replyStatus}::reply_status and exists (select 1 from undone)
+        and "id" in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(replyIds)}::jsonb))
+    ), reminders as (
+      update ${automationItemsTable} set "status" = 'open', "readAt" = null, "updatedAt" = now()
+      where "profileId" = ${profileId}::uuid and "entityId" = ${opportunityId} and "kind" in ('review', 'reminder')
+        and "status" in ('reviewed', 'dismissed') and "readAt" = ${before.at}::timestamptz and exists (select 1 from undone)
+    )
+    select "id" from undone
+  `);
+  return result.rows.length > 0;
 }
 
 /** The optional reason, on a decline that already happened */

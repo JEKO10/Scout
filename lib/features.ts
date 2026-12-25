@@ -63,6 +63,15 @@ export function styleLearningEnabled(): boolean {
   return process.env.STYLE_LEARNING_ENABLED === "true";
 }
 
+/**
+ * Day 71: keyboard shortcuts, deciding several drafts at once and undo on
+ * Home. Off, Home works as before and the batch and undo actions refuse. No
+ * AI and no X calls.
+ */
+export function inboxSpeedEnabled(): boolean {
+  return process.env.INBOX_SPEED_ENABLED === "true";
+}
+
 /** Day 69: "Check with AI" on a draft: a paid call on the user's click. Never without the gate itself. */
 export function contentQualityAiCheckEnabled(): boolean {
   return contentQualityGateEnabled() && process.env.CONTENT_QUALITY_AI_CHECK_ENABLED === "true";

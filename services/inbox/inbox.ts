@@ -37,6 +37,8 @@ import {
   revisionStats,
   setDeclineReason,
   settleAutoSpend,
+  undoDraftDecision,
+  undoOpportunityDecision,
 } from "@/db/queries/inbox";
 import { conversationLeadStates, getLead } from "@/db/queries/leads";
 import { getOpportunityForProfile, setOpportunityStatus } from "@/db/queries/opportunities";
@@ -55,10 +57,11 @@ import { effectiveLimits } from "@/lib/billing/plans";
 import { windowStart } from "@/lib/billing/windows";
 import { isValidTimeZone, zonedParts, zonedTimeToUtc } from "@/lib/content/calendar";
 import { type ContentGoal, MAX_POST_CHARS, xIntentUrl } from "@/lib/content/types";
-import { contentQualityGateEnabled, LEAD_SCOUT_OFF, leadScoutEnabled, styleLearningEnabled } from "@/lib/features";
+import { contentQualityGateEnabled, inboxSpeedEnabled, LEAD_SCOUT_OFF, leadScoutEnabled, styleLearningEnabled } from "@/lib/features";
 import { formatRelative } from "@/lib/format";
 import { assembleInbox, compareItems, greeting, type InboxSources, RANK, summarizeInbox, taskNeeds } from "@/lib/inbox/assemble";
 import { preferenceGuidance } from "@/lib/inbox/learning";
+import { type BatchAction, type BeforeDecision, DECISION_OF, UNDO_MINUTES, type UndoAction } from "@/lib/inbox/speed";
 import { approvalFacts, declineTraits } from "@/lib/inbox/style";
 import {
   DECLINE_REASONS,
@@ -381,6 +384,9 @@ async function learnedFromApproval(profileId: string, key: string, original: str
 /** Day 70: what the declined text had, as names; read only if the user says its tone was wrong */
 const learnedFromDecline = (text: string) => (styleLearningEnabled() ? { traits: declineTraits(text) } : {});
 
+/** Day 71: what the decision is about to change, so it can be undone; nothing is kept while the flag is off */
+const undoInfo = (now: Date, before: Omit<BeforeDecision, "at">): { before?: BeforeDecision } => (inboxSpeedEnabled() ? { before: { at: now.toISOString(), ...before } } : {});
+
 export async function actOnItem(profile: Profile, key: string, action: InboxAction, now = new Date()): Promise<InboxResult<ActOutcome>> {
   const parsed = parseKey(key);
   if (!parsed || !ALLOWED[parsed.kind].includes(action)) return { ok: false, message: "That action isn't available here." };
@@ -397,6 +403,7 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
     const draft = await getDraft(profile.id, id);
     if (!draft) return { ok: false, message: "This draft is gone." };
     const text = draft.posts[0] ?? "";
+    const undo = undoInfo(now, { status: draft.status, archivedAt: draft.archivedAt?.toISOString() ?? null });
     if (action === "approve") {
       const original = (await getOriginal(profile.id, key)) ?? text;
       const learned = await learnedFromApproval(profile.id, key, original, text, draft.createdAt);
@@ -418,7 +425,7 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
           return { outcome: "Approved. It's in Content, ready for you to post.", copyText: text, openUrl: xIntentUrl(text) };
         },
         // Day 50: what the user changed, as pattern names only (never the text)
-        { meta: { topic: draft.topic, goal: draft.goal, ...learned } },
+        { meta: { topic: draft.topic, goal: draft.goal, ...learned, ...undo } },
       );
     }
     return decideOnce(
@@ -430,7 +437,7 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
         await updateDraft(profile.id, id, { archivedAt: now });
         return { outcome: "Declined." };
       },
-      { meta: { topic: draft.topic, goal: draft.goal, ...learnedFromDecline(text) } },
+      { meta: { topic: draft.topic, goal: draft.goal, ...learnedFromDecline(text), ...undo } },
     );
   }
 
@@ -474,11 +481,13 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
             openUrl: replyIntentUrl(opportunity.platformPostId, reply.content) ?? opportunity.postUrl,
           };
         },
-        { meta: { ...meta, ...learned } },
+        { meta: { ...meta, ...learned, ...undoInfo(now, { status: opportunity.status, replyIds: reply.status === "draft" ? [reply.id] : [] }) } },
       );
     }
-    const reply = await currentReply(profile.id, id);
+    const replies = (await getCurrentReplies(profile.id, [id])).get(id) ?? [];
+    const reply = replies.find((r) => r.status !== "discarded");
     const hasReply = Boolean(reply);
+    const undo = undoInfo(now, { status: opportunity.status, replyIds: action === "save" ? [] : replies.filter((r) => r.status === "draft").map((r) => r.id) });
     const decision: InboxDecision = action === "save" ? "saved" : action === "decline" ? "declined" : "dismissed";
     return decideOnce(
       profile,
@@ -497,7 +506,7 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
         await closeAutomationItemsFor(profile.id, [id], "dismissed", now);
         return { outcome: action === "decline" ? "Declined." : "Dismissed." };
       },
-      { meta: reply && action === "decline" ? { ...meta, ...learnedFromDecline(reply.content) } : meta },
+      { meta: { ...meta, ...(reply && action === "decline" ? learnedFromDecline(reply.content) : {}), ...undo } },
     );
   }
 
@@ -569,6 +578,62 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
       await closeAutomationItemsFor(profile.id, [id], "done", now);
     }
     return { outcome: "Done." };
+  });
+}
+
+export type ItemResult = { key: string; result: InboxResult<ActOutcome> };
+
+/** Each card on its own: one that fails doesn't stop or undo the others */
+async function eachItem(keys: string[], run: (key: string) => Promise<InboxResult<ActOutcome>>): Promise<ItemResult[]> {
+  const results: ItemResult[] = [];
+  for (const key of new Set(keys)) {
+    try {
+      results.push({ key, result: await run(key) });
+    } catch (error) {
+      console.error("Inbox action failed", safeErrorMessage(error));
+      results.push({ key, result: { ok: false, message: "Something went wrong. Try again." } });
+    }
+  }
+  return results;
+}
+
+/**
+ * Day 71: approves or declines the drafts the user picked, one by one through
+ * actOnItem (same checks, same learning, nothing posted). Drafts only: a post
+ * or a prepared reply.
+ */
+export async function actOnItems(profile: Profile, keys: string[], action: BatchAction, now = new Date()): Promise<ItemResult[]> {
+  return eachItem(keys, async (key) => {
+    const kind = parseKey(key)?.kind;
+    if (!inboxSpeedEnabled() || (kind !== "draft" && kind !== "opportunity")) return { ok: false, message: "That action isn't available here." };
+    return actOnItem(profile, key, action, now);
+  });
+}
+
+/**
+ * Day 71: takes back decisions on posts, replies and conversations, for
+ * UNDO_MINUTES. The card returns as it was and the decision teaches nothing.
+ * Refused once something happened with it: a reply opened on X or copied, a
+ * post approved for publishing, published or changed in Content.
+ */
+export async function undoDecisions(profile: Profile, keys: string[], action: UndoAction, now = new Date()): Promise<ItemResult[]> {
+  return eachItem(keys, async (key) => {
+    const parsed = parseKey(key);
+    if (!inboxSpeedEnabled() || !parsed || (parsed.kind !== "draft" && parsed.kind !== "opportunity")) return { ok: false, message: "This can't be undone here." };
+    const decision = await getDecision(profile.id, key);
+    if (!decision) return { ok: true, outcome: "Already undone.", already: true };
+    if (decision.decision !== DECISION_OF[action]) return { ok: false, message: "This was decided differently since (maybe in another tab). Refresh to see where it is." };
+    const before = decision.meta?.before;
+    const where = parsed.kind === "draft" ? "Content" : "Opportunities";
+    if (!before || now.getTime() - Date.parse(before.at) > UNDO_MINUTES * 60_000) return { ok: false, message: `It's too late to undo this here. Look for it in ${where}.` };
+    const undone = await (parsed.kind === "draft" ? undoDraftDecision : undoOpportunityDecision)(profile.id, decision, parsed.id, before);
+    if (!undone) {
+      // Another tab may have undone it between the two reads
+      if (!(await getDecision(profile.id, key))) return { ok: true, outcome: "Already undone.", already: true };
+      return { ok: false, message: `It was used or changed since, so it can't be undone here. Look for it in ${where}.` };
+    }
+    await track("inbox_action", { profileId: profile.id, props: { type: decision.itemType, action: "undone" } });
+    return { ok: true, outcome: "Undone." };
   });
 }
 

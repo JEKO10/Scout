@@ -9247,6 +9247,155 @@ a.stat-card:hover {
   }
 }
 
+/* ---- Day 71: shortcuts, selecting and undo on Home (INBOX_SPEED_ENABLED) -------- */
+
+.inbox-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.inbox-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* The highlighted card is the one shortcuts act on; room below for the sticky bar */
+.inbox-slot[data-card] {
+  scroll-margin-bottom: 96px;
+  border-radius: 18px;
+  outline: none;
+}
+
+.inbox-slot[data-card]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.inbox-select {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  margin: -6px -8px 0 auto;
+  cursor: pointer;
+}
+
+.inbox-select input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+
+.inbox-keys {
+  margin-left: auto;
+  color: var(--muted-ink);
+  font-size: 14px;
+}
+
+.inbox-keys[open] {
+  width: 100%;
+  margin-left: 0;
+}
+
+.inbox-keys summary {
+  min-height: 44px;
+  cursor: pointer;
+  line-height: 44px;
+}
+
+.inbox-keys dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 10px 0 0;
+}
+
+.inbox-keys dl > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inbox-keys dd {
+  margin: 0;
+}
+
+.inbox-keys kbd {
+  display: inline-block;
+  min-width: 26px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 6px;
+  text-align: center;
+}
+
+.inbox-batch {
+  position: sticky;
+  z-index: 5;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 8px 28px rgb(15 23 42 / 16%);
+  padding: 10px 14px;
+}
+
+.inbox-batch-count {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.inbox-batch-count[data-status="error"] {
+  color: var(--destructive);
+}
+
+.inbox-batch .primary-button,
+.inbox-batch .secondary-button {
+  min-height: 44px;
+}
+
+@media (hover: hover) {
+  .inbox-slot[data-card]:focus {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+}
+
+/* Phones: no keyboard to explain, and the two decisions share the bar's full width */
+@media (max-width: 640px) {
+  .inbox-keys {
+    display: none;
+  }
+
+  .inbox-batch-count {
+    flex-basis: 100%;
+  }
+
+  .inbox-batch .primary-button,
+  .inbox-batch .secondary-button {
+    flex: 1;
+  }
+}
+
 /* Day 40: scheduling an approved post, inline */
 .inbox-schedule {
   display: flex;

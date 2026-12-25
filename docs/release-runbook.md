@@ -59,6 +59,8 @@ Takođe po odluci vlasnika: `CONTENT_QUALITY_GATE_ENABLED` (Day 69, provera nacr
 
 Takođe po odluci vlasnika: `STYLE_LEARNING_ENABLED` (Day 70, učenje stila iz odobravanja, izmena i odbijanja, i primena naučenog u odgovorima). Podrazumevano je isključena. Nema novih poziva ka OpenAI-ju ni X-u, ali menja prompt za odgovore, a to sa pravim modelom nije provereno (G3).
 
+Takođe po odluci vlasnika: `INBOX_SPEED_ENABLED` (Day 71, prečice na tastaturi, odlučivanje o više nacrta odjednom i poništavanje odluke na Home). Podrazumevano je isključena. Nema troškova ni poziva ka X-u ili OpenAI-ju, i ništa ne objavljuje, pa sme da bude `true` u beti posle pregleda u pregledaču.
+
 Posebna odluka: `X_COMPLIANCE_JOBS_ENABLED`. Uključuje se tek kada su potvrđeni pristup i cena.
 
 Provera (fajl van repozitorijuma, obrisati ga posle):

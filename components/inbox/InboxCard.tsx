@@ -3,17 +3,20 @@
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState, useTransition } from "react";
 
-import { inboxActAction, inboxDecideRevisionAction, inboxDeclineReasonAction, inboxReviseAction } from "@/actions/inbox";
+import { inboxActAction, inboxDecideRevisionAction, inboxDeclineReasonAction, inboxReviseAction, inboxUndoAction } from "@/actions/inbox";
 import { recordReplyIntentAction } from "@/actions/replyIntents";
 import { DraftChecks } from "@/components/quality/DraftChecks";
 import { AI_ACTIONS, AI_NOTE, BUSY_LABEL, type CardAction, type CardSpec, cardSpec } from "@/lib/inbox/cards";
+import { isDraftCard, isUndoable, type Shortcut } from "@/lib/inbox/speed";
 import { declineLabel, declineReasonsFor, type InboxItem } from "@/lib/inbox/types";
+import type { ActOutcome, InboxResult } from "@/services/inbox/inbox";
 
 import { InboxEditor } from "./InboxEditor";
 import { PublishCard } from "./PublishCard";
+import { useInboxSpeed } from "./speedContext";
 
 type Preview = { revisionId: string; text: string; warning: string | null };
-type Outcome = { text: string; copyText?: string; openUrl?: string | null; opportunityId?: string; replyId?: string };
+type Outcome = { text: string; already?: boolean; copyText?: string; openUrl?: string | null; opportunityId?: string; replyId?: string };
 type Mode = "view" | "edit" | "approved" | "done" | "feedback" | "gone";
 
 /** 24×24 line icons in the nav's style */
@@ -78,26 +81,46 @@ function WorkCard({ item }: { item: InboxItem }) {
   const declining = useRef<Promise<unknown> | null>(null);
   const afterDecline = (then: () => unknown) => void (declining.current ?? Promise.resolve()).then(then);
 
+  // Day 71: shortcuts, batch and undo; null while the flag is off
+  const speed = useInboxSpeed();
+  const openLink = useRef<HTMLAnchorElement>(null);
+  /** Copied or opened on X: it may be posted by now, so it can't be taken back here */
+  const [used, setUsed] = useState(false);
+  const blocked = pending || Boolean(speed?.busy.has(item.key));
+  const undoable = Boolean(speed) && isUndoable(item.type) && (mode === "feedback" || ((mode === "approved" || mode === "done") && !used && !outcome?.already));
+  const selectable = Boolean(speed) && isDraftCard(item.type) && mode === "view" && !preview && !blocked;
+
   function close() {
     setMode("gone");
+    speed?.release(item.key);
     afterDecline(() => router.refresh());
   }
 
   // A short success line, then the card leaves (approvals and started experiments stay until closed)
   useEffect(() => {
     if (mode !== "done" || item.type === "recommendation") return;
-    const timer = setTimeout(close, 2200);
+    // Long enough to reach "Undo" when it's offered
+    // Never while an undo is on its way: if it's refused, the card says why
+    if (blocked) return;
+    const timer = setTimeout(close, undoable ? 6000 : 2200);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode]);
+  }, [mode, blocked]);
+
+  useEffect(() => {
+    if (mode !== "gone") speed?.settle(item.key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, preview]);
 
   function run(action: CardAction) {
     setError(null);
+    speed?.deselect(item.key);
     if (action === "edit") return setMode("edit");
     if (action === "regenerate") return regenerate();
     // Day 44: a decline or dismiss leaves at once; it comes back with the error if the server refuses
     const optimistic = action === "decline" || action === "dismiss";
     if (optimistic) setMode(item.type !== "recommendation" ? "feedback" : "gone");
+    if (optimistic && item.type !== "recommendation") speed?.hold(item.key);
     setBusy(action);
     startTransition(async () => {
       const call = inboxActAction(item.key, action);
@@ -106,23 +129,99 @@ function WorkCard({ item }: { item: InboxItem }) {
       setBusy(null);
       if (!result.ok) {
         if (optimistic) setMode("view");
+        if (optimistic) speed?.reopen(item.key);
         return setError(result.message);
       }
       if (optimistic) {
         // Ideas have no "why" question: the list refreshes behind the scenes
         if (item.type === "recommendation") router.refresh();
+        // Day 71: decided before, maybe in another tab. Not this click's decision, so no undo for it here.
+        else if (speed && result.already) {
+          setOutcome({ text: result.outcome, already: true });
+          setMode((now) => (now === "feedback" ? "done" : now));
+        }
         return;
       }
       // The page re-renders: the new draft(s) arrive as cards to approve
       if (action === "write_reply" || action === "prepare") return;
-      // Approved for publishing: the page re-renders it as "Ready to publish"
-      if (action === "approve" && result.publicationId) return router.refresh();
-      const next: Outcome = { text: result.outcome, copyText: result.copyText, openUrl: result.openUrl, opportunityId: result.opportunityId, replyId: result.replyId };
-      setOutcome(next);
-      if (action === "approve" && !result.already) return setMode("approved");
-      setMode("done");
+      succeeded(action, result);
     });
   }
+
+  function succeeded(action: CardAction, result: ActOutcome) {
+    // Approved for publishing: the page re-renders it as "Ready to publish"
+    if (action === "approve" && result.publicationId) {
+      speed?.release(item.key);
+      return router.refresh();
+    }
+    const { already, copyText, openUrl, opportunityId, replyId } = result;
+    setOutcome({ text: result.outcome, already, copyText, openUrl, opportunityId, replyId });
+    setCopied(false);
+    setUsed(false);
+    speed?.hold(item.key);
+    if (action === "approve" && !already) return setMode("approved");
+    setMode("done");
+  }
+
+  /** The list approved or declined this draft together with others */
+  function decided(action: "approve" | "decline", result: InboxResult<ActOutcome>) {
+    setError(null);
+    if (!result.ok) return setError(result.message);
+    if (action === "approve" || result.already) return succeeded(action, result);
+    speed?.hold(item.key);
+    setMode("feedback");
+  }
+
+  function undone(result: InboxResult<ActOutcome>) {
+    if (!result.ok) return setError(result.message);
+    setError(null);
+    setOutcome(null);
+    speed?.reopen(item.key);
+    setMode("view");
+  }
+
+  function undo() {
+    setError(null);
+    speed?.used(item.key);
+    const action = mode === "approved" ? "approve" : mode === "done" ? "save" : isDraftCard(item.type) ? "decline" : "dismiss";
+    startTransition(async () => {
+      const answer = await inboxUndoAction([item.key], action).catch(() => ({ ok: false as const, message: "Something went wrong. Try again." }));
+      undone(answer.ok ? answer.results[0].result : answer);
+    });
+  }
+
+  /** A shortcut on this card; the same actions as its buttons, never a paid AI one */
+  function press(shortcut: Shortcut): boolean {
+    if (blocked) return false;
+    if (shortcut === "undo") {
+      if (undoable) undo();
+      return undoable;
+    }
+    if (mode === "approved") {
+      if (shortcut === "open" && openLink.current) {
+        openLink.current.click();
+        return true;
+      }
+      if (shortcut === "copy" && outcome?.copyText) {
+        void copy(outcome.copyText);
+        return true;
+      }
+      return false;
+    }
+    if (mode !== "view" || preview) return false;
+    if ((shortcut === "approve" || shortcut === "edit") && isDraftCard(item.type)) {
+      run(shortcut);
+      return true;
+    }
+    if (shortcut === "decline" && isUndoable(item.type)) {
+      run(isDraftCard(item.type) ? "decline" : "dismiss");
+      return true;
+    }
+    return false;
+  }
+
+  // Every render: the list always asks the card as it is on screen
+  useEffect(() => speed?.register(item.key, { press, selectable: () => selectable, decided, undone }));
 
   function regenerate() {
     setBusy("regenerate");
@@ -147,6 +246,8 @@ function WorkCard({ item }: { item: InboxItem }) {
 
   /** An approved reply copied or opened on X: the existing Day 21 record ("reply opened", never "posted") */
   function recordIntent(source: "clipboard" | "x_web_intent") {
+    setUsed(true);
+    speed?.used(item.key);
     if (!outcome?.opportunityId || !outcome.copyText) return;
     void recordReplyIntentAction({ opportunityId: outcome.opportunityId, replyId: outcome.replyId ?? null, text: outcome.copyText, source });
   }
@@ -172,7 +273,23 @@ function WorkCard({ item }: { item: InboxItem }) {
         <p className="inbox-label">{item.label}</p>
         {item.meta && <p className="inbox-meta">{item.meta}</p>}
       </div>
+      {speed?.batching && selectable && (
+        <label className="inbox-select">
+          <input type="checkbox" checked={speed.selected.has(item.key)} onChange={() => speed.toggle(item.key)} />
+          <span className="sr-only">Select: {item.label}</span>
+        </label>
+      )}
     </div>
+  );
+  const undoButton = undoable && (
+    <button type="button" className="inbox-ghost" onClick={undo} disabled={blocked}>
+      Undo
+    </button>
+  );
+  const errorLine = error && (
+    <p className="form-message inbox-error" data-status="error" role="alert">
+      {error}
+    </p>
   );
 
   if (mode === "feedback") {
@@ -196,7 +313,9 @@ function WorkCard({ item }: { item: InboxItem }) {
           <button type="button" className="inbox-chip inbox-chip-quiet" onClick={close}>
             Skip
           </button>
+          {undoButton}
         </div>
+        {errorLine}
       </article>
     );
   }
@@ -212,11 +331,32 @@ function WorkCard({ item }: { item: InboxItem }) {
             Close
           </button>
         )}
+        {undoButton}
+        {errorLine}
       </article>
     );
   }
 
   if (mode === "approved" && outcome) {
+    // Day 71: X's composer with the text in it is the next step; without one, Copy still leads
+    const openFirst = Boolean(speed) && Boolean(outcome.openUrl?.includes("/intent/"));
+    const copyButton = outcome.copyText && (
+      <button type="button" className={openFirst ? "inbox-ghost" : "primary-button inbox-primary"} onClick={() => copy(outcome.copyText!)}>
+        {copied ? "Copied" : "Copy"}
+      </button>
+    );
+    const openButton = outcome.openUrl && (
+      <a
+        ref={openLink}
+        className={openFirst ? "primary-button inbox-primary" : "inbox-ghost"}
+        href={outcome.openUrl}
+        target="_blank"
+        rel="noreferrer"
+        onClick={() => recordIntent("x_web_intent")}
+      >
+        {openFirst ? (item.type === "reply" ? "Open reply on X" : "Open post on X") : item.type === "reply" ? "Reply on X" : "Post on X"} ↗
+      </a>
+    );
     return (
       <article className="inbox-card" data-type={item.type} aria-live="polite">
         {head}
@@ -227,23 +367,16 @@ function WorkCard({ item }: { item: InboxItem }) {
           <p className="inbox-work">{outcome.copyText ?? text}</p>
         </div>
         <div className="inbox-card-actions">
-          {outcome.copyText && (
-            <button type="button" className="primary-button inbox-primary" onClick={() => copy(outcome.copyText!)}>
-              {copied ? "Copied" : "Copy"}
-            </button>
-          )}
+          {openFirst ? openButton : copyButton}
           <div className="inbox-secondary">
-            {outcome.openUrl && (
-              <a className="inbox-ghost" href={outcome.openUrl} target="_blank" rel="noreferrer" onClick={() => recordIntent("x_web_intent")}>
-                {item.type === "reply" ? "Reply on X" : "Post on X"} ↗
-              </a>
-            )}
+            {openFirst ? copyButton : openButton}
+            {undoButton}
             <button type="button" className="inbox-ghost" onClick={close}>
               Close
             </button>
           </div>
         </div>
-        {error && <p className="form-message inbox-error" data-status="error" role="alert">{error}</p>}
+        {errorLine}
       </article>
     );
   }
@@ -251,7 +384,7 @@ function WorkCard({ item }: { item: InboxItem }) {
   const conversation = item.context && (item.type === "reply" || item.type === "conversation" || item.type === "lead");
 
   return (
-    <article className="inbox-card" data-type={item.type} data-mode={mode} aria-busy={pending}>
+    <article className="inbox-card" data-type={item.type} data-mode={mode} aria-busy={blocked}>
       {head}
 
       <div className="inbox-card-body">
@@ -347,7 +480,7 @@ function WorkCard({ item }: { item: InboxItem }) {
 
       {mode === "view" && !preview && (
         <div className="inbox-card-actions">
-          <button type="button" className="primary-button inbox-primary" onClick={() => run(spec.primary.action)} disabled={pending} aria-busy={busy === spec.primary.action}>
+          <button type="button" className="primary-button inbox-primary" onClick={() => run(spec.primary.action)} disabled={blocked} aria-busy={busy === spec.primary.action}>
             {spec.primary.action === "approve" && <Icon name="check" />}
             {busy === spec.primary.action ? (BUSY_LABEL[spec.primary.action] ?? "Working…") : spec.primary.label}
             {AI_ACTIONS.has(spec.primary.action) && busy !== spec.primary.action && <span className="inbox-ai-tag">AI</span>}
@@ -359,7 +492,7 @@ function WorkCard({ item }: { item: InboxItem }) {
                 type="button"
                 className="inbox-ghost"
                 onClick={() => run(action)}
-                disabled={pending}
+                disabled={blocked}
                 title={AI_ACTIONS.has(action) ? `${label}: ${AI_NOTE}` : undefined}
               >
                 {SECONDARY_ICON[action] && <Icon name={SECONDARY_ICON[action]!} />}
@@ -372,11 +505,7 @@ function WorkCard({ item }: { item: InboxItem }) {
         </div>
       )}
 
-      {error && (
-        <p className="form-message inbox-error" data-status="error" role="alert">
-          {error}
-        </p>
-      )}
+      {errorLine}
     </article>
   );
 }

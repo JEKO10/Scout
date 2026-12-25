@@ -33,6 +33,7 @@ import type { SpecialistRole } from "../lib/autopilot/team";
 import type { AutopilotGoal, AutopilotPlanStatus, AutopilotStep, AutopilotTemplate } from "../lib/autopilot/types";
 import { PLAN_IDS, type UsageLimits } from "../lib/billing/plans";
 import type { ContentReview, IdeaSuggestion } from "../lib/content/types";
+import type { BeforeDecision } from "../lib/inbox/speed";
 import type { DeclineReason, InboxDecision, InboxItemType, RevisionKind } from "../lib/inbox/types";
 import type { LeadProfile, LeadScoreBreakdown } from "../lib/leads/types";
 import type { LearningPause } from "../lib/personalization/pauses";
@@ -1889,6 +1890,8 @@ export const inboxDecisionsTable = pgTable(
       kept?: string[];
       /** Day 70: what a declined draft had, as names; used only with the reason "wrong tone" */
       traits?: string[];
+      /** Day 71: what the decision changed, so it can be undone (states and ids, never text) */
+      before?: BeforeDecision;
     }>(),
     ...timestamps,
   },

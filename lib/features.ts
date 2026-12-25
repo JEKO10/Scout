@@ -44,3 +44,17 @@ export function foundingPlanEnabled(): boolean {
 export function firstRunGuideEnabled(): boolean {
   return process.env.FIRST_RUN_GUIDE_ENABLED === "true";
 }
+
+/**
+ * Day 69: the Content Quality Gate (lib/quality/checks.ts). On, drafts show
+ * what the checks found, and a text X wouldn't take can't be approved on
+ * Home. No AI and no X calls.
+ */
+export function contentQualityGateEnabled(): boolean {
+  return process.env.CONTENT_QUALITY_GATE_ENABLED === "true";
+}
+
+/** Day 69: "Check with AI" on a draft: a paid call on the user's click. Never without the gate itself. */
+export function contentQualityAiCheckEnabled(): boolean {
+  return contentQualityGateEnabled() && process.env.CONTENT_QUALITY_AI_CHECK_ENABLED === "true";
+}

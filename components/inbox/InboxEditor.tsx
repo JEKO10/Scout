@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { inboxDecideRevisionAction, inboxReviseAction, inboxSaveTextAction } from "@/actions/inbox";
 import { RestoreBackupNotice } from "@/components/drafts/RestoreBackupNotice";
 import { useLocalBackup } from "@/components/drafts/useLocalBackup";
+import { DraftChecks } from "@/components/quality/DraftChecks";
 import { countXChars, X_POST_LIMIT } from "@/lib/content/types";
 import { QUICK_EDIT_LABEL, QUICK_EDITS } from "@/lib/inbox/types";
 
@@ -142,6 +143,9 @@ export function InboxEditor({
           Undo
         </button>
       </div>
+
+      {/* Scout's version while it's on screen, so it's checked before "Use this" */}
+      <DraftChecks itemKey={itemKey} texts={[preview?.text ?? text]} lengthShown={!preview} />
 
       {preview ? (
         <div className="inbox-preview" aria-live="polite">

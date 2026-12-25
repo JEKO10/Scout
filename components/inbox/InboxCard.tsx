@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useRef, useState, useTransition } from "reac
 
 import { inboxActAction, inboxDecideRevisionAction, inboxDeclineReasonAction, inboxReviseAction } from "@/actions/inbox";
 import { recordReplyIntentAction } from "@/actions/replyIntents";
+import { DraftChecks } from "@/components/quality/DraftChecks";
 import { AI_ACTIONS, AI_NOTE, BUSY_LABEL, type CardAction, type CardSpec, cardSpec } from "@/lib/inbox/cards";
 import { declineLabel, declineReasonsFor, type InboxItem } from "@/lib/inbox/types";
 
@@ -319,6 +320,8 @@ function WorkCard({ item }: { item: InboxItem }) {
           item.type !== "conversation" &&
           item.type !== "lead" && <p className={item.type === "post" || item.type === "reply" ? "inbox-work" : "inbox-text"}>{text}</p>
         )}
+
+        {(item.type === "post" || item.type === "reply") && mode === "view" && <DraftChecks itemKey={item.key} texts={[preview?.text ?? text]} />}
 
         {item.steps && item.steps.length > 0 && mode === "view" && (
           <ul className="inbox-steps">

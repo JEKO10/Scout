@@ -6,6 +6,7 @@ import { editReplyAction, generateRepliesAction } from "@/actions/replies";
 import { recordReplyIntentAction } from "@/actions/replyIntents";
 import { RestoreBackupNotice } from "@/components/drafts/RestoreBackupNotice";
 import { useLocalBackup } from "@/components/drafts/useLocalBackup";
+import { DraftChecks } from "@/components/quality/DraftChecks";
 import type { Reply } from "@/db/schema";
 import { parseTexts, serializeTexts } from "@/lib/drafts/localBackup";
 import { REPLY_STYLE_INFO, REPLY_STYLES, type ReplyStyle } from "@/lib/replies/styles";
@@ -308,6 +309,8 @@ function ReplyComposer({
           onBlur={persist}
         />
       </label>
+
+      <DraftChecks itemKey={`opportunity:${opportunityId}`} texts={[text]} lengthShown />
 
       <div className="reply-actions">
         <a

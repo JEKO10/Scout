@@ -54,7 +54,7 @@ import { effectiveLimits } from "@/lib/billing/plans";
 import { windowStart } from "@/lib/billing/windows";
 import { isValidTimeZone, zonedParts, zonedTimeToUtc } from "@/lib/content/calendar";
 import { type ContentGoal, MAX_POST_CHARS, xIntentUrl } from "@/lib/content/types";
-import { LEAD_SCOUT_OFF, leadScoutEnabled } from "@/lib/features";
+import { contentQualityGateEnabled, LEAD_SCOUT_OFF, leadScoutEnabled } from "@/lib/features";
 import { formatRelative } from "@/lib/format";
 import { assembleInbox, compareItems, greeting, type InboxSources, RANK, summarizeInbox, taskNeeds } from "@/lib/inbox/assemble";
 import { preferenceGuidance } from "@/lib/inbox/learning";
@@ -73,6 +73,7 @@ import {
 } from "@/lib/inbox/types";
 import { matchedExclusion } from "@/lib/leads/intent";
 import { safeErrorMessage } from "@/lib/logging/safeError";
+import { lengthIssue } from "@/lib/quality/checks";
 import { replyIntentUrl } from "@/lib/replies/xIntent";
 import { experimentWindow } from "@/lib/strategy/plan";
 import { moduleLink } from "@/lib/strategy/types";
@@ -356,6 +357,9 @@ async function currentReply(profileId: string, opportunityId: string) {
   return (await getCurrentReplies(profileId, [opportunityId])).get(opportunityId)?.find((r) => r.status !== "discarded");
 }
 
+/** Day 69: why this text can't be approved (X wouldn't take it); null when it can, or the gate is off */
+const approvalProblem = (text: string) => (contentQualityGateEnabled() ? (lengthIssue([text])?.message ?? null) : null);
+
 export async function actOnItem(profile: Profile, key: string, action: InboxAction, now = new Date()): Promise<InboxResult<ActOutcome>> {
   const parsed = parseKey(key);
   if (!parsed || !ALLOWED[parsed.kind].includes(action)) return { ok: false, message: "That action isn't available here." };
@@ -380,6 +384,8 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
         "post",
         "approved",
         async () => {
+          const problem = approvalProblem(text);
+          if (problem) return { error: problem };
           await updateDraft(profile.id, id, { status: "ready", archivedAt: null });
           // Day 40: with publishing available on the plan, this exact text is approved for X too
           const publishing = await getPublishingState(profile);
@@ -430,6 +436,8 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
         "reply",
         "approved",
         async () => {
+          const problem = approvalProblem(reply.content);
+          if (problem) return { error: problem };
           await setReplyApproved(profile.id, reply.id);
           // Handled, not sent: it leaves "new" in Opportunities (a reply opened or confirmed on X is never downgraded)
           if (opportunity.status === "new") await setOpportunityStatus(profile.id, id, "saved");

@@ -8457,6 +8457,33 @@ a.stat-card:hover {
   font-size: 13px;
 }
 
+/* Day 69: what the quality checks found in a draft */
+.draft-checks {
+  color: var(--muted-ink);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.draft-checks:not(:empty) {
+  margin-top: 10px;
+}
+
+.draft-checks-title {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.draft-checks ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.draft-checks li[data-severity="block"] {
+  color: var(--destructive);
+}
+
 .inbox-chips {
   display: flex;
   flex-wrap: wrap;

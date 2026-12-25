@@ -87,7 +87,7 @@ const LENGTH_GUIDE = {
  * list) at a time, across tabs and instances. Limits refused before the
  * call (monthly cap, spending safety, a lease lost) come back as messages.
  */
-async function leased<T extends object>(
+export async function leased<T extends object>(
   profile: Profile,
   target: string,
   fn: (lease: GenerationLease) => Promise<StudioResult<T>>,
@@ -105,7 +105,7 @@ async function leased<T extends object>(
 }
 
 /** Budget and request pacing, checked on the server before any AI call */
-async function guard(profile: Profile): Promise<string | null> {
+export async function guard(profile: Profile): Promise<string | null> {
   const last = await lastContentAiCallAt(profile.id);
   if (last && Date.now() - last.getTime() < MIN_SECONDS_BETWEEN_CALLS * 1000) {
     return "One request at a time. Try again in a few seconds.";
@@ -116,7 +116,7 @@ async function guard(profile: Profile): Promise<string | null> {
   return null;
 }
 
-async function callAi<T extends z.ZodType>(
+export async function callAi<T extends z.ZodType>(
   profile: Profile,
   operation: AiOperation,
   schema: T,

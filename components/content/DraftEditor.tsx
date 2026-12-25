@@ -16,6 +16,7 @@ import {
 import { RestoreBackupNotice } from "@/components/drafts/RestoreBackupNotice";
 import { useLocalBackup } from "@/components/drafts/useLocalBackup";
 import { InfoHint } from "@/components/InfoHint";
+import { DraftChecks } from "@/components/quality/DraftChecks";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
   CONTENT_TONES,
@@ -274,6 +275,7 @@ export function DraftEditor({
           Delete
         </button>
       </div>
+      <DraftChecks itemKey={`draft:${draftId}`} texts={posts} lengthShown />
       {over && <p className="memory-note">A post is over 280 characters: X only allows that on accounts with longer posts.</p>}
 
       {review && (

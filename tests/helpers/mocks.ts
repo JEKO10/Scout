@@ -131,6 +131,8 @@ export const ai = {
   strategy: null as null | ((input: Record<string, unknown>) => unknown),
   /** Day 38: replaces the default Inbox revision (gets the current text and the instructions) */
   revision: null as null | ((current: string, instructions: string) => string),
+  /** Day 69: what the draft self-check answers (default: nothing found) */
+  selfCheck: [] as { quote: string; note: string }[],
   /** Day 38: formats whose next call fails with HTTP 500 */
   failFormats: [] as string[],
   /** Day 43: formats whose next call stops at its output cap ("incomplete", half-written JSON) */
@@ -471,6 +473,7 @@ export function installMocks() {
         if (instructions.includes("a different way in")) return aiResponse({ text: `Another way in: ${current}` });
         return aiResponse({ text: `${current} (edited)` });
       }
+      if (format === "draft_self_check") return aiResponse({ findings: ai.selfCheck });
       if (format === "content_review") {
         return aiResponse({
           assessment: "Clear point, but the hook is generic.",

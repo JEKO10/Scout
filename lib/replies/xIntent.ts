@@ -29,10 +29,15 @@ const LIGHT_RANGES: [number, number][] = [
 
 const segmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
 
+/** One emoji (joined ones, flags and keycaps included) is 2; anything else is the sum of its code points, vowel marks too */
 function graphemeWeight(grapheme: string): number {
-  if (/\p{Extended_Pictographic}/u.test(grapheme)) return 2;
-  const code = grapheme.codePointAt(0) ?? 0;
-  return LIGHT_RANGES.some(([from, to]) => code >= from && code <= to) ? 1 : 2;
+  if (/\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(grapheme)) return 2;
+  let weight = 0;
+  for (const char of grapheme) {
+    const code = char.codePointAt(0)!;
+    weight += LIGHT_RANGES.some(([from, to]) => code >= from && code <= to) ? 1 : 2;
+  }
+  return weight;
 }
 
 /** Length as X counts it toward the 280 limit. */

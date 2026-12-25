@@ -1,5 +1,7 @@
 // Day 31 Content Studio: options, limits and X character counting. Pure.
 
+import { xWeightedLength } from "@/lib/replies/xIntent";
+
 export const CONTENT_GOALS = ["grow_audience", "build_authority", "generate_leads", "start_conversations", "educate", "promote_product"] as const;
 export type ContentGoal = (typeof CONTENT_GOALS)[number];
 export const GOAL_LABEL: Record<ContentGoal, string> = {
@@ -32,24 +34,13 @@ export const MAX_THREAD_POSTS = 15;
 /** Stored text per post: generous for X Premium long posts, bounded for storage */
 export const MAX_POST_CHARS = 4000;
 
-const URL = /https?:\/\/\S+/g;
-
 /**
  * Characters as X counts them for the 280 limit: every link counts as 23,
- * and most emoji and CJK characters count as 2.
+ * and most emoji and CJK characters count as 2. Day 69: the reply editor's
+ * count, so every counter and the quality checks agree.
  */
 export function countXChars(text: string): number {
-  let count = 0;
-  const withoutUrls = text.replace(URL, () => {
-    count += 23;
-    return "";
-  });
-  for (const char of withoutUrls) {
-    const code = char.codePointAt(0)!;
-    // Latin, punctuation and common symbols weigh 1; everything else 2 (X's weighted counting)
-    count += code <= 0x10ff || (code >= 0x2000 && code <= 0x200d) || (code >= 0x2010 && code <= 0x201f) || (code >= 0x2032 && code <= 0x2037) ? 1 : 2;
-  }
-  return count;
+  return xWeightedLength(text);
 }
 
 export type IdeaSuggestion = {

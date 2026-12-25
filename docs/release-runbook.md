@@ -51,9 +51,11 @@ Vlasnik proverava u konzolama:
 
 Obavezne: `DATABASE_URL`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET`, `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, `APP_URL`, `OPENAI_API_KEY`, `X_BEARER_TOKEN`, `OPENAI_DAILY_USD_LIMIT` (preporuka do 5), `SCOUT_X_DAILY_POST_READ_LIMIT`.
 
-Moraju ostati isključene (bez vrednosti ili `false`): `NEXT_PUBLIC_REGISTRATION_OPEN`, `COMPETITOR_INTELLIGENCE_ENABLED`, `TREND_HISTORY_ENABLED`, `LEAD_SCOUT_ENABLED` (Day 66b1), `X_PUBLISHING_ENABLED`, `INBOX_AUTO_PREPARE_ENABLED`, `PEER_REFRESH_ENABLED`, `PADDLE_LIVE_ENABLED`, `FOUNDING_PLAN_ENABLED` (Day 67). Paddle Live se ne podešava.
+Moraju ostati isključene (bez vrednosti ili `false`): `NEXT_PUBLIC_REGISTRATION_OPEN`, `COMPETITOR_INTELLIGENCE_ENABLED`, `TREND_HISTORY_ENABLED`, `LEAD_SCOUT_ENABLED` (Day 66b1), `X_PUBLISHING_ENABLED`, `INBOX_AUTO_PREPARE_ENABLED`, `PEER_REFRESH_ENABLED`, `PADDLE_LIVE_ENABLED`, `FOUNDING_PLAN_ENABLED` (Day 67), `CONTENT_QUALITY_AI_CHECK_ENABLED` (Day 69, AI provera nacrta na klik, troši budžet za pisanje). Paddle Live se ne podešava.
 
 Po odluci vlasnika: `FIRST_RUN_GUIDE_ENABLED` (Day 68, lista prvih koraka i primer misije). Podrazumevano je isključena. Nema troškova ni poziva ka X-u ili OpenAI-ju, pa sme da bude `true` u beti posle pregleda u pregledaču.
+
+Takođe po odluci vlasnika: `CONTENT_QUALITY_GATE_ENABLED` (Day 69, provera nacrta pravilima). Podrazumevano je isključena. Nema troškova ni poziva ka X-u ili OpenAI-ju, pa sme da bude `true` u beti posle pregleda u pregledaču.
 
 Posebna odluka: `X_COMPLIANCE_JOBS_ENABLED`. Uključuje se tek kada su potvrđeni pristup i cena.
 

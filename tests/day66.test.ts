@@ -247,9 +247,11 @@ const TESTER: TesterRow = {
   profileId: "p",
   acceptedAt: new Date("2026-12-10T22:00:00Z"),
   accessEnded: false,
+  accessEndedAt: null,
   onboarded: true,
   hasBrain: true,
   watched: 5,
+  topics: 0,
   scansCompleted: 2,
   scansFailed: 0,
   scansEmpty: 0,
@@ -290,7 +292,7 @@ test("blockers: the first thing in the way, most common first", () => {
   assert.equal(blockerOf({ ...TESTER, refused: 2 }), "Reached the monthly allowance");
   const list = commonBlockers([{ ...TESTER, watched: 0 }, { ...TESTER, usedText: false }, { ...TESTER, watched: 0 }, TESTER]);
   assert.deepEqual(list, [
-    { blocker: "Watchlist is empty", count: 2 },
+    { blocker: "Nothing to scan (no active accounts or topics)", count: 2 },
     { blocker: "Nothing approved or copied yet", count: 1 },
   ]);
 });

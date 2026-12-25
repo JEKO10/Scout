@@ -43,7 +43,7 @@ Day 66 phases 7–10 (production deploy, internal real-world testing, inviting t
   - Clearly labeled sample mission from synthetic data, shown before the first real scan
   - Helpful empty states everywhere in the core flow
   - Track time to first useful recommendation
-- [ ] **Day 69: Content Quality Gate**
+- [x] **Day 69: Content Quality Gate** (done 2026-12-25; browser check: owner)
   - Deterministic checks on every draft: X length limits, banned AI-isms list, repetition, duplicate of recent drafts, unsupported claims flagged
   - Optional structured AI self-check behind a flag (off; mocked in tests)
   - Fixtures and unit tests

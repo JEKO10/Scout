@@ -1,10 +1,12 @@
 STATUS: CONTINUE
-CURRENT: none (next: Day 75)
-LAST_CYCLE: 2026-12-25, Day 74 done (e136cfa on autopilot; report docs/reports/day-74.md)
+CURRENT: none (next: Day 76)
+LAST_CYCLE: 2026-12-25, Day 75 done (5d26e0c on autopilot; report docs/reports/day-75.md)
 
 ## Waiting on owner
 - Guard refuses commit paths with `[` or `]` (scripts/autopilot/rules.ts), so Next.js dynamic routes (e.g. app/crm/[id]/page.tsx) can't be committed. Unblocks any item that must edit a dynamic route. See docs/reports/day-66b1.md, question 1.
 - G1: answers to Day 66 questions 1–11 (see docs/reports/day-66.md). Unblocks Day 66c, 66d. Question 7 also decides when LEAD_SCOUT_ENABLED may be turned on.
+- Day 75, before this code is deployed (the new landing copy has no flag): keep the headline "Every morning … replies already written" although in the beta a reply is written on a tap and scans have no set hour? A truer line is proposed (docs/reports/day-75.md, question 1).
+- Day 75: show the founding section (FOUNDING_SECTION_ENABLED) before it has a price? Look at / and /pricing, also at 375px, and at /opengraph-image (questions 2–3). Not blocking.
 - Day 72: check in Vercel that `OPENAI_SCORING_REASONING_EFFORT` is unset or `low` (`default` costs about 70% more per scored post), and in the X console whether searches bill for authors (docs/reports/day-72.md, questions 1–2). Not blocking.
 - Day 72: approve the proposals in docs/cost-model.md section 6 (planning estimates, scoring output cap 5,000), and decide on SHARED_HANDLE_CACHE_ENABLED (needs migration 55) and LIGHT_MODEL_ENABLED (docs/reports/day-72.md, questions 3–5). Not blocking.
 - Day 67: founding plan price, and whether it gives Starter (proposed) or Pro limits; is buying after an invitation expired OK? (docs/reports/day-67.md, questions 1–2). Needed before selling it (G5), not blocking.
@@ -24,6 +26,8 @@ LAST_CYCLE: 2026-12-25, Day 74 done (e136cfa on autopilot; report docs/reports/d
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
+- Day 75: every public word is in lib/site/landing.ts, checked by tests/day48.test.ts and tests/day75.test.ts. Advertise only what is on in the beta; when a flag changes (Lead Scout, automatic preparation), update that file. Only HERO.title may say "morning". The landing page is prerendered: flags read in it change only with a new build. Day 77's Instagram button can follow `founding_cta_click` (CLIENT_EVENTS and FUNNEL).
+- In headless runs `cat > file` and `python` need approval too: write files with the Write tool.
 - Day 74: beta numbers are pure in lib/beta/overview.ts, rows from getTesterRows. A new activation step must need every step before it (a Studio post doesn't need a scan). Whether a tester has access follows resolveAccess; whether they can scan follows runScout (active accounts or active topics).
 - Edit no source while `npm test` runs. The day-reviewer can run beside it if told to run no tests or build.
 - Day 73: the page and the email share activityRows/engagementRows (lib/review/week.ts), so change both there. "Scout read X" means lastXPostRead (db/queries/weeklyReview.ts), never lastSyncedAt (a CSV import sets it too) or refreshedAt (a failed read sets it too). Before any email goes out: consent, an unsubscribe page and a schedule, none of which exist.
@@ -37,7 +41,7 @@ LAST_CYCLE: 2026-12-25, Day 74 done (e136cfa on autopilot; report docs/reports/d
 - Bash chains with `sed -i`, `node -e` or `${...}` need approval in headless runs: edit with the Edit tool, keep commands simple.
 - Day 68: feed empty states come from feedEmptyCopy/unscoredReason (lib/opportunities/feedEmpty.ts). `first_useful_recommendation` is recorded once per account; any new way to save, approve, copy or open a reply must track it too. Day 74 can reuse timeToUseful (lib/beta/overview.ts).
 - The full suite (about 4 min) must stay one sequential run: test files share scout_test.
-- Day 67: profiles.plan is written only by saveSubscriptionState (db/queries/billing.ts), derived from stored subscriptions under a profile lock. Actions for accounts without access: only checkout and portal, via requireBillingProfile. Small /pricing leftovers for paused and lapsed accounts are listed in the report (risks); Day 75 rewrites that page.
+- Day 67: profiles.plan is written only by saveSubscriptionState (db/queries/billing.ts), derived from stored subscriptions under a profile lock. Actions for accounts without access: only checkout and portal, via requireBillingProfile. The /pricing leftovers for paused and lapsed accounts were fixed on Day 75; a signed-in person who was never invited still sees "Open dashboard" and the waitlist there.
 - Guard's secret scan refuses fake tokens of 24+ characters in tests: use short ones ("test_fake").
 - Autopilot set up on 2026-12-24. Autopilot works on branch `autopilot` created from master.
 - Browser QA needs a running dev server, which is not in the autopilot allow list (to avoid real API calls). Record any browser checks as "needs owner check".

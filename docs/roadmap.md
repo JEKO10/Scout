@@ -64,7 +64,7 @@ Day 66 phases 7–10 (production deploy, internal real-world testing, inviting t
 - [x] **Day 74: Activation and retention analytics** (done 2026-12-25; browser check, also at 375px: owner)
   - D1/D3/D7 cohorts, activation funnel and top blockers in the internal beta overview
   - Privacy-minimal, internal only
-- [ ] **Day 75: Landing and pricing rewrite**
+- [x] **Day 75: Landing and pricing rewrite** (done 2026-12-25; owner: headline decision before deploy, founding section, browser check also at 375px)
   - Lead with one outcome: "Every morning, the X conversations worth joining, with replies already written in your voice."
   - Founding offer section, FAQ, waitlist. No fabricated testimonials, numbers or logos (clearly marked placeholders only).
 - [ ] **Day 76: Security and production QA (local)**

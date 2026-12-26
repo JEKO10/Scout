@@ -10,7 +10,7 @@ import { getTrend } from "@/db/queries/trends";
 import type { Profile } from "@/db/schema";
 import { MAX_POST_CHARS, MAX_THREAD_POSTS } from "@/lib/content/types";
 import { contentQualityAiCheckEnabled, contentQualityGateEnabled } from "@/lib/features";
-import { checkQuality, type QualityIssue, type SelfCheckFinding, verifiedFindings } from "@/lib/quality/checks";
+import { checkQuality, type QualityIssue, type SelfCheckFinding, statedIn, verifiedFindings } from "@/lib/quality/checks";
 import { callAi, guard, leased, type StudioResult, userContext } from "@/services/content/studio";
 import { parseKey } from "@/services/inbox/inbox";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
@@ -88,7 +88,7 @@ export async function checkDraft(profile: Profile, input: z.infer<typeof draftCh
   const ownWriting = posts.map((post) => post.content).join("\n");
   return checkQuality(input.texts, {
     recent: [...drafts.flatMap((draft) => draft.posts.map((text) => ({ text, label: draft.title }))), ...replies.map((text) => ({ text, label: null }))],
-    facts: [...aboutUser(profile), ownWriting, ...target.topic].join("\n"),
+    facts: [...aboutUser(profile), ownWriting, ...target.topic.map(statedIn)].join("\n"),
     source: target.source.join("\n"),
     ownWriting,
   });

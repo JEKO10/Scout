@@ -9,6 +9,7 @@ import type { Profile } from "@/db/schema";
 import { HOOK_STYLE_GUIDE, HOOK_STYLES, type HookSuggestion, MAX_HOOK_CHARS, screenHooks } from "@/lib/content/hooks";
 import { CONTENT_FORMATS, CONTENT_GOALS, GOAL_LABEL } from "@/lib/content/types";
 import { hookGeneratorEnabled } from "@/lib/features";
+import { statedIn } from "@/lib/quality/checks";
 import { track } from "@/services/analytics/track";
 import { callAi, GOAL_GUIDE, guard, leased, RULES, type StudioResult, trendContext, userContext, voiceExamples } from "@/services/content/studio";
 import { writingGuidance } from "@/services/personalization/personalization";
@@ -90,7 +91,7 @@ async function generateHooksLeased(profile: Profile, input: z.infer<typeof hooks
   const ownWriting = posts.map((post) => post.content).join("\n");
   const hooks = screenHooks(result.hooks, {
     recent: drafts.flatMap((draft) => draft.posts.map((text) => ({ text, label: draft.title }))),
-    facts: [...aboutUser(profile), ownWriting, input.topic ?? ""].join("\n"),
+    facts: [...aboutUser(profile), ownWriting, statedIn(input.topic ?? "")].join("\n"),
     source: trend ? [trend.label, trend.summary ?? ""].join("\n") : "",
     ownWriting,
   });

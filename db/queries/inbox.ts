@@ -285,17 +285,18 @@ export async function releaseDecision(profileId: string, id: string): Promise<vo
  * Day 71: takes back an approved or declined post draft, in one statement:
  * the decision is deleted (so it teaches nothing) and the draft gets its
  * state back, or neither. False when the draft moved on since: published or
- * approved for publishing, marked as posted, or changed in Content.
+ * approved for publishing, marked as posted, or changed in Content. Day 79:
+ * the draft is locked in a statement before it, so an approval for
+ * publishing that was just being stored (insertPublication) is seen.
  */
 export async function undoDraftDecision(profileId: string, decision: InboxDecisionRow, draftId: string, before: BeforeDecision): Promise<boolean> {
   const d = contentDraftsTable;
   const asDecided = decision.decision === "approved" ? sql`"status" = 'ready' and "archivedAt" is null` : sql`"status" = ${before.status} and "archivedAt" is not null`;
-  const result = await db.execute(sql`
+  const lock = db.select({ id: d.id }).from(d).where(and(eq(d.id, draftId), eq(d.profileId, profileId))).for("update");
+  const takeBack = db.execute(sql`
     with unchanged as (
-      -- Locked: a change made at the same moment is waited for and then seen
       select "id" from ${d}
       where "id" = ${draftId}::uuid and "profileId" = ${profileId}::uuid and "publishedConfirmedAt" is null and ${asDecided}
-      for update
     ), undone as (
       delete from ${inboxDecisionsTable}
       where "id" = ${decision.id}::uuid and "profileId" = ${profileId}::uuid and "decision" = ${decision.decision}
@@ -308,6 +309,7 @@ export async function undoDraftDecision(profileId: string, decision: InboxDecisi
     )
     select "id" from undone
   `);
+  const [, result] = await db.batch([lock, takeBack]);
   return result.rows.length > 0;
 }
 

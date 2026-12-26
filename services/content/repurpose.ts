@@ -19,7 +19,7 @@ import {
 } from "@/lib/content/repurpose";
 import { CONTENT_GOALS, GOAL_LABEL } from "@/lib/content/types";
 import { contentRepurposingEnabled } from "@/lib/features";
-import type { QualityContext } from "@/lib/quality/checks";
+import { type QualityContext, statedIn } from "@/lib/quality/checks";
 import { assertStillHeld, type GenerationLease } from "@/services/ai/lease";
 import { track } from "@/services/analytics/track";
 import { callAi, GOAL_GUIDE, guard, leased, RULES, type StudioResult, userContext, voiceExamples } from "@/services/content/studio";
@@ -106,12 +106,12 @@ ${TARGET_GUIDE[input.target]}${guidance.length ? `\nLearned from this user's own
     voiceExamples: examples,
   };
   // Only text the user pasted speaks for them: a draft may be Scout's own words, so its claims are still noted
-  const ownWriting = [...posts.map((post) => post.content), input.text ?? ""].join("\n");
+  const own = posts.map((post) => post.content);
   const context: QualityContext = {
     recent: drafts.flatMap((other) => other.posts.map((text) => ({ text, label: other.title }))),
-    facts: [...aboutUser(profile), ownWriting].join("\n"),
+    facts: [...aboutUser(profile), ...own, statedIn(input.text ?? "")].join("\n"),
     source: "",
-    ownWriting,
+    ownWriting: [...own, input.text ?? ""].join("\n"),
   };
   const props = { target: input.target, source: draft ? "draft" : "text" };
 

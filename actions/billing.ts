@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getProfileByUserId } from "@/db/queries/profiles";
 import { getOptionalUser, requireBillingProfile, requireProfile } from "@/lib/auth/session";
 import { PLANS } from "@/lib/billing/plans";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { PaddleApiError, PaddleNotConfiguredError } from "@/lib/paddle/api";
 import { track } from "@/services/analytics/track";
 import {
@@ -29,7 +30,7 @@ function failure(error: unknown, fallback: string): { ok: false; message: string
     console.error(`Paddle API error ${error.status} ${error.code ?? ""}: ${error.message}`);
     return { ok: false, message: fallback };
   }
-  console.error(fallback, error);
+  console.error(fallback, safeErrorMessage(error));
   return { ok: false, message: fallback };
 }
 

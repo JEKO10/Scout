@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 
 import { acquireGenerationLease, holdsGenerationLease, releaseGenerationLease } from "@/db/queries/apiSpend";
 import { AiLimitError } from "@/lib/billing/limitError";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 
 /**
  * How long a lease lasts: longer than the slowest call it covers (the
@@ -47,7 +48,7 @@ export async function acquireLease(profileId: string, operation: string, target:
     stillHeld: () => holdsGenerationLease(profileId, operation, target, owner),
     release: () => releaseGenerationLease(profileId, operation, target, owner).catch((error: unknown) => {
       // Not fatal: the lease expires on its own
-      console.error("Releasing a generation lease failed", operation, error);
+      console.error("Releasing a generation lease failed", operation, safeErrorMessage(error));
     }),
   };
 }

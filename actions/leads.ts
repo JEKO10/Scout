@@ -7,6 +7,7 @@ import { addLeadActivity } from "@/db/queries/crm";
 import { ensureLeadOpportunity, getLead } from "@/db/queries/leads";
 import { requireProfile } from "@/lib/auth/session";
 import { LEAD_SCOUT_OFF, leadScoutEnabled } from "@/lib/features";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { track } from "@/services/analytics/track";
 import {
   addNote,
@@ -41,7 +42,7 @@ export async function suggestIcpAction() {
   try {
     return await suggestIcp(profile);
   } catch (error) {
-    console.error("ICP suggestion failed", error instanceof Error ? error.message : error);
+    console.error("ICP suggestion failed", safeErrorMessage(error));
     return { ok: false as const, message: "Couldn't draft a profile right now. Fill it in by hand." };
   }
 }

@@ -62,14 +62,32 @@ export async function publicationsForHome(profileId: string, now: Date, limit = 
     .limit(limit);
 }
 
-/** A new approval of exact text. Null when the draft already has a live one (unique index). */
-export async function insertPublication(values: Pick<XPublication, "profileId" | "draftId" | "xUserId" | "text" | "hasUrl">): Promise<XPublication | null> {
-  const [row] = await db
-    .insert(t)
-    .values({ ...values, status: "approved" })
-    .onConflictDoNothing()
-    .returning();
-  return row ?? null;
+/**
+ * A new approval of exact text. Null when the draft already has a live one
+ * (unique index), isn't in the state or doesn't hold the text the caller read
+ * any more (`seen`), or was marked as posted meanwhile. Day 79: the draft's row is locked first, in the same
+ * transaction, as undoDraftDecision (./inbox.ts) does: of an approval and an
+ * undo at the same moment, the second one sees what the first did.
+ */
+export async function insertPublication(
+  values: Pick<XPublication, "profileId" | "xUserId" | "text" | "hasUrl"> & { draftId: string },
+  seen: { status: "draft" | "ready"; archived: boolean },
+): Promise<XPublication | null> {
+  const d = contentDraftsTable;
+  const [, inserted] = await db.batch([
+    db.select({ id: d.id }).from(d).where(and(eq(d.id, values.draftId), eq(d.profileId, values.profileId))).for("update"),
+    db.execute(sql`
+      insert into ${t} ("profileId", "draftId", "xUserId", "text", "hasUrl", "status")
+      select "profileId", "id", ${values.xUserId}::text, ${values.text}::text, ${values.hasUrl}::boolean, 'approved' from ${d}
+      where "id" = ${values.draftId}::uuid and "profileId" = ${values.profileId}::uuid
+        and "status" = ${seen.status}::draft_status and ("archivedAt" is not null) = ${seen.archived}::boolean
+        and "publishedConfirmedAt" is null and "posts"[1] = ${values.text}::text
+      on conflict do nothing
+      returning "id"
+    `),
+  ]);
+  // Only the count is read: in a batch, neon-http may hand raw rows back as arrays, node-postgres as objects
+  return inserted.rows.length > 0 ? ((await getActivePublicationForDraft(values.profileId, values.draftId)) ?? null) : null;
 }
 
 /** Moves a publication between states only from the expected ones. Null: someone else moved it first. */

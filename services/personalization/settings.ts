@@ -2,6 +2,7 @@ import "server-only";
 
 import { addReplyRule, saveReplyPreferences } from "@/db/queries/profiles";
 import type { Profile } from "@/db/schema";
+import { leadScoutEnabled } from "@/lib/features";
 import type { LearnedPreference } from "@/lib/inbox/types";
 import type { LearnedItem, LearningProfile } from "@/lib/scout/learning";
 import { normalizeReplyPreferences, REPLY_PREFERENCE_LIMITS } from "@/lib/scout/replyPreferences";
@@ -46,7 +47,9 @@ export async function learnedForSettings(profile: PersonalizationProfile & Pick<
   const replies = profile.learningProfile
     ? fromReplyLearning(profile.learningProfile, applyExplicit(profile.learningProfile, explicitPreferences(profile)).overridden).filter((item) => !rejected.has(item.key))
     : [];
-  return [...home.items.map((item) => ({ ...item, source: "home" as const })), ...replies];
+  // Day 79: what it learned about leads isn't used or shown while Lead Scout is off; it's back with it
+  const shown = home.items.filter((item) => item.kind !== "lead" || leadScoutEnabled());
+  return [...shown.map((item) => ({ ...item, source: "home" as const })), ...replies];
 }
 
 /** "That's wrong": removed now and never learned again, also after a reset */

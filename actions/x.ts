@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 
 import { requireProfile } from "@/lib/auth/session";
 import { spendAs, SpendCapError } from "@/lib/billing/spend";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import type { NormalizedProfile } from "@/lib/posts/types";
 import { XApiRequestError } from "@/lib/x/client";
 import { xHandleSchema } from "@/schemas/onboarding";
@@ -95,7 +96,7 @@ export async function syncXAccountAction(): Promise<SyncXState> {
     };
   } catch (error) {
     if (error instanceof SpendCapError) return { status: "error", message: error.message };
-    console.error("X sync failed", error);
+    console.error("X sync failed", safeErrorMessage(error));
 
     if (error instanceof XApiRequestError && error.status === 429) {
       const retryAt = error.rateLimitResetAt

@@ -2,7 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
-import { backupKey, type BackupScope, readBackup, removeBackup, sameText, writeBackup } from "@/lib/drafts/localBackup";
+import { backupKey, type BackupScope, keepOffered, readBackup, removeBackup, sameText, writeBackup } from "@/lib/drafts/localBackup";
 
 function storage(): Storage | null {
   try {
@@ -16,6 +16,8 @@ function storage(): Storage | null {
 // per record while it is open: later writes are its own and must not be
 // offered back. Restore and Discard answer it (null) and re-render.
 const found = new Map<string, string | null>();
+/** The saved text each lookup was made against */
+const foundWith = new Map<string, string>();
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {
@@ -29,6 +31,7 @@ function lookup(scope: BackupScope, id: string, base: string): string | null {
   const key = backupKey(scope, id);
   if (!found.has(key)) {
     const store = storage();
+    foundWith.set(key, base);
     found.set(key, store ? readBackup(store, scope, id, base) : null);
   }
   return found.get(key) ?? null;
@@ -58,6 +61,7 @@ export function useLocalBackup(scope: BackupScope, id: string, base: string, val
   useEffect(
     () => () => {
       found.delete(key);
+      foundWith.delete(key);
     },
     [key],
   );
@@ -72,12 +76,14 @@ export function useLocalBackup(scope: BackupScope, id: string, base: string, val
       // Checked through lookup, not `restorable`: during hydration that is
       // still the server's null.
       if (lookup(scope, id, base) === null) removeBackup(store, scope, id);
+      // Once a newer text was saved, the old offer isn't written back over it
+      else if (foundWith.get(key) === base) keepOffered(store, scope, id, base, lookup(scope, id, base)!);
       return;
     }
     // New edits while the notice is open replace the older backup, which is
     // still offered from memory until answered
     writeBackup(store, scope, id, base, value);
-  }, [restorable, scope, id, base, value]);
+  }, [restorable, key, scope, id, base, value]);
 
   return {
     restorable,

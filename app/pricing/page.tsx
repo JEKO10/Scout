@@ -14,7 +14,7 @@ import { canSubscribe, isOffer, isPaidTier, PRICING_TIERS, type PricingAccount }
 import { countryFromHeader, isCheckoutOpen, isFoundingOpen, readPaddleConfig } from "@/lib/paddle/config";
 import { ACCESS_STATUSES } from "@/lib/paddle/webhook";
 import { PRICING_FAQ } from "@/lib/site/landing";
-import { lapsedBilling } from "@/services/beta/access";
+import { lapsedBilling, mayEnter } from "@/services/beta/access";
 import { getBillingOverview } from "@/services/billing/account";
 
 export const metadata: Metadata = {
@@ -69,7 +69,7 @@ export default function PricingPage({ searchParams }: PageProps<"/pricing">) {
 async function Pricing({ searchParams }: { searchParams: PageProps<"/pricing">["searchParams"] }) {
   const [{ plan }, requestHeaders, user] = await Promise.all([searchParams, headers(), getOptionalUser()]);
   const paddle = readPaddleConfig();
-  const account = user ? await pricingAccount(user.id) : null;
+  const account = user ? await pricingAccount(user) : null;
   const foundingOpen = isFoundingOpen(paddle);
   const checkoutOpen = isCheckoutOpen(paddle);
   // A plan picked before sign-in continues on return: its checkout or, while that's closed, the
@@ -92,17 +92,20 @@ async function Pricing({ searchParams }: { searchParams: PageProps<"/pricing">["
 }
 
 /** Read only: a signed-in user without a profile yet is simply on Free; one whose access ended is on no plan */
-async function pricingAccount(userId: string): Promise<PricingAccount> {
-  const profile = await getProfileByUserId(userId);
+async function pricingAccount(user: Parameters<typeof mayEnter>[0]): Promise<PricingAccount> {
+  const profile = await getProfileByUserId(user.id);
   if (!profile) {
-    const lapsed = await lapsedBilling(userId);
+    const lapsed = await lapsedBilling(user.id);
+    // Without a profile: about to get in (Free), or someone the server would send to /no-access from every button
+    const welcome = lapsed === null && (await mayEnter(user));
     return {
-      currentTier: lapsed ? null : "free",
+      currentTier: welcome ? "free" : null,
       subscription: null,
       freeStarterUntil: null,
       internal: false,
-      mayBuy: lapsed?.mayBuy ?? true,
+      mayBuy: lapsed?.mayBuy ?? welcome,
       accessEnded: lapsed !== null,
+      neverAdmitted: lapsed === null && !welcome,
       paused: lapsed !== null && (await getBillingOverview(lapsed.profile)).subscription?.status === "paused",
     };
   }

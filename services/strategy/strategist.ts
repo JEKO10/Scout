@@ -30,6 +30,7 @@ import { effectiveLimits } from "@/lib/billing/plans";
 import { isValidTimeZone, zonedParts } from "@/lib/content/calendar";
 import { competitorIntelligenceEnabled, leadScoutEnabled } from "@/lib/features";
 import type { GrowthPost } from "@/lib/growth/analyze";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { buildEvidence, experimentResult, maxMinutesPerDay, planDays, type RawStrategy, validateStrategy } from "@/lib/strategy/plan";
 import type { PeerMode } from "@/lib/strategy/types";
 import {
@@ -390,7 +391,7 @@ export async function generateStrategy(profile: Profile, prefs: StrategyPreferen
     return { ok: true, cached: false, message: evidence.mode === "starter" ? "Starter plan ready." : "Your weekly strategy is ready." };
   } catch (error) {
     await failStrategyGeneration(generating.id, error instanceof Error ? error.message : String(error));
-    console.error("Growth strategy generation failed", error);
+    console.error("Growth strategy generation failed", safeErrorMessage(error));
     return { ok: false, message: "Couldn't reach the AI right now. Try again later." };
   }
 }

@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 
 import { requireProfile } from "@/lib/auth/session";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { suggestKeywords } from "@/services/discovery/suggest";
 import {
   createTopic,
@@ -63,7 +64,7 @@ export async function suggestKeywordsAction(input: z.input<typeof suggestSchema>
   try {
     return await suggestKeywords(profile, parsed.data);
   } catch (error) {
-    console.error("Keyword suggestion failed", error instanceof Error ? error.message : error);
+    console.error("Keyword suggestion failed", safeErrorMessage(error));
     return { ok: false as const, message: "Couldn't suggest keywords right now. Add them by hand." };
   }
 }

@@ -51,6 +51,12 @@ export const TEMPLATE_FLOW: Record<AutopilotTemplate, string[]> = {
   content_improvement: ["Find what to improve", "Create a post", "Review your growth plan", "Review performance"],
 };
 
+/** Day 79: what the goal picker says while Lead Scout is off (LEAD_SCOUT_ENABLED) */
+export const goalDetail = (goal: AutopilotGoal, leadsOn: boolean) =>
+  goal === "find_customers" && !leadsOn ? "Conversations Scout already found with the people you want to reach." : GOAL_DETAIL[goal];
+export const templateFlow = (template: AutopilotTemplate, leadsOn: boolean) =>
+  template === "customer_discovery" && !leadsOn ? TEMPLATE_FLOW[template].slice(1) : TEMPLATE_FLOW[template];
+
 export const PLAN_STATUSES = ["draft", "active", "paused", "completed", "archived"] as const;
 export type AutopilotPlanStatus = (typeof PLAN_STATUSES)[number];
 /** A plan the user is still working with (at most one per user) */

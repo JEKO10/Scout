@@ -9,6 +9,7 @@ import { getProfileById, updateProfileByUserId, updateProfileXHandle } from "@/d
 import { replaceOnboardingSamples } from "@/db/queries/voiceSamples";
 import { getXConnection } from "@/db/queries/xConnections";
 import { requireProfile } from "@/lib/auth/session";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { afterAnswersHref, answersChanged, canComplete } from "@/lib/onboarding/progress";
 import { isXOAuthEnabled } from "@/lib/x/oauth";
 import {
@@ -89,7 +90,7 @@ export async function connectXHandleAction(
     return { status: "success", message: `Found ${result.postCount} posts by @${result.account.handle}.` };
   } catch (error) {
     if (error instanceof AiLimitError) return { status: "error", message: error.message };
-    console.error("Onboarding X sync failed", error);
+    console.error("Onboarding X sync failed", safeErrorMessage(error));
     return {
       status: "error",
       message:
@@ -130,7 +131,7 @@ export async function importOwnPostsAction(
     refresh();
     return { status: "success", message: `Imported ${result.postCount} posts by @${result.handle}.` };
   } catch (error) {
-    console.error("Own posts import failed", error);
+    console.error("Own posts import failed", safeErrorMessage(error));
     return { status: "error", message: "Couldn't read that CSV. Is it a TwExtract export?" };
   }
 }
@@ -209,7 +210,7 @@ export async function buildOnboardingBrainAction(
     return { ok: true };
   } catch (error) {
     if (error instanceof AiLimitError) return { ok: false, message: error.message };
-    console.error("Onboarding brain failed", error);
+    console.error("Onboarding brain failed", safeErrorMessage(error));
     return {
       ok: false,
       message:

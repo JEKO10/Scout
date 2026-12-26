@@ -2,6 +2,7 @@ import "server-only";
 
 import { insertAnalyticsEvent, insertDailyEvent } from "@/db/queries/analytics";
 import { type AnalyticsEvent, ONCE_EVENTS } from "@/lib/analytics/events";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 
 type Props = Record<string, string | number | boolean>;
 
@@ -19,7 +20,7 @@ export async function track(name: AnalyticsEvent, { profileId = null, props }: {
       props: props ?? null,
     });
   } catch (error) {
-    console.error(`analytics: couldn't record ${name}`, error instanceof Error ? error.message : error);
+    console.error(`analytics: couldn't record ${name}`, safeErrorMessage(error));
   }
 }
 
@@ -28,6 +29,6 @@ export async function trackDaily(name: "app_active" | "inbox_viewed" | "weekly_r
   try {
     await insertDailyEvent(name, profileId, now);
   } catch (error) {
-    console.error(`analytics: couldn't record ${name}`, error instanceof Error ? error.message : error);
+    console.error(`analytics: couldn't record ${name}`, safeErrorMessage(error));
   }
 }

@@ -539,7 +539,8 @@ export async function taskOptions(
   return {
     writing: option("prepare_content", contentSources, "No topic to write about yet: add topics to your Scout Brain or wait for trends."),
     research: option("research_brief", [{ key: `plan:${plan.id}`, label: "This plan" }], "No plan."),
-    engagement: option("lead_brief", leadSources, "No possible customer in this plan."),
+    // Day 79: with Lead Scout off there is never a possible customer to brief
+    ...(leadScoutEnabled() ? { engagement: option("lead_brief", leadSources, "No possible customer in this plan.") } : {}),
   };
 }
 

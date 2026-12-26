@@ -127,6 +127,8 @@ export type TeamEvidence = {
   outcomes: { published: number; crm: number; experiments: number };
   /** When Growth Intelligence last read the account's public numbers; null: never */
   latestSnapshotAt: Date | null;
+  /** Day 79: Lead Scout and the CRM are off, so no role mentions them */
+  leadsOff?: boolean;
 };
 
 // ---- Output ----------------------------------------------------------------------------
@@ -229,6 +231,12 @@ const OBJECTIVE: Record<AutopilotTemplate, Partial<Record<SpecialistRole, string
   },
 };
 
+/** Day 79: the same roles while Lead Scout and the CRM are off (LEAD_SCOUT_ENABLED) */
+const WITHOUT_LEADS: Partial<Record<SpecialistRole, { contribution: string; discovery: string }>> = {
+  engagement: { contribution: "Conversations worth your reply (Opportunities).", discovery: "Review conversations worth joining." },
+  analytics: { contribution: "What can be measured, counting only what X confirms (Growth Intelligence).", discovery: "See what changed." },
+};
+
 type Draft = Omit<SpecialistStage, "status" | "summary" | "blockedReason" | "blockedBy" | "action" | "completion">;
 
 function stepAction(step: TeamStep): SpecialistStage["action"] {
@@ -294,13 +302,15 @@ export function buildTeam(plan: TeamPlan, ev: TeamEvidence): TeamView {
   const stages: SpecialistStage[] = [];
   for (const role of roles) {
     const own = plan.steps.filter((s) => s.role === role);
+    const noLeads = ev.leadsOff ? WITHOUT_LEADS[role] : undefined;
+    const contribution = noLeads?.contribution ?? ROLE_CONTRIBUTION[role];
     const base: Draft = {
       id: `${plan.id}:${role}`,
       role,
       planId: plan.id,
       label: ROLE_LABEL[role],
-      contribution: ROLE_CONTRIBUTION[role],
-      objective: OBJECTIVE[plan.template][role] ?? ROLE_CONTRIBUTION[role],
+      contribution,
+      objective: (plan.template === "customer_discovery" ? noLeads?.discovery : undefined) ?? OBJECTIVE[plan.template][role] ?? contribution,
       stepIds: own.map((s) => s.id),
       inputs: own.map((s) => ({ type: "step" as const, id: s.id })),
       evidence: [],
@@ -431,7 +441,8 @@ function stageFor(role: SpecialistRole, base: Draft, own: TeamStep[], plan: Team
     const fromPlan = own.length ? fromSteps(own) : null;
     if (fromPlan?.status === "completed" || fromPlan?.status === "unavailable") return { ...base, ...none, inputs, evidence, ...fromPlan };
     if (measurable === 0) {
-      const by: SpecialistRole = plan.template === "customer_discovery" && roles.includes("engagement") ? "engagement" : "writing";
+      // Day 79: without leads, only a published post can be measured, also in customer discovery
+      const by: SpecialistRole = plan.template === "customer_discovery" && !(ev.leadsOff && roles.includes("writing")) && roles.includes("engagement") ? "engagement" : "writing";
       return {
         ...base,
         ...none,
@@ -439,7 +450,7 @@ function stageFor(role: SpecialistRole, base: Draft, own: TeamStep[], plan: Team
         evidence,
         status: "blocked",
         summary:
-          by === "engagement"
+          by === "engagement" && !ev.leadsOff
             ? "Not yet measurable: no post from this plan is confirmed published and no lead from it moved in your CRM."
             : "Not yet measurable: no post from this plan is confirmed published on X.",
         blockedReason: "No confirmed outcome yet",
@@ -467,7 +478,7 @@ function stageFor(role: SpecialistRole, base: Draft, own: TeamStep[], plan: Team
     role === "writing" && ev.draft
       ? [`Draft: ${ev.draft.format === "thread" ? "thread" : "single post"}`]
       : role === "engagement"
-        ? [plural(own.filter((s) => s.kind === "lead").length, "possible customer"), plural(own.filter((s) => s.kind === "conversation").length, "conversation")].filter((x) => !x.startsWith("0 "))
+        ? [plural(ev.leadsOff ? 0 : own.filter((s) => s.kind === "lead").length, "possible customer"), plural(own.filter((s) => s.kind === "conversation").length, "conversation")].filter((x) => !x.startsWith("0 "))
         : [];
   return { ...base, ...none, evidence, ...fromSteps(own) };
 }

@@ -282,7 +282,7 @@ async function Strategy({ searchParams }: { searchParams: PageProps<"/strategy">
             title="Growth Strategy"
             hint={
               <>
-                Scout turns your Growth numbers, conversations, trends, leads and content into a weekly plan. Every number comes from your
+                Scout turns your Growth numbers, conversations, trends{leadScoutEnabled() ? ", leads" : ""} and content into a weekly plan. Every number comes from your
                 stored data; the AI only writes the plan and must cite that data. Patterns show what went together, not what caused it.
                 Updating the plan uses no X reads.
               </>
@@ -322,7 +322,7 @@ async function Strategy({ searchParams }: { searchParams: PageProps<"/strategy">
           <ul className="strategy-list">
             <li><strong>Your analytics</strong>: your own posts and their numbers. The only basis for &ldquo;Do more&rdquo; and &ldquo;Do less&rdquo;.</li>
             {view.comparing && <li><strong>Peer observations</strong>: what other accounts&apos; posts show, each compared only with itself. Ideas to test, never proof it will work for you.</li>}
-            <li><strong>Scout activity</strong>: conversations, trends, leads and drafts Scout found for you.</li>
+            <li><strong>Scout activity</strong>: conversations, trends{leadScoutEnabled() ? ", leads" : ""} and drafts Scout found for you.</li>
             <li><strong>Your profile</strong> and <strong>initial hypotheses</strong>: what you told Scout and reasonable first steps, not measurements.</li>
           </ul>
         </InfoHint>

@@ -6,6 +6,7 @@ import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 
 import db from "@/db";
 import { aiGenerationLeasesTable, type AiOperation, aiUsageTable, scoutRunsTable } from "@/db/schema";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 
 export async function insertAiUsage(values: typeof aiUsageTable.$inferInsert): Promise<string> {
   const [row] = await db.insert(aiUsageTable).values(values).returning({ id: aiUsageTable.id });
@@ -31,7 +32,7 @@ export async function markBrainBuildFailed(profileId: string, usageId: string | 
       .onConflictDoNothing();
   } catch (error) {
     // Without its marker the call counts as a build: the safe side for spending
-    console.error("Marking a failed Scout Brain build failed", error);
+    console.error("Marking a failed Scout Brain build failed", safeErrorMessage(error));
   }
 }
 

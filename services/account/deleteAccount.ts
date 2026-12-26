@@ -14,6 +14,7 @@ import { getSubscriptionsForProfile } from "@/db/queries/billing";
 import { cancelActivePublications, countPublishing } from "@/db/queries/publications";
 import type { AccountDeletion, Profile } from "@/db/schema";
 import { DELETION_RECORD_DAYS } from "@/lib/compliance/retention";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { disconnectSlack } from "@/services/notifications/slackConnection";
 import { revokeAndDeleteXConnection } from "@/services/x/oauthConnection";
 
@@ -109,7 +110,7 @@ export async function deleteAccount(
       steps = { ...steps, dataDeleted: true };
       await save({});
     } catch (error) {
-      console.error("Account deletion: deleting data failed", error instanceof Error ? error.message : error);
+      console.error("Account deletion: deleting data failed", safeErrorMessage(error));
       return stop("Deleting your data didn't finish. Scout will retry automatically; nothing will be processed for your account meanwhile.");
     }
   }
@@ -120,7 +121,7 @@ export async function deleteAccount(
     try {
       loginDeleted = await deps.deleteLogin();
     } catch (error) {
-      console.error("Account deletion: deleting the login failed", error instanceof Error ? error.message : error);
+      console.error("Account deletion: deleting the login failed", safeErrorMessage(error));
     }
     if (!loginDeleted) {
       return stop("Your Scout data is deleted, but your sign-in couldn't be removed automatically. Contact support to finish; you can't use this account meanwhile.");
@@ -174,7 +175,7 @@ export async function resumeAccountDeletions(now = new Date()) {
       });
       resumed++;
     } catch (error) {
-      console.error("Resuming an account deletion failed", record.id, error instanceof Error ? error.message : error);
+      console.error("Resuming an account deletion failed", record.id, safeErrorMessage(error));
     }
   }
   const purged = await purgeCompletedDeletions(now, DELETION_RECORD_DAYS);

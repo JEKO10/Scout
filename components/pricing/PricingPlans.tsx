@@ -303,6 +303,10 @@ export function PricingPlans({
               <span className="pricing-current pricing-cta">Your plan</span>
             ) : account?.internal && tier.id !== "free" ? (
               <span className="pricing-current pricing-cta">Internal account: not billed</span>
+            ) : account?.neverAdmitted ? (
+              <Link href="/no-access" className="secondary-button pricing-cta">
+                Check your access
+              </Link>
             ) : account && !account.mayBuy ? (
               // Their own billing, if they still pay, is reachable from there
               <Link href="/no-access" className="secondary-button pricing-cta">

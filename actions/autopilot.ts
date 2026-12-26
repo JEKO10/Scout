@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireProfile } from "@/lib/auth/session";
 import { PLAN_ACTIONS, STEP_ACTIONS } from "@/lib/autopilot/plan";
 import { AUTOPILOT_GOALS, AUTOPILOT_TEMPLATES, CUSTOM_GOAL_MAX } from "@/lib/autopilot/types";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { type AutopilotResult, buildPlan, planAction, refreshPlan, stepAction } from "@/services/autopilot/autopilot";
 
 // Day 52 Autopilot. Every action re-reads the profile from the session; the
@@ -22,7 +23,7 @@ async function safely<T>(run: () => Promise<AutopilotResult<T>>): Promise<Autopi
   try {
     return await run();
   } catch (error) {
-    console.error("Autopilot action failed", error instanceof Error ? error.message : error);
+    console.error("Autopilot action failed", safeErrorMessage(error));
     return { ok: false, message: "Something went wrong. Try again." };
   }
 }

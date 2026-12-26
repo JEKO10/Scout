@@ -60,7 +60,7 @@ export const LEARNING = {
   favoredGoal: 3,
   style: 3,
   /**
-   * Day 70, for length and style: evidence fades from the first minute, so
+   * Day 70, for length and style (Day 79: also favored topics, segments and goals): evidence fades from the first minute, so
    * three edits never add up to 3. This lets three recent ones count; two of the
    * user's own edits can't. Two kept "Shorter" AI edits can, being explicit (WEIGHT).
    */
@@ -247,6 +247,10 @@ export function learnPreferences(signals: InboxSignal[], { now = new Date(), rej
 
   const enoughLength = learnStyle ? LEARNING.threeRecent : LEARNING.shorter;
   const enoughStyle = learnStyle ? LEARNING.threeRecent : LEARNING.style;
+  // Day 79: the same for a favored topic, segment or goal: three recent approvals are enough, as the threshold says
+  const enoughTopic = learnStyle ? LEARNING.threeRecent : LEARNING.favoredTopic;
+  const enoughSegment = learnStyle ? LEARNING.threeRecent : LEARNING.favoredSegment;
+  const enoughGoal = learnStyle ? LEARNING.threeRecent : LEARNING.favoredGoal;
   if (shortened >= enoughLength && shortened > lengthened * 2) {
     add({
       key: "inbox:length:short",
@@ -319,13 +323,13 @@ export function learnPreferences(signals: InboxSignal[], { now = new Date(), rej
         confidence: confidence(t.minus, LEARNING.avoidTopic),
         overriddenBy: topicConflict(t.label, explicit.want) ?? undefined,
       });
-    } else if (t.plus >= LEARNING.favoredTopic && t.plus > t.minus * 2) {
+    } else if (t.plus >= enoughTopic && t.plus > t.minus * 2) {
       add({
         key: `inbox:topic+:${key}`,
         kind: "topic",
         label: `More of: ${t.label}`,
         evidence: `You approved or saved ${t.plusCount} items about "${t.label}".`,
-        confidence: confidence(t.plus, LEARNING.favoredTopic),
+        confidence: confidence(t.plus, enoughTopic),
         overriddenBy: topicConflict(t.label, explicit.avoid) ?? undefined,
       });
     }
@@ -339,26 +343,26 @@ export function learnPreferences(signals: InboxSignal[], { now = new Date(), rej
         evidence: `You marked ${s.minusCount} leads from "${s.label}" not a fit.`,
         confidence: confidence(s.minus, LEARNING.avoidSegment),
       });
-    } else if (s.plus >= LEARNING.favoredSegment && s.plus > s.minus * 2) {
+    } else if (s.plus >= enoughSegment && s.plus > s.minus * 2) {
       add({
         key: `inbox:segment+:${key}`,
         kind: "lead",
         label: `More leads from: ${s.label}`,
         evidence: `You saved ${s.plusCount} leads from "${s.label}".`,
-        confidence: confidence(s.plus, LEARNING.favoredSegment),
+        confidence: confidence(s.plus, enoughSegment),
       });
     }
   }
 
   const [goal, goalEntry] = [...goals.entries()].sort((a, b) => b[1].weight - a[1].weight)[0] ?? [null, null];
   // Promotion is never "learned" upward
-  if (goal && goalEntry && goal !== "promote_product" && goalEntry.weight >= LEARNING.favoredGoal && goalEntry.weight / approvedPosts >= 0.6) {
+  if (goal && goalEntry && goal !== "promote_product" && goalEntry.weight >= enoughGoal && goalEntry.weight / approvedPosts >= 0.6) {
     add({
       key: `inbox:goal:${goal}`,
       kind: "content",
       label: `More ${GOAL_WORDS[goal] ?? goal} posts`,
       evidence: `You approved ${goalEntry.count} ${GOAL_WORDS[goal] ?? goal} posts.`,
-      confidence: confidence(goalEntry.weight, LEARNING.favoredGoal),
+      confidence: confidence(goalEntry.weight, enoughGoal),
     });
   }
 

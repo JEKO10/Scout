@@ -2,6 +2,7 @@ import "server-only";
 
 import { getInternalSlackTargets } from "@/db/queries/billing";
 import { decryptToken } from "@/lib/crypto/tokens";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { postMessage } from "@/lib/slack/client";
 
 export type BillingAlertKind =
@@ -33,6 +34,6 @@ export async function billingAlert(kind: BillingAlertKind, detail: string): Prom
       ),
     );
   } catch (error) {
-    console.error("[billing-alert] Slack delivery failed", error instanceof Error ? error.message : error);
+    console.error("[billing-alert] Slack delivery failed", safeErrorMessage(error));
   }
 }

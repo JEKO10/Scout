@@ -144,7 +144,8 @@ export function AutomationBuilder({
                 <div key={key} className="automation-field">
                   <span>{multi.label}</span>
                   <div className="automation-chips">
-                    {multi.options.map((option) => (
+                    {/* Lead Scout off: its task type isn't offered, unless this automation already has it */}
+                    {multi.options.filter((option) => leadTriggers || option !== "leads" || selected.includes(option)).map((option) => (
                       <label key={option} className="automation-chip">
                         <input
                           type="checkbox"

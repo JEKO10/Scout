@@ -23,6 +23,7 @@ import {
   reserveDailyAiSpend,
   reserveUserSpend,
 } from "@/db/queries/apiSpend";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { opsAlert } from "@/services/monitoring/alerts";
 
 import { AiLimitError } from "./limitError";
@@ -211,6 +212,6 @@ export async function settleSpend(reservation: Reservation, actualUsd: number): 
     if (reservation.profileId) await adjustUserSpend(reservation.profileId, reservation.month, delta);
     if (reservation.day) await adjustDailyAiSpend(reservation.day, delta);
   } catch (error) {
-    console.error("Settling a reservation failed; it stays counted", error);
+    console.error("Settling a reservation failed; it stays counted", safeErrorMessage(error));
   }
 }

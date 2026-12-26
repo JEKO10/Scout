@@ -11,6 +11,7 @@ import {
 } from "@/db/queries/scoutCandidates";
 import { getVoiceSamples } from "@/db/queries/voiceSamples";
 import type { ScoutCandidate, VoiceSample } from "@/db/schema";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { splitQuotedPost } from "@/lib/posts/quotedPost";
 import { surfaceThreshold } from "@/lib/scout/sensitivity";
 import type { ScoringStats } from "@/lib/scout/types";
@@ -141,7 +142,7 @@ export async function rankCandidates(
         : voiceSamples.map((sample) => sample.userReply),
     },
   );
-  for (const error of result.errors) console.error("Opportunity scoring batch failed", error);
+  for (const error of result.errors) console.error("Opportunity scoring batch failed", safeErrorMessage(error));
 
   // Pre-filtered (never with baseline): rejected like filtered posts, never
   // charged, scored or delivered again

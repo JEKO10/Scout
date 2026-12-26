@@ -4,6 +4,7 @@ import { getDeletionByUserId } from "@/db/queries/accountDeletions";
 import { getStoredProfileByUserId } from "@/db/queries/profiles";
 import { auth } from "@/lib/auth/server";
 import { requireUser } from "@/lib/auth/session";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { deleteAccount, type DeleteAccountResult } from "@/services/account/deleteAccount";
 import { TOO_MANY, withinUserLimit } from "@/services/security/userLimits";
 
@@ -37,7 +38,7 @@ export async function deleteAccountAction(confirmation: string): Promise<DeleteA
     if (result.ok) await auth.signOut().catch(() => undefined);
     return result;
   } catch (error) {
-    console.error("Account deletion failed", error instanceof Error ? error.message : error);
+    console.error("Account deletion failed", safeErrorMessage(error));
     return { ok: false, status: "needs_attention", message: "Something went wrong. Nothing more was deleted; try again.", dataDeleted: false };
   }
 }

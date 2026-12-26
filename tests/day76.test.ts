@@ -517,9 +517,8 @@ test("the same calls by the owner work, so the refusals above are about whose ro
     }
   }
   assert.deepEqual(notWorking, [], "the owner got the stranger's answer");
-  // Known: "done" on the reminders item: and task: is kept as the caller's own decision without looking the row up.
-  // For these two the owner's call proves little; that the owner's rows stay untouched is proven above
-  assert.deepEqual(workedOnNothing, ["inboxActAction #10", "inboxActAction #12"], "worked on a row that doesn't exist");
+  // Day 79: no exceptions left ("done" on a reminder that isn't there used to be recorded)
+  assert.deepEqual(workedOnNothing, [], "worked on a row that doesn't exist");
 });
 
 test("mixed ids: my conversation with someone else's reply keeps their reply out", async () => {

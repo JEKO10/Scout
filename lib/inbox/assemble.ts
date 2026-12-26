@@ -17,7 +17,8 @@ import { INBOX_CAPS, type InboxCaps, type InboxItem, type InboxPreferences, type
  */
 export type ConversationLeadState = "dismissed" | "in_crm" | "leave_alone";
 
-export const LEAVE_ALONE_HOLD = "Lead Scout advises not engaging: they solved it or don't want suggestions.";
+/** Names no feature: the hold also stays, on purpose, while Lead Scout is off */
+export const LEAVE_ALONE_HOLD = "Better left alone: they solved it or don't want suggestions.";
 export const WEAK_FIT_HOLD = "Weak fit: they're asking for something, but it doesn't match what you offer well.";
 
 /** A lead's fit, only when its parts were recorded (older rows may lack them: unknown isn't weak) */

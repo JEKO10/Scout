@@ -58,6 +58,13 @@ function sentencesOf(text: string): string[] {
     .filter(Boolean);
 }
 
+/** Day 79: what a typed text states. A question states nothing: "Do 90% of startups fail?" can't vouch for "90%". */
+export function statedIn(text: string): string {
+  return sentencesOf(text)
+    .filter((sentence) => !/[?？]["'”’)\]]*$/.test(sentence))
+    .join("\n");
+}
+
 function similarity(a: string[], b: string[]): number {
   const left = new Set(a);
   const right = new Set(b);
@@ -202,6 +209,8 @@ const ACTIONS =
 const FIRST_PERSON = new RegExp(String.raw`(?<!\bif )\b(?:i|we)(?:'ve| have)?\s(?:(?:just|recently|once|already|also|personally)\s)?(?:${ACTIONS})\b`);
 /** The sentence is about the user: someone else's post can't vouch for it */
 const ABOUT_THE_USER = /\b(?:i|we|my|our|ours|mine|me|us)\b/;
+/** Day 79: "the 37% drop surprised me" is about their number: only the reaction is the user's */
+const REACTION = /\b(?:surprise[sd]?|surprising|shock(?:s|ed)?|amaze[sd]?|str(?:ikes|uck)|bother(?:s|ed)?|worr(?:ies|ied)|intrigue[sd]?|fascinate[sd]?|stood out|stands out|sticks? with|stuck with)(?: to)? (?:me|us)\b/g;
 /** "no guarantee", "isn't proven to", "never guaranteed": the opposite of a promise */
 const NOT_NEGATED = String.raw`(?<!(?:\b(?:no|not|never|without)|n't)\s(?:\w+\s){0,2})`;
 
@@ -252,7 +261,7 @@ function claimIssues(texts: string[], facts: string, source: string): QualityIss
     // [placeholders] are the user's to fill in, not claims
     for (const sentence of sentencesOf(withoutLinks(text).replace(/\[[^\]]*\]/g, " "))) {
       const value = plain(sentence);
-      const known = ABOUT_THE_USER.test(value) ? own : anyone;
+      const known = ABOUT_THE_USER.test(value.replace(REACTION, " ")) ? own : anyone;
       const numbers = NUMBER_CLAIMS.flatMap((pattern) => value.match(pattern) ?? []).filter((claim) => numberKeys(claim).some((key) => !known.numbers.has(key)));
       if (numbers.length > 0) messages.add(`“${numbers[0].trim()}” isn't in your profile or posts. Keep it only if it's true.`);
       else if (FIRST_PERSON.test(value) && !supported(sentence, factWords, sourceWords)) messages.add(`Check that this happened: “${clip(sentence)}”`);

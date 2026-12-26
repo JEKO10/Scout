@@ -8,11 +8,11 @@ import {
   type AutopilotGoal,
   type AutopilotTemplate,
   CUSTOM_GOAL_MAX,
-  GOAL_DETAIL,
   GOAL_LABEL,
   GOAL_TEMPLATE,
-  TEMPLATE_FLOW,
+  goalDetail,
   TEMPLATE_LABEL,
+  templateFlow,
 } from "@/lib/autopilot/types";
 
 // Day 52 Autopilot: the page's only client code. Each control calls one
@@ -33,8 +33,11 @@ export function GoalPicker({
   initialGoal,
   initialCustomGoal = "",
   initialTemplate,
+  leadsOn,
 }: {
   rebuild: boolean;
+  /** Lead Scout is on: possible customers are part of a plan */
+  leadsOn: boolean;
   initialGoal?: AutopilotGoal;
   initialCustomGoal?: string;
   initialTemplate?: AutopilotTemplate;
@@ -44,7 +47,7 @@ export function GoalPicker({
   const [template, setTemplate] = useState<AutopilotTemplate>(initialTemplate ?? "audience_growth");
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const flow = TEMPLATE_FLOW[goal === "custom" ? template : GOAL_TEMPLATE[goal]];
+  const flow = templateFlow(goal === "custom" ? template : GOAL_TEMPLATE[goal], leadsOn);
 
   return (
     <form
@@ -65,7 +68,7 @@ export function GoalPicker({
             <label key={key} className="ap-goal" data-selected={goal === key || undefined}>
               <input type="radio" name="goal" value={key} checked={goal === key} onChange={() => setGoal(key)} />
               <span className="ap-goal-name">{GOAL_LABEL[key]}</span>
-              <span className="ap-goal-detail">{GOAL_DETAIL[key]}</span>
+              <span className="ap-goal-detail">{goalDetail(key, leadsOn)}</span>
             </label>
           ))}
         </div>

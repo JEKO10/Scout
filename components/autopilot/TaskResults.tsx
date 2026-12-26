@@ -123,8 +123,8 @@ function Selected({ task, tasks }: { task: TaskView; tasks: AutopilotTasks }) {
         )}
       </div>
       <p className="ap-muted ap-small">
-        A task&apos;s result isn&apos;t an outcome: a draft isn&apos;t a post, a brief isn&apos;t research beyond what Scout stored, and a lead brief isn&apos;t a
-        customer.
+        A task&apos;s result isn&apos;t an outcome: a draft isn&apos;t a post, and a brief isn&apos;t research beyond what Scout stored.
+        {task.type === "lead_brief" && " A lead brief isn't a customer."}
       </p>
     </section>
   );

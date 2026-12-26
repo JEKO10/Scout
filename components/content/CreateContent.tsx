@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
@@ -53,6 +54,8 @@ export function CreateContent({
   const [length, setLength] = useState<ContentLength>("medium");
   const [ideas, setIdeas] = useState<IdeaSuggestion[]>([]);
   const [message, setMessage] = useState<string | null>(null);
+  /** Day 79: the written draft's page, when Scout didn't keep the picked opening word for word */
+  const [reworded, setReworded] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [working, setWorking] = useState<"ideas" | "hooks" | "write" | null>(null);
   /** With the topic, goal and trend they were written for: the fields can change before one is picked */
@@ -75,6 +78,7 @@ export function CreateContent({
     // A chosen opening is the structure: no other one on top of it
     const structure = idea?.keepHook ? null : pattern;
     setMessage(null);
+    setReworded(null);
     setWorking("write");
     startTransition(async () => {
       const result = await createDraftAction({
@@ -97,7 +101,9 @@ export function CreateContent({
         const next = new URLSearchParams();
         if (plan) next.set("from", "calendar");
         if (structure) next.set("pattern", structure.key);
-        router.push(`/studio/${result.draftId}${next.size ? `?${next}` : ""}`);
+        const href = `/studio/${result.draftId}${next.size ? `?${next}` : ""}`;
+        if (result.openingChanged) setReworded(href);
+        else router.push(href);
       }
       else setMessage(result.ok ? "Something went wrong." : result.message);
     });
@@ -209,6 +215,11 @@ export function CreateContent({
       {message && (
         <p className="form-message" data-status="error" role="status">
           {message}
+        </p>
+      )}
+      {reworded && (
+        <p className="form-message" role="status">
+          Your draft is saved, but Scout changed the opening you picked. <Link href={reworded}>Open the draft</Link> to check it.
         </p>
       )}
 

@@ -23,6 +23,7 @@ import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
 import { outputOrNull } from "@/lib/ai/limits";
 import { withUntrustedRule } from "@/lib/ai/untrusted";
 import { AiLimitError } from "@/lib/billing/limitError";
+import { opensWith } from "@/lib/content/hooks";
 import { isPatternKey, patternBrief, type PatternKey } from "@/lib/content/patterns";
 import {
   CONTENT_FORMATS,
@@ -350,7 +351,7 @@ export function createDraft(
   profile: Profile,
   raw: z.input<typeof writeInputSchema>,
   options: { origin?: "studio" | "scout"; guidance?: string[]; auto?: AutoCallLimits } = {},
-): Promise<StudioResult<{ draftId: string }>> {
+): Promise<StudioResult<{ draftId: string; openingChanged?: boolean }>> {
   return leased(profile, "new_draft", (lease) => createDraftLeased(profile, raw, options, lease));
 }
 
@@ -359,7 +360,7 @@ async function createDraftLeased(
   raw: z.input<typeof writeInputSchema>,
   options: { origin?: "studio" | "scout"; guidance?: string[]; auto?: AutoCallLimits },
   lease: GenerationLease,
-): Promise<StudioResult<{ draftId: string }>> {
+): Promise<StudioResult<{ draftId: string; openingChanged?: boolean }>> {
   const input = writeInputSchema.safeParse(raw);
   if (!input.success) return { ok: false, message: "Check the options." };
   if (!input.data.topic && !input.data.idea && !input.data.trendId) return { ok: false, message: "Pick an idea or write a topic first." };
@@ -386,7 +387,9 @@ async function createDraftLeased(
     origin: options.origin ?? "studio",
   });
   await track("content_draft_created", { profileId: profile.id, props: { format: input.data.format, goal: input.data.goal } });
-  return { ok: true, draftId: draft.id };
+  // Day 79: the AI was asked to keep the picked opening word for word; when it didn't, the user is told
+  const picked = input.data.idea?.keepHook && hookGeneratorEnabled() ? input.data.idea.hook : null;
+  return { ok: true, draftId: draft.id, ...(picked && !opensWith(posts[0], picked) ? { openingChanged: true } : {}) };
 }
 
 /** Rewrites the whole draft with the same settings (the user asked for it explicitly) */
@@ -561,6 +564,8 @@ export async function saveDraftEdits(profile: Profile, draftId: string, raw: z.i
   if (posts.length === 0) return { ok: false, message: "A draft needs at least one post." };
   if (draft.format === "post" && posts.length > 1) return { ok: false, message: "A single post has one part. Switch to a thread for more." };
   await updateDraft(profile.id, draftId, { title: parsed.data.title, posts, status: parsed.data.status });
+  // Day 79: the review's own version, taken as it is, is Scout's writing, not the user's edit
+  if (posts[0] !== draft.posts[0] && posts[0] === draft.review?.revised?.[0]) await keepAiVersion(profile.id, draft, posts[0]);
   await track("content_draft_edited", { profileId: profile.id, props: { action: "manual" } });
   if (draft.status !== "ready" && parsed.data.status === "ready") await track("content_marked_ready", { profileId: profile.id });
   return { ok: true };

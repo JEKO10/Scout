@@ -442,6 +442,7 @@ async function teamEvidence(profile: Profile, plan: AutopilotPlan, view: PlanVie
       experiments: expIds.filter((id) => ["active", "completed"].includes(facts.experiments.get(id)?.status ?? "")).length,
     },
     latestSnapshotAt: snapshotAt,
+    leadsOff: facts.leadsOff,
   };
 }
 

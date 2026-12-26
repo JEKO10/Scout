@@ -6,6 +6,7 @@ import { TaskResults } from "@/components/autopilot/TaskResults";
 import { TitleWithHint } from "@/components/InfoHint";
 import { stepGuidance } from "@/lib/autopilot/team";
 import { STEP_STATUS_LABEL } from "@/lib/autopilot/types";
+import { leadScoutEnabled } from "@/lib/features";
 import type { AutopilotData, PlanView, StepView } from "@/services/autopilot/autopilot";
 
 // Day 52 Autopilot page body: renders stored state. Every link opens an
@@ -133,6 +134,7 @@ const isOpenStatus = (status: StepView["status"]) => status === "pending" || sta
 
 export function AutopilotView({ data }: { data: AutopilotData }) {
   const { plan, viewing } = data;
+  const leadsOn = leadScoutEnabled();
   // Day 53: the Chief of Staff's pick is the recommended next action; the lists keep the plan's order
   const team = data.team && plan && data.team.planId === plan.id ? data.team : null;
   const guidance = stepGuidance(team);
@@ -147,7 +149,7 @@ export function AutopilotView({ data }: { data: AutopilotData }) {
             title="Your growth, organized."
             hint={
               <>
-                Autopilot organizes what Scout already found (possible customers, conversations, drafts and your growth plan) into steps for one goal. Building or managing a plan uses no AI and reads nothing from X. It never posts, replies,
+                Autopilot organizes what Scout already found ({leadsOn && "possible customers, "}conversations, drafts and your growth plan) into steps for one goal. Building or managing a plan uses no AI and reads nothing from X. It never posts, replies,
                 messages, follows or schedules anything: each step opens the Scout page where you decide.
               </>
             }
@@ -211,7 +213,7 @@ export function AutopilotView({ data }: { data: AutopilotData }) {
         <section className="dash-card" aria-labelledby="ap-goal-title">
           <h2 id="ap-goal-title">{plan ? "Change the goal" : "What do you want to achieve?"}</h2>
           {data.profileGoal && !plan && <p className="ap-muted">Your goal from onboarding: {data.profileGoal}. Autopilot doesn&apos;t change it.</p>}
-          <GoalPicker rebuild={Boolean(plan)} initialGoal={plan?.goal} initialCustomGoal={plan?.customGoal ?? ""} initialTemplate={plan?.template} />
+          <GoalPicker leadsOn={leadsOn} rebuild={Boolean(plan)} initialGoal={plan?.goal} initialCustomGoal={plan?.customGoal ?? ""} initialTemplate={plan?.template} />
         </section>
       )}
       {plan && plan.status !== "draft" && (

@@ -3,8 +3,9 @@
 
 /** Why the newest scan's posts weren't scored, or null when they were (or there were none) */
 export function unscoredReason(scoring: { scored: number; unscored: number; skippedReason?: string } | null | undefined): string | null {
-  if (!scoring || scoring.scored > 0) return null;
-  return scoring.skippedReason ?? (scoring.unscored > 0 ? "Scoring didn't finish. The next scan tries these posts again." : null);
+  // Day 79: with nothing left to score, a skipped scoring isn't why the feed is empty
+  if (!scoring || scoring.scored > 0 || scoring.unscored === 0) return null;
+  return scoring.skippedReason ?? "Scoring didn't finish. The next scan tries these posts again.";
 }
 
 export type FeedEmptyInput = {

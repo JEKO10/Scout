@@ -11,6 +11,7 @@ import {
   rateEvalResult,
 } from "@/db/queries/eval";
 import { requireProfile } from "@/lib/auth/session";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { AiLimitError } from "@/services/billing/aiCaps";
 import { runBrainEval } from "@/services/brain-eval/runEval";
 import { SAMPLE_EVAL_CASES } from "@/services/brain-eval/sampleCases";
@@ -39,7 +40,7 @@ export async function runEvalAction(): Promise<EvalActionState> {
     };
   } catch (error) {
     if (error instanceof AiLimitError) return { status: "error", message: error.message };
-    console.error("Brain eval failed", error);
+    console.error("Brain eval failed", safeErrorMessage(error));
     return {
       status: "error",
       message:

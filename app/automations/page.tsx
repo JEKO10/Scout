@@ -102,7 +102,7 @@ async function Automations({ searchParams }: { searchParams: PageProps<"/automat
             title="Automations"
             hint={
               <>
-                Automations watch what Scout already found (opportunities, leads, trends, your CRM, calendar and growth plan) and
+                Automations watch what Scout already found ({leadsOn ? "opportunities, leads, trends, your CRM, calendar and growth plan" : "opportunities, trends, your calendar and growth plan"}) and
                 notify you, remind you or put items in your review queue. They never call X, and never post, reply, send messages or
                 follow anyone for you. AI drafts run only when you turn them on, from your plan&apos;s AI budget.
               </>

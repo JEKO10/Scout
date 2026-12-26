@@ -93,6 +93,7 @@ import { choosePostBasis } from "@/services/content/postBasis";
 import { createDraft, RULES, userContext } from "@/services/content/studio";
 import { loadGrowthGoal } from "@/services/fusion/goal";
 import { finishFollowUp, saveLeadToCrm } from "@/services/leads/crm";
+import { refreshLearning } from "@/services/learning/refreshLearning";
 import { detectEditPatterns } from "@/services/memory/editPatterns";
 import { appliedPreferences, type PersonalizationProfile } from "@/services/personalization/personalization";
 import { generateReplies } from "@/services/replies/generateReply";
@@ -419,8 +420,10 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
           // Day 40: with publishing available on the plan, this exact text is approved for X too
           const publishing = await getPublishingState(profile);
           if (publishing.available && publishing.planAllows && draft.format === "post") {
-            const approved = await approveForPublishing(profile, id);
+            const approved = await approveForPublishing(profile, id, { onlyIfReady: true });
             if (approved.ok) return { outcome: "Approved. Ready to publish.", copyText: text, publicationId: approved.publication.id };
+            // Day 79: undone at the same moment (another tab): it isn't approved, so don't say it is
+            if (!(await getDecision(profile.id, key))) return { error: "This approval was just undone. Refresh to see the draft." };
           }
           return { outcome: "Approved. It's in Content, ready for you to post.", copyText: text, openUrl: xIntentUrl(text) };
         },
@@ -568,13 +571,14 @@ export async function actOnItem(profile: Profile, key: string, action: InboxActi
   // Reminders: done
   return decideOnce(profile, key, "reminder", "done", async () => {
     if (kind === "item") {
-      await setItemStatus(profile.id, id, "done", now);
+      // Day 79: a reminder that isn't there (deleted, or not theirs) is said so, not recorded as done
+      if (!(await setItemStatus(profile.id, id, "done", now))) return { error: "This reminder is gone." };
     } else if (kind === "followup") {
       const done = await finishFollowUp(profile, id);
       if (!done.ok && done.message !== "No follow-up to complete.") return { error: done.message };
       await closeAutomationItemsFor(profile.id, [id], "done", now);
     } else {
-      await updatePlanTask(profile.id, id, { status: "done" }, now);
+      if (!(await updatePlanTask(profile.id, id, { status: "done" }, now))) return { error: "This reminder is gone." };
       await closeAutomationItemsFor(profile.id, [id], "done", now);
     }
     return { outcome: "Done." };
@@ -632,9 +636,20 @@ export async function undoDecisions(profile: Profile, keys: string[], action: Un
       if (!(await getDecision(profile.id, key))) return { ok: true, outcome: "Already undone.", already: true };
       return { ok: false, message: `It was used or changed since, so it can't be undone here. Look for it in ${where}.` };
     }
+    if (parsed.kind === "opportunity") await unlearnUndone(profile.id, before.at);
     await track("inbox_action", { profileId: profile.id, props: { type: decision.itemType, action: "undone" } });
     return { ok: true, outcome: "Undone." };
   });
+}
+
+/** Day 79: reply learning stored since the decision may rest on it, so it's rebuilt without it (stored data only). Best effort: the undo stands. */
+async function unlearnUndone(profileId: string, decidedAt: string): Promise<void> {
+  try {
+    const learned = (await getProfileById(profileId))?.learningProfile;
+    if (learned && Date.parse(learned.updatedAt) >= Date.parse(decidedAt)) await refreshLearning(profileId, { force: true });
+  } catch (error) {
+    console.error("Rebuilding reply learning after an undo failed", safeErrorMessage(error));
+  }
 }
 
 /**

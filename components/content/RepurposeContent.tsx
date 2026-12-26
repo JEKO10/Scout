@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { repurposeAction } from "@/actions/content";
@@ -42,12 +43,18 @@ export function RepurposeContent({ defaultGoal, drafts }: { defaultGoal: Content
     setMessage(null);
     setMade(null);
     startTransition(async () => {
-      const answer = await repurposeAction({ target, goal, ...(draftId ? { draftId } : { text }) });
-      if (!answer.ok) setMessage(answer.message);
-      else if (answer.target === "caption") {
-        setCaption(answer.caption);
-        setCopied(false);
-      } else setMade(answer.drafts);
+      try {
+        const answer = await repurposeAction({ target, goal, ...(draftId ? { draftId } : { text }) });
+        if (!answer.ok) setMessage(answer.message);
+        else if (answer.target === "caption") {
+          setCaption(answer.caption);
+          setCopied(false);
+        } else setMade(answer.drafts);
+      } catch (error) {
+        // A redirect (signed out) goes on; a lost connection must not take the pasted text or the caption with it
+        unstable_rethrow(error);
+        setMessage("Something went wrong. Check your drafts before you try again.");
+      }
     });
   }
 

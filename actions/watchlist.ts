@@ -12,6 +12,7 @@ import {
 import { requireProfile } from "@/lib/auth/session";
 import { formatRelative } from "@/lib/format";
 import { parseTwExtractCsv } from "@/lib/import/twExtractCsv";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { getScoutLimits } from "@/lib/scout/testLimits";
 import { xHandleSchema } from "@/schemas/onboarding";
 import { BUDGET_MESSAGES, maxActiveWatchlist } from "@/services/billing/budget";
@@ -66,7 +67,7 @@ export async function addWatchlistAccountAction(
         };
     }
   } catch (error) {
-    console.error("Adding watchlist account failed", error);
+    console.error("Adding watchlist account failed", safeErrorMessage(error));
     return { status: "error", message: "Couldn't add the account. Try again." };
   }
 }

@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 
 import { requireProfile } from "@/lib/auth/session";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { runTask } from "@/services/autopilot/tasks";
 
 // Day 54 Agent Execution: the only way a task runs. The profile comes from the
@@ -17,7 +18,7 @@ export async function runTaskAction(input: unknown): Promise<{ ok: true; taskId:
     refresh();
     return { ok: true, taskId: result.task.id, already: Boolean(result.already) };
   } catch (error) {
-    console.error("Agent task action failed", error instanceof Error ? error.message : "unknown");
+    console.error("Agent task action failed", safeErrorMessage(error));
     return { ok: false, message: "Something went wrong. Refresh to see whether the task ran before trying again." };
   }
 }

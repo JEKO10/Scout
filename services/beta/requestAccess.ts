@@ -11,6 +11,7 @@ import {
   type BetaRequestResult,
   betaRequestSchema,
 } from "@/lib/beta/request";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { track } from "@/services/analytics/track";
 
 const HOUR = 60 * 60 * 1000;
@@ -102,7 +103,7 @@ export async function requestBetaAccess(
     return { status: "success", message: BETA_SUCCESS_MESSAGE };
   } catch (error) {
     if (isMissingSchemaError(error)) console.error(missingSchemaMessage("Beta requests", "beta_requests"));
-    else console.error("beta requests: couldn't store a request", error instanceof Error ? error.message : error);
+    else console.error("beta requests: couldn't store a request", safeErrorMessage(error));
     return { status: "error", message: BETA_MESSAGES.unavailable };
   }
 }

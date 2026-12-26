@@ -18,6 +18,7 @@ import { getProfileById } from "@/db/queries/profiles";
 import { outputOrNull } from "@/lib/ai/limits";
 import type { ScoutBrainAnalysis } from "@/lib/ai/schemas/scoutBrain";
 import { AiLimitError } from "@/lib/billing/limitError";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { assertStillHeld, LEASE_SECONDS, withLease } from "@/services/ai/lease";
 import { recordAiUsage } from "@/services/ai/usage";
 import { assertBrainBuildAllowed, assertBrainInputChanged } from "@/services/billing/aiCaps";
@@ -76,7 +77,7 @@ export async function buildBrain<R>(
     } catch (error) {
       // A refusal (a cap, or OpenAI's own 4xx) cost nothing
       if (error instanceof AiLimitError || refusedOutright(error)) throw error;
-      console.error("Scout Brain request failed", error instanceof Error ? error.message : error);
+      console.error("Scout Brain request failed", safeErrorMessage(error));
       // Timeouts, dropped connections and 5xx: unknown outcome, the reservation stays counted.
       // Anything else is the SDK failing to parse an answer that did arrive (and was charged).
       throw await failed(error instanceof OpenAI.APIError ? "no_answer" : "unusable", null);

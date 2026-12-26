@@ -99,8 +99,10 @@ const notify = (profileId: string, publication: XPublication, title: string, bod
 /**
  * The user approves this exact text for publishing. Idempotent: the same
  * text approved again returns the same publication. Single posts only.
+ * `onlyIfReady` (Home): the approval that asks for it must still stand; one
+ * undone meanwhile leaves the draft unapproved, and nothing to publish.
  */
-export async function approveForPublishing(profile: Pick<Profile, "id">, draftId: string): Promise<PublishResult<{ publication: XPublication }>> {
+export async function approveForPublishing(profile: Pick<Profile, "id">, draftId: string, { onlyIfReady = false } = {}): Promise<PublishResult<{ publication: XPublication }>> {
   // Day 45: an approval made while publishing is off would become publishable the day it's switched on
   if (!publishingAvailable()) return { ok: false, message: "Publishing from Scout isn't available yet." };
   const draft = await getDraft(profile.id, draftId);
@@ -114,7 +116,10 @@ export async function approveForPublishing(profile: Pick<Profile, "id">, draftId
   const active = await getActivePublicationForDraft(profile.id, draftId);
   if (active && active.text === draft.posts[0]) return { ok: true, publication: active };
   const connection = await getXConnection(profile.id);
-  const created = await insertPublication({ profileId: profile.id, draftId, xUserId: connection?.xUserId ?? null, text: draft.posts[0], hasUrl: containsUrl(text) });
+  const created = await insertPublication(
+    { profileId: profile.id, draftId, xUserId: connection?.xUserId ?? null, text: draft.posts[0], hasUrl: containsUrl(text) },
+    onlyIfReady ? { status: "ready", archived: false } : { status: draft.status, archived: draft.archivedAt !== null },
+  );
   const publication = created ?? (await getActivePublicationForDraft(profile.id, draftId));
   if (!publication) return { ok: false, message: "Couldn't approve it. Try again." };
   if (created) await track("x_publish_approved", { profileId: profile.id });

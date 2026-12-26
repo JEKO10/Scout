@@ -4,7 +4,7 @@ import { claimGrant, getGrantsFor, getOpenGrant, insertSelfServeGrant, renewAsSe
 import { getOrCreateProfile, getStoredProfileByUserId } from "@/db/queries/profiles";
 import type { BetaGrantRow, Profile } from "@/db/schema";
 import { registrationOpen } from "@/lib/auth/registration";
-import { grantState, resolveAccess, selfServeStep } from "@/lib/beta/access";
+import { canClaim, grantState, resolveAccess, selfServeStep } from "@/lib/beta/access";
 
 type SignedIn = { id: string; email?: string | null; emailVerified?: boolean | null };
 
@@ -19,6 +19,20 @@ async function selfServeFor(user: SignedIn, now: Date) {
 /** For /no-access: someone open registration lets in is sent on instead of being told no */
 export async function maySelfServe(user: SignedIn, now = new Date()): Promise<boolean> {
   return (await selfServeFor(user, now)) !== null;
+}
+
+/**
+ * Day 79: whether enterScout would let someone without a profile in now, read
+ * only (nothing is claimed or created): for pages that offer them a button.
+ * An unverified address learns nothing about invitations here either.
+ */
+export async function mayEnter(user: SignedIn, now = new Date()): Promise<boolean> {
+  const email = user.email ?? "";
+  const [stored, own, grants] = await Promise.all([getStoredProfileByUserId(user.id), getOpenGrant(user.id), getGrantsFor(user.id, email)]);
+  if (stored?.deletionRequestedAt) return false;
+  // As in enterScout: a grant of their own decides, an invitation counts only without one
+  const open = own ? grantState(own, now) === "active" : grants.some((grant) => canClaim(grant, { email, emailVerified: user.emailVerified === true }, now));
+  return open || maySelfServe(user, now);
 }
 
 /**

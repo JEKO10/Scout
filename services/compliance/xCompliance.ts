@@ -12,6 +12,7 @@ import {
 } from "@/db/queries/compliance";
 import { reserveXRequest } from "@/db/queries/xApiUsage";
 import { RETENTION_BATCH, THIRD_PARTY_RETENTION_DAYS } from "@/lib/compliance/retention";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { getScoutLimits } from "@/lib/scout/testLimits";
 
 // Day 40.1 X content compliance. X's Developer Policy: stored X content must
@@ -206,7 +207,7 @@ export async function runComplianceJobs(now = new Date()) {
       await updateComplianceJob(created.id, { status: "uploaded" });
       summary[type] = "uploaded";
     } catch (error) {
-      const message = error instanceof Error ? error.message.slice(0, 200) : "error";
+      const message = safeErrorMessage(error).slice(0, 200);
       console.error(`X compliance job (${type}) failed: ${message}`);
       if (current) {
         await cancelJob(current.xJobId);

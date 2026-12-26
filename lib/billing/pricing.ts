@@ -94,6 +94,8 @@ export type PricingAccount = {
   mayBuy: boolean;
   /** Day 75: their access ended, so Scout itself (and the waitlist, which needs it) is closed to them */
   accessEnded: boolean;
+  /** Day 79: signed in, but Scout never let them in and wouldn't now (mayBuy is false then too): /no-access says why */
+  neverAdmitted?: boolean;
   /** Day 75: a paused subscription is resumed, never doubled (prepareCheckout refuses a second one) */
   paused: boolean;
 };

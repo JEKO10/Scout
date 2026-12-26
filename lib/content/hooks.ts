@@ -76,6 +76,12 @@ export function screenHooks(raw: RawHook[], context: QualityContext): HookSugges
   return kept;
 }
 
+/** Day 79: whether a written post starts with the opening the user picked; case, spacing and the shape of quotes don't matter */
+export function opensWith(post: string, hook: string): boolean {
+  const same = (text: string) => text.normalize("NFKC").replace(/[‘’ʼ]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim().toLowerCase();
+  return same(post).startsWith(same(hook));
+}
+
 /** Why a trend is a weak basis for content now; null when it's a good one. The user may still choose it. */
 export function trendCaution(trend: Trend, now: Date): string | null {
   const read = trendLifecycle(trend, now);

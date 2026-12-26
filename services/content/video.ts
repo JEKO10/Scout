@@ -9,7 +9,7 @@ import { MAX_SOURCE_CHARS } from "@/lib/content/repurpose";
 import { CONTENT_GOALS, GOAL_LABEL } from "@/lib/content/types";
 import { MIN_ABOUT_CHARS, screenScript, VIDEO_SECONDS, VIDEO_SETUPS, type VideoScript, type VideoSetup, WORDS_PER_SECOND } from "@/lib/content/video";
 import { videoScriptEnabled } from "@/lib/features";
-import type { QualityContext } from "@/lib/quality/checks";
+import { type QualityContext, statedIn } from "@/lib/quality/checks";
 import { track } from "@/services/analytics/track";
 import { callAi, GOAL_GUIDE, guard, leased, RULES, type StudioResult, userContext, voiceExamples } from "@/services/content/studio";
 import { writingGuidance } from "@/services/personalization/personalization";
@@ -99,9 +99,14 @@ async function writeLeased(profile: Profile, input: VideoInput): Promise<StudioR
   );
 
   // Only text the user typed speaks for them: a draft may be Scout's own words, so its claims are still noted
-  const ownWriting = [...posts.map((post) => post.content), input.text ?? ""].join("\n");
+  const own = posts.map((post) => post.content);
   // No recent drafts to compare with: a video about something already posted is the point
-  const context: QualityContext = { recent: [], facts: [...aboutUser(profile), ownWriting].join("\n"), source: "", ownWriting };
+  const context: QualityContext = {
+    recent: [],
+    facts: [...aboutUser(profile), ...own, statedIn(input.text ?? "")].join("\n"),
+    source: "",
+    ownWriting: [...own, input.text ?? ""].join("\n"),
+  };
   const script = result ? screenScript(result, input.seconds, context) : null;
   if (!script) return { ok: false, message: "Couldn't write it this time. Try again." };
   await track("content_video_scripted", { profileId: profile.id, props: { seconds: input.seconds, setup: input.setup, source: draft ? "draft" : "text" } });

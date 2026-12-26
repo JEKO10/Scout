@@ -419,16 +419,38 @@ export function visibleBrief(brief: AgentBrief, gone: { trends: Set<string>; lea
   if (brief.kind === "lead" && (gone.leadGone || gone.leads)) return null;
   // Day 65: a research brief kept from when comparing accounts was on: those facts, and what rested on them, aren't shown
   const competitor = (text: string) => brief.kind === "research" && /\bcompetitor (intelligence|evidence)\b/i.test(text);
+  const trendGone = (i: BriefItem) => i.ref?.type === "trend" && Boolean(i.ref.id) && gone.trends.has(i.ref.id!);
+  // Day 79: an angle or next step supported by "your trends" goes with the trend it names, unless another trend still says the same
+  const trendItems = brief.kind === "research" ? brief.sections.flatMap((s) => s.items).filter((i) => i.ref?.type === "trend") : [];
+  const labels = (items: BriefItem[]) => items.flatMap((i) => TREND_FACT.exec(i.text)?.[1] ?? []);
+  const lost = labels(trendItems.filter(trendGone));
+  const left = labels(trendItems.filter((i) => !trendGone(i)));
+  /** The text without that trend's support; null when fewer than the two sources an angle needs are left */
+  const withoutLostTrend = (text: string): string | null => {
+    const [, subject, by] = SUPPORTED.exec(text) ?? [];
+    if (!subject || !by.includes("your trends")) return text;
+    if (!lost.some((label) => sameSubject(label, subject)) || left.some((label) => sameSubject(label, subject))) return text;
+    const others = by.split(" and ").filter((name) => name !== "your trends");
+    return others.length >= 2 ? text.replace(`supported by ${by}`, `supported by ${others.join(" and ")}`) : null;
+  };
   const hidden = (i: BriefItem) =>
-    (Boolean(gone.competitors) && (i.ref?.type === "competitor" || competitor(i.text))) || (Boolean(gone.leads) && (i.ref?.type === "lead" || i.ref?.type === "crm"));
+    trendGone(i) ||
+    withoutLostTrend(i.text) === null ||
+    (Boolean(gone.competitors) && (i.ref?.type === "competitor" || competitor(i.text))) ||
+    (Boolean(gone.leads) && (i.ref?.type === "lead" || i.ref?.type === "crm"));
+  const next = brief.nextAction;
   return {
     ...brief,
     sections: brief.sections
-      .map((s) => ({ ...s, items: s.items.filter((i) => !(i.ref?.type === "trend" && i.ref.id && gone.trends.has(i.ref.id)) && !hidden(i)) }))
+      .map((s) => ({ ...s, items: s.items.filter((i) => !hidden(i)).map((i) => ({ ...i, text: withoutLostTrend(i.text) ?? i.text })) }))
       .filter((s) => s.items.length > 0),
-    nextAction: gone.competitors && brief.nextAction && competitor(brief.nextAction) ? null : brief.nextAction,
+    nextAction: next && !(gone.competitors && competitor(next)) ? withoutLostTrend(next) : null,
   };
 }
+
+/** How researchBrief words a trend, and what an angle or the next step rests on (stored briefs keep only the words) */
+const TREND_FACT = /^Trend in your scans: (.+) \(opportunity \d/;
+const SUPPORTED = /^(?:Prepare a draft about )?(.+): (?:it's )?supported by ([^.]+)\./;
 
 /** Brief size guard: the stored JSON stays small */
 export const BRIEF_MAX_BYTES = 8_000;

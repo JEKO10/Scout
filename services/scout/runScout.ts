@@ -22,6 +22,7 @@ import type { DiscoveryTopic, Profile, ScoutRun, WatchlistAccount, XPost } from 
 import { effectiveLimits } from "@/lib/billing/plans";
 import { spendAs,SpendCapError } from "@/lib/billing/spend";
 import { buildSearchQuery, languageCode } from "@/lib/discovery/query";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { withQuotedPost } from "@/lib/posts/quotedPost";
 import type { NormalizedCandidatePost } from "@/lib/posts/types";
 import { getScoutLimits, type ScoutLimits } from "@/lib/scout/testLimits";
@@ -344,7 +345,7 @@ async function runScoutCharged(
         maxCandidates: plan.candidates,
       });
     } catch (error) {
-      console.error("Opportunity scoring failed", run.id, error);
+      console.error("Opportunity scoring failed", run.id, safeErrorMessage(error));
       stats.scoring = {
         scored: 0,
         unscored: saved,
@@ -357,7 +358,7 @@ async function runScoutCharged(
     try {
       stats.leads = await classifyLeads((await getProfileById(profileId)) ?? profile, run.id);
     } catch (error) {
-      console.error("Lead checks failed", run.id, error instanceof Error ? error.message : error);
+      console.error("Lead checks failed", run.id, safeErrorMessage(error));
       // Day 62.1: a cap refusal sends nothing and costs nothing; say which cap
       stats.leads = {
         checked: 0,
@@ -377,7 +378,7 @@ async function runScoutCharged(
       const complete = failures.length === 0 && !context.usage.stoppedReason && !stats.scoring?.skippedReason;
       await computeTrends(profileId, new Date(), { complete });
     } catch (error) {
-      console.error("Trend computation failed", run.id, error instanceof Error ? error.message : error);
+      console.error("Trend computation failed", run.id, safeErrorMessage(error));
     }
     console.info("Scout run finished", run.id, stats);
     await recordXUsage({ runsCompleted: 1 });
@@ -389,7 +390,7 @@ async function runScoutCharged(
       stats,
     };
   } catch (error) {
-    console.error("Scout run failed", run.id, error);
+    console.error("Scout run failed", run.id, safeErrorMessage(error));
     const message = errorMessage(error);
     return {
       status: "failed",

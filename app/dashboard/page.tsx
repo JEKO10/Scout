@@ -98,6 +98,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/dashboard">["s
         greeting={`${inbox.greeting}${firstName ? `, ${firstName}` : ""}`}
         dateLabel={dateLabel}
         guide={firstRun && <FirstRunChecklist steps={firstRun.steps} />}
+        guideScans={firstRun?.steps.some((step) => step.action?.kind === "scan")}
       />
       {firstRun?.showSample && <SampleMission />}
 

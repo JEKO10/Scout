@@ -6,6 +6,7 @@ import { insertAiUsage } from "@/db/queries/aiUsage";
 import type { AiOperation } from "@/db/schema";
 import { estimateCostUsd } from "@/lib/ai/pricing";
 import { toMicros } from "@/lib/billing/spend";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 
 /** Who an OpenAI call was for, and what it was for. */
 export type AiUsageContext = {
@@ -47,7 +48,7 @@ export async function recordAiUsage(
       costMicros: costUsd === null ? null : toMicros(costUsd),
     });
   } catch (error) {
-    console.error("Recording AI usage failed", context.operation, error);
+    console.error("Recording AI usage failed", context.operation, safeErrorMessage(error));
     return null;
   }
 }

@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { getTrend, setTrendSaved } from "@/db/queries/trends";
 import { requireProfile } from "@/lib/auth/session";
+import { safeErrorMessage } from "@/lib/logging/safeError";
 import { track } from "@/services/analytics/track";
 import { generateTrendInsight } from "@/services/trends/insight";
 
@@ -35,7 +36,7 @@ export async function generateTrendInsightAction(trendId: string): Promise<{ ok:
     refresh();
     return { ok: true };
   } catch (error) {
-    console.error("Trend insight failed", error instanceof Error ? error.message : error);
+    console.error("Trend insight failed", safeErrorMessage(error));
     return { ok: false, message: "Couldn't write an insight right now. Try again later." };
   }
 }

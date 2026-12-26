@@ -14,9 +14,22 @@ import type { DailyBriefing as Briefing, MissionLaneView } from "@/services/brie
  * Create, Convert, Improve). Every priority points at its card in the inbox
  * below, where the decision is made: the mission never acts. An empty lane
  * says honestly why it's empty and offers the existing next step. Day 68:
- * `guide` is the first-run checklist; it takes over the setup steps it covers.
+ * `guide` is the first-run checklist; it takes over the setup steps it covers,
+ * and with `guideScans` (its current step is the scan) the lane's Run Scout.
  */
-export function DailyBriefing({ briefing, greeting, dateLabel, guide }: { briefing: Briefing; greeting: string; dateLabel: string; guide?: ReactNode }) {
+export function DailyBriefing({
+  briefing,
+  greeting,
+  dateLabel,
+  guide,
+  guideScans = false,
+}: {
+  briefing: Briefing;
+  greeting: string;
+  dateLabel: string;
+  guide?: ReactNode;
+  guideScans?: boolean;
+}) {
   const { state, lanes, progress } = briefing;
   const allReviewed = progress.total > 0 && progress.reviewed === progress.total;
   const lead = lanes.findIndex((l) => l.lane === briefing.leadLane && l.priority?.status === "pending");
@@ -73,7 +86,7 @@ export function DailyBriefing({ briefing, greeting, dateLabel, guide }: { briefi
         // Phones: the first priority still waiting leads; the others open on request
         <PriorityList hidden={lead >= 0 ? lanes.length - 1 : 0}>
           {lanes.map((lane, index) => (
-            <Lane key={lane.priority?.key ?? lane.lane} lane={lane} lead={index === lead} />
+            <Lane key={lane.priority?.key ?? lane.lane} lane={lane} lead={index === lead} guideScans={guideScans} />
           ))}
         </PriorityList>
       )}
@@ -147,10 +160,10 @@ function Progress({ reviewed, total }: { reviewed: number; total: number }) {
   );
 }
 
-function Lane({ lane, lead }: { lane: MissionLaneView; lead: boolean }) {
+function Lane({ lane, lead, guideScans }: { lane: MissionLaneView; lead: boolean; guideScans: boolean }) {
   const { priority, empty, insight } = lane;
   if (!priority) {
-    const action = empty?.action;
+    const action = empty?.action?.kind === "scan" && guideScans ? undefined : empty?.action;
     return (
       <li className="brief-item" data-lane={lane.lane} data-status="empty">
         <span className="brief-lane">{lane.label}</span>

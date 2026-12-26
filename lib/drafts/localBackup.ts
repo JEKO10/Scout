@@ -83,6 +83,15 @@ export function readBackup(store: BackupStore, scope: BackupScope, id: string, b
   return backup.value;
 }
 
+/**
+ * Day 79: while an earlier backup is still on offer and the editor is back at
+ * the saved text, what's stored is that backup again, not a version typed and
+ * undone in between. Untouched (its age too) when it's still the stored one.
+ */
+export function keepOffered(store: BackupStore, scope: BackupScope, id: string, base: string, offered: string, now = Date.now()): void {
+  if (readBackup(store, scope, id, base, now) !== offered) writeBackup(store, scope, id, base, offered, now);
+}
+
 export function removeBackup(store: BackupStore, scope: BackupScope, id: string): void {
   attempt(() => store.removeItem(backupKey(scope, id)));
 }

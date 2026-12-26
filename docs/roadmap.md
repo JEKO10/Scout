@@ -105,3 +105,23 @@ No new product features. Same hard rules. If a part needs a dynamic route (`[` `
 - [x] **Day 82: Owner decision pack** (done 2026-12-26; owner: answer in STATE.md "Owner notes", see `docs/owner-decisions.md`)
   - Write `docs/owner-decisions.md`: every open question from STATE.md "Waiting on owner" and the reports, grouped by deadline (before deploy, before first testers, before public launch, later). For each: one-line question, recommended answer with a one-line reason, what happens by default if the owner says nothing. Short enough to finish in 20 minutes.
   - Then shorten STATE.md "Waiting on owner" to a pointer to that document plus the top 5 items.
+
+## Track D: Owner time savers (added 2026-12-26 by the owner)
+
+No new product features, no flags turned on, same hard rules. These make the owner's browser review, beta launch and build-in-public videos faster.
+
+- [ ] **Day 83: QA and demo data kit**
+  - `scripts/qa/seed-demo.ts`: fills the local `scout_qa` database (refuses any other target, same checks as the guard) with one or two realistic synthetic accounts: Brain, watchlist, opportunities, drafts in several states, a week of activity, trends, billing on a beta grant. Invented handles and text only; no real people, no real X content.
+  - Deterministic (same data every run), idempotent (re-run replaces only its own rows), with a `--reset` option.
+  - Tests that the seed refuses non-local targets and creates the expected rows (run against scout_test via the test suite).
+  - `docs/qa-session.md`: a step-by-step browser review script for the owner: how to start the dev server on scout_qa with real OpenAI and X calls off, which flags to turn on in which order, the URLs to open at desktop and 375px, what to look for on each screen, and where each check maps to a question in docs/owner-decisions.md. Target: the whole review in under 90 minutes.
+- [ ] **Day 84: Beta tester kit** (docs only)
+  - `docs/beta/`: invitation message (short, personal, for X DM and email), a one-page "how to get value in 10 minutes" guide matching the current onboarding, a known-limitations list (what is off in the beta and why, in plain words), a feedback form with 5–7 questions (what they would pay, what they'd miss, what confused them), and a day 1 / day 3 / day 7 check-in message.
+  - Only describe what is actually on for testers per docs/flags.md recommendations. No promises about features that are off.
+- [ ] **Day 85: Accessibility pass**
+  - Audit the core flow (onboarding, Home, Opportunities, Watchlist, Studio, settings, pricing): form labels, button names, focus order and visible focus, keyboard use, colour contrast of text tokens, `aria-live` for async results, reduced motion.
+  - Fix what is code-fixable without changing the design direction. Report a table: issue, screen, fixed / skipped (why).
+- [ ] **Day 86: Performance pass**
+  - Find N+1 queries and missing indexes on the hottest paths (Home, Opportunities, scheduler tick, scans) using the query layer and EXPLAIN on scout_test with seeded data.
+  - Additive index migrations only, each with a rollback, validated with migrate-test and rollback-check, added to the runbook table.
+  - Check client bundle weight of the core pages from the build output; remove obvious waste. Report before/after numbers that were actually measured.

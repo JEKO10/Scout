@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 
 import {
   confirmPublishedAction,
@@ -18,6 +18,7 @@ import { useLocalBackup } from "@/components/drafts/useLocalBackup";
 import { InfoHint } from "@/components/InfoHint";
 import { DraftChecks } from "@/components/quality/DraftChecks";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 import {
   CONTENT_TONES,
   type ContentFormat,
@@ -63,6 +64,9 @@ export function DraftEditor({
   const [review, setReview] = useState(initialReview);
   const [tone, setTone] = useState<string>("conversational");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  /** Changes a sighted user sees happen, for screen readers */
+  const [news, setNews] = useState<string | null>(null);
+  const list = useRef<HTMLOListElement>(null);
   const [pending, startTransition] = useTransition();
   const [confirm, setConfirm] = useState<null | "regenerate" | "delete">(null);
   const [copied, setCopied] = useState<number | null>(null);
@@ -86,6 +90,7 @@ export function DraftEditor({
 
   function run(task: () => Promise<Result>, success?: string) {
     setMessage(null);
+    setNews(null);
     startTransition(async () => {
       const result = await task();
       setMessage(result.ok ? (success ? { ok: true, text: success } : null) : { ok: false, text: result.message ?? "Something went wrong." });
@@ -103,6 +108,7 @@ export function DraftEditor({
         setPosts((current) => current.map((post, i) => (i === index ? result.text : post)));
         // The server holds what was saved before the rewrite, with the rewritten post
         setServer({ title, posts: posts.map((post, i) => (i === index ? result.text : post)) });
+        setNews(format === "thread" ? `Scout rewrote post ${index + 1}.` : "Scout rewrote the post.");
       }
       return result;
     });
@@ -115,6 +121,13 @@ export function DraftEditor({
       next.splice(index + by, 0, item);
       return next;
     });
+  }
+
+  /** Day 85: the last post's button goes away with it, so focus moves to the post that stays there */
+  function removePost(index: number) {
+    // The post itself: focus on its text would open a phone's keyboard, and on its first button a second Enter would start a paid rewrite
+    list.current?.querySelectorAll<HTMLElement>(":scope > li")[Math.min(index, posts.length - 2)]?.focus();
+    setPosts((current) => current.filter((_, i) => i !== index));
   }
 
   async function copy(index: number) {
@@ -142,22 +155,27 @@ export function DraftEditor({
         </label>
       </div>
 
-      {backup.restorable !== null && <RestoreBackupNotice onRestore={restoreBackup} onDiscard={backup.discard} />}
+      <LiveRegion>
+        {backup.restorable !== null && <RestoreBackupNotice onRestore={restoreBackup} onDiscard={backup.discard} />}
+      </LiveRegion>
 
-      {message && (
-        <p className="form-message" data-status={message.ok ? "success" : "error"} role="status">
-          {message.text}
-        </p>
-      )}
+      <LiveRegion>
+        {message && (
+          <p className="form-message" data-status={message.ok ? "success" : "error"}>
+            {message.text}
+          </p>
+        )}
+        {!message && !pending && news && <span className="sr-only">{news}</span>}
+      </LiveRegion>
 
-      <ol className="studio-posts">
+      <ol ref={list} className="studio-posts">
         {posts.map((post, index) => {
           const count = countXChars(post);
           return (
-            <li key={index} className="crm-panel">
+            <li key={index} tabIndex={-1} className="crm-panel">
               <div className="studio-post-head">
                 <strong>{format === "thread" ? `Post ${index + 1}` : "Post"}</strong>
-                <span className="studio-count" data-over={count > X_POST_LIMIT || undefined}>
+                <span id={`post-count-${index}`} className="studio-count" data-over={count > X_POST_LIMIT || undefined}>
                   {count} / {X_POST_LIMIT}
                 </span>
               </div>
@@ -167,8 +185,10 @@ export function DraftEditor({
                 rows={Math.min(10, Math.max(3, Math.ceil(post.length / 60)))}
                 onChange={(e) => setPosts((current) => current.map((item, i) => (i === index ? e.target.value : item)))}
                 aria-label={format === "thread" ? `Post ${index + 1}` : "Post"}
+                aria-describedby={`post-count-${index}`}
               />
-              <div className="topic-actions">
+              {/* Named, so "Shorten" in a thread says which post */}
+              <div className="topic-actions" role="group" aria-label={format === "thread" ? `Post ${index + 1} actions` : "Post actions"}>
                 {index === 0 && (
                   <button type="button" disabled={pending} onClick={() => rewrite(index, "hook")}>
                     Better hook
@@ -206,7 +226,7 @@ export function DraftEditor({
                       ↓
                     </button>
                     {posts.length > 1 && (
-                      <button type="button" data-danger onClick={() => setPosts((current) => current.filter((_, i) => i !== index))}>
+                      <button type="button" data-danger aria-label={`Remove post ${index + 1}`} onClick={() => removePost(index)}>
                         Remove
                       </button>
                     )}
@@ -248,7 +268,10 @@ export function DraftEditor({
               const saved = await save();
               if (!saved.ok) return saved;
               const result = await reviewDraftAction(draftId);
-              if (result.ok && "review" in result) setReview(result.review);
+              if (result.ok && "review" in result) {
+                setReview(result.review);
+                setNews("Scout's review is ready below the draft.");
+              }
               return result;
             })
           }
@@ -310,8 +333,8 @@ export function DraftEditor({
         </section>
       )}
 
-      <section className="crm-panel" aria-labelledby="publish-title">
-        <h2 id="publish-title">Publish on X</h2>
+      <section className="crm-panel" aria-labelledby="handoff-title">
+        <h2 id="handoff-title">Publish on X</h2>
         {format === "post" ? (
           <InfoHint text="How posting works">
             &ldquo;Open in X&rdquo; opens X&apos;s composer with this text. You post it there; Scout can&apos;t see whether you did.
@@ -371,6 +394,7 @@ export function DraftEditor({
                 setPosts(result.posts);
                 setServer((current) => ({ ...current, posts: result.posts }));
                 setReview(null);
+                setNews("Scout rewrote the whole draft.");
               }
               return result;
             });

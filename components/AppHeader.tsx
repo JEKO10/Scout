@@ -38,6 +38,9 @@ async function PlanNav() {
 export function AppHeader() {
   return (
     <>
+      <a href="#content" className="skip-link">
+        Skip to content
+      </a>
       <aside id="app-sidebar" className="app-sidebar">
         <Logo href="/dashboard" height={28} className="app-sidebar-brand" />
         <Suspense fallback={<NavLinks />}>
@@ -67,6 +70,8 @@ export function AppHeader() {
           </div>
         </div>
       </header>
+      {/* Where "Skip to content" lands: right before the page's <main>, which streams in and out */}
+      <div id="content" tabIndex={-1} />
     </>
   );
 }

@@ -54,7 +54,10 @@ export function AboutForm({
       className="about-form"
       onSubmit={(event) => {
         setTouched(true);
-        if (missing.length) event.preventDefault();
+        if (!missing.length) return;
+        event.preventDefault();
+        // Day 85: to the first answer still needed (for choices, their first button)
+        event.currentTarget.querySelector<HTMLElement>(":is(input, textarea)[data-missing], fieldset[data-missing] button")?.focus();
       }}
       noValidate
     >
@@ -75,6 +78,8 @@ export function AboutForm({
           name="displayName"
           className="field-control"
           value={displayName}
+          data-missing={!displayName.trim() || undefined}
+          aria-invalid={touched && !displayName.trim()}
           maxLength={80}
           autoComplete="name"
           onChange={(event) => setDisplayName(event.target.value)}
@@ -91,6 +96,8 @@ export function AboutForm({
           rows={2}
           maxLength={120}
           value={occupation}
+          data-missing={!occupation.trim() || undefined}
+          aria-invalid={touched && !occupation.trim()}
           placeholder="I'm building an AI SaaS that helps founders grow on social media."
           onChange={(event) => setOccupation(event.target.value)}
         />
@@ -112,6 +119,8 @@ export function AboutForm({
           name="targetAudience"
           className="field-control"
           value={audience}
+          data-missing={!audience.trim() || undefined}
+          aria-invalid={touched && !audience.trim()}
           maxLength={300}
           placeholder="Founders and indie hackers building SaaS"
           onChange={(event) => setAudience(event.target.value)}
@@ -194,7 +203,7 @@ function ChipField({
   }
 
   return (
-    <fieldset className="about-field">
+    <fieldset className="about-field" data-missing={(required && value.length === 0) || undefined}>
       <legend>
         {legend} {required ? <em>required</em> : <em>optional</em>}
       </legend>

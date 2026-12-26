@@ -14,10 +14,10 @@
   --secondary: #f1f4f9;
   --secondary-foreground: #111827;
   --muted: #f1f4f9;
-  --muted-foreground: #6b7280;
+  --muted-foreground: #646b79;
   --accent: #eaf2ff;
   --accent-foreground: #1e3a8a;
-  --destructive: #ef4444;
+  --destructive: #c42b1c;
   --destructive-foreground: #ffffff;
   --border: #e5e7eb;
   --input: #e5e7eb;
@@ -25,7 +25,12 @@
   /* Scout design system */
   --surface: #f8fafc;
   --ink: #111827;
-  --muted-ink: #6b7280;
+  --muted-ink: #646b79;
+  /* Day 85: green, red and blue dark enough for words (4.5:1, also on their
+     light tints). --green, --red and --amber are for dots, bars and borders */
+  --green-text: #157a3d;
+  --red-text: #c42b1c;
+  --blue-text: #1d4fe0;
   --line: #e5e7eb;
   --blue: #2563ff;
   --blue-hover: #1d4fe0;
@@ -89,6 +94,56 @@ textarea {
   background: #d6e4ff;
 }
 
+/* Day 85: keyboard focus looks the same everywhere. In a layer, so a
+   component's own focus style (ours or the sign-in forms') still wins */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* The first Tab on an app page: past the menu, straight to the page */
+.skip-link {
+  position: fixed;
+  z-index: 100;
+  top: 8px;
+  left: 8px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 10px 16px;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+/* Where it lands: below the header that stays on screen */
+#content {
+  scroll-margin-top: 60px;
+}
+
+/* components/ui/LiveRegion.tsx: always on the page, so what's put in it is
+   read out. Empty, it leaves the layout (no gap), but not the page */
+.live-region:empty {
+  position: absolute;
+}
+
+/* The same when what it says is already visible elsewhere */
+.live-region:has(> .sr-only:only-child) {
+  position: absolute;
+}
+
+/* A link inside a sentence is recognizable without its colour */
+.form-message a,
+.memory-note a {
+  text-decoration: underline;
+}
+
 .shell {
   width: min(100% - 40px, 1240px);
   margin-inline: auto;
@@ -140,7 +195,7 @@ textarea {
 }
 
 .app-nav-label {
-  color: #9ca3af;
+  color: var(--muted-ink);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -181,12 +236,12 @@ textarea {
 
 .app-nav-link[data-active] {
   background: var(--blue-light);
-  color: var(--blue);
+  color: var(--blue-text);
   font-weight: 600;
 }
 
 .app-nav-link[data-active] svg {
-  color: var(--blue);
+  color: var(--blue-text);
 }
 
 .app-header {
@@ -242,11 +297,17 @@ textarea {
   }
   .app-sidebar {
     transform: translateX(-105%);
-    transition: transform 220ms ease;
+    /* Closed means closed for the keyboard and screen readers too */
+    visibility: hidden;
+    transition:
+      transform 220ms ease,
+      visibility 0s linear 220ms;
   }
   body[data-nav-open] .app-sidebar {
     box-shadow: 0 20px 60px rgb(16 24 40 / 18%);
     transform: none;
+    visibility: visible;
+    transition: transform 220ms ease;
   }
   body[data-nav-open] .sidebar-backdrop {
     position: fixed;
@@ -547,7 +608,7 @@ textarea {
 
 .status-label[data-status="new"] {
   background: #edf6ff;
-  color: var(--blue);
+  color: var(--blue-text);
 }
 
 .status-label[data-status="saved"] {
@@ -724,7 +785,7 @@ textarea {
 }
 
 .post-index {
-  color: #b3b3b7;
+  color: var(--muted-ink);
   font-family: var(--font-geist-mono);
   font-size: 11px;
   padding-top: 3px;
@@ -890,7 +951,7 @@ textarea {
 }
 
 .field-control::placeholder {
-  color: #a7a7ac;
+  color: #6b7280;
 }
 
 .field-control:hover {
@@ -898,8 +959,8 @@ textarea {
 }
 
 .field-control:focus {
-  border-color: #7e7e83;
-  box-shadow: 0 0 0 3px rgb(0 0 0 / 5%);
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgb(37 99 255 / 15%);
 }
 
 .form-footer {
@@ -912,7 +973,7 @@ textarea {
 }
 
 .form-message {
-  color: var(--green);
+  color: var(--green-text);
   font-size: 12px;
 }
 
@@ -1638,7 +1699,7 @@ textarea {
 .onboarding-progress li[data-state="done"] > span {
   border-color: var(--blue-light);
   background: var(--blue-light);
-  color: var(--blue);
+  color: var(--blue-text);
 }
 
 .onboarding-heading {
@@ -2117,8 +2178,9 @@ textarea {
   gap: 4px 10px;
 }
 
-.learned-grid[data-paused] {
-  opacity: 0.6;
+/* Flat instead of faded: the patterns can still be read and removed */
+.learned-grid[data-paused] li {
+  background: transparent;
 }
 
 .learned-correct {
@@ -2352,8 +2414,8 @@ textarea {
   flex: 1 1 260px;
 }
 
-.reply-regenerate .form-message {
-  flex-basis: 100%;
+.reply-drafts > .live-region {
+  grid-column: 1 / -1;
 }
 
 .analytics-table-wrap {
@@ -2643,7 +2705,7 @@ textarea {
 }
 
 .feed-filter[aria-current="page"] span {
-  color: rgb(255 255 255 / 70%);
+  color: #fff;
 }
 
 .opportunity-feed {
@@ -2694,7 +2756,7 @@ textarea {
 
 .opportunity-card[data-tier="exceptional"] .opportunity-score strong,
 .opportunity-card[data-tier="high"] .opportunity-score strong {
-  color: var(--green);
+  color: var(--green-text);
 }
 
 /* Day 58: the post's age (Fresh / Active / Aging / Stale), never a quality claim */
@@ -2710,7 +2772,7 @@ textarea {
 .opportunity-timing[data-timing="fresh"],
 .opportunity-timing[data-timing="active"] {
   background: rgb(0 128 0 / 8%);
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .opportunity-evidence p {
@@ -2726,7 +2788,7 @@ textarea {
 .opportunity-saved {
   border-radius: 999px;
   background: rgb(0 102 204 / 8%);
-  color: var(--blue);
+  color: var(--blue-text);
   font-size: 11px;
   font-weight: 600;
   padding: 3px 10px;
@@ -2953,13 +3015,13 @@ textarea {
 }
 
 .candidate-labels .eval-choice[data-label="yes"][aria-pressed="true"] {
-  border-color: var(--green);
-  background: var(--green);
+  border-color: var(--green-text);
+  background: var(--green-text);
 }
 
 .candidate-labels .eval-choice[data-label="no"][aria-pressed="true"] {
-  border-color: #8e8e93;
-  background: #8e8e93;
+  border-color: var(--muted-ink);
+  background: var(--muted-ink);
 }
 
 .ranking-check {
@@ -3054,8 +3116,14 @@ textarea {
   transition: opacity 160ms ease;
 }
 
-.watchlist-list li[data-paused] {
+/* Only the picture fades: the name and buttons stay readable */
+.watchlist-list li[data-paused] .avatar-placeholder,
+.watchlist-list li[data-paused] .x-account-avatar {
   opacity: 0.55;
+}
+
+.watchlist-list li[data-paused] .watchlist-identity a {
+  color: var(--muted-ink);
 }
 
 .watchlist-list .avatar-placeholder,
@@ -3139,7 +3207,7 @@ textarea {
   flex: 0 1 320px;
 }
 
-.watchlist-add .form-message {
+.watchlist-add .live-region {
   flex-basis: 100%;
   line-height: 1.5;
 }
@@ -3167,6 +3235,11 @@ textarea {
 
 .watchlist-run-form button {
   width: 100%;
+}
+
+.watchlist-run-form .live-region {
+  display: grid;
+  gap: 8px;
 }
 
 .watchlist-runs {
@@ -3255,7 +3328,7 @@ textarea {
 
 .eval-scorecard-head strong[data-passed="true"],
 .metric[data-passed="true"] strong {
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .eval-scorecard-head strong[data-passed="false"],
@@ -3347,7 +3420,7 @@ textarea {
 }
 
 .eval-decision[data-engage] strong {
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .eval-decision span,
@@ -3670,7 +3743,7 @@ textarea {
   cursor: pointer;
   font-size: 14px;
   line-height: 1;
-  opacity: 0.55;
+  opacity: 0.8;
   transition:
     opacity 140ms ease,
     background 140ms ease;
@@ -3706,9 +3779,8 @@ textarea {
 .brain-add-form input {
   width: 170px;
   min-height: 28px;
-  border: 1px solid #7e7e83;
+  border: 1px solid var(--muted-ink);
   border-radius: 999px;
-  outline: none;
   background: #fff;
   font-size: 12px;
   padding: 0 11px;
@@ -3947,9 +4019,8 @@ textarea {
 }
 
 .x-handle-option:hover,
-.x-handle-option:focus-visible {
+.x-handle-option[aria-selected="true"] {
   background: var(--surface);
-  outline: none;
 }
 
 .x-handle-hint {
@@ -4017,7 +4088,7 @@ textarea {
 }
 
 .x-handle-check {
-  color: var(--green);
+  color: var(--green-text);
   font-size: 13px;
   font-weight: 700;
 }
@@ -4196,7 +4267,9 @@ textarea {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
+    transition-delay: 0s !important;
     transition-duration: 0.01ms !important;
   }
 }
@@ -4420,7 +4493,7 @@ textarea {
 }
 
 .missed-thanks {
-  color: var(--green);
+  color: var(--green-text);
   font-size: 12px;
 }
 
@@ -4500,7 +4573,7 @@ textarea {
 }
 
 .activity-status[data-confirmed] {
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .activity-meta {
@@ -4688,7 +4761,7 @@ textarea {
 .pricing-features li::before {
   position: absolute;
   left: 0;
-  color: var(--green);
+  color: var(--green-text);
   content: "✓";
   font-weight: 700;
 }
@@ -5137,7 +5210,7 @@ textarea {
 }
 
 .topic-card[data-paused] {
-  opacity: 0.65;
+  background: var(--surface);
 }
 
 .topic-card h3 {
@@ -5255,11 +5328,11 @@ textarea {
 }
 
 .lead-card[data-intent="high"] .lead-intent {
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .lead-card[data-intent="medium"] .lead-intent {
-  color: #b26b00;
+  color: #9a5b00;
 }
 
 .lead-card[data-intent="low"] .lead-intent {
@@ -5292,7 +5365,7 @@ textarea {
 
 .lead-chips span[data-open="true"] {
   border-color: var(--green);
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .lead-facts {
@@ -6058,7 +6131,7 @@ textarea {
 }
 
 .metric small[data-trend="up"] {
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .metric small[data-trend="down"] {
@@ -6749,7 +6822,7 @@ textarea {
   place-items: center;
   border-radius: 50%;
   background: var(--blue-light);
-  color: var(--blue);
+  color: var(--blue-text);
   font-size: 14px;
   font-weight: 700;
 }
@@ -7380,7 +7453,7 @@ textarea {
   height: 26px;
   place-items: center;
   border-radius: 50%;
-  color: #9ca3af;
+  color: var(--muted-ink);
   cursor: pointer;
   list-style: none;
   transition:
@@ -7395,7 +7468,7 @@ textarea {
 .info-hint summary:hover,
 .info-hint[open] summary {
   background: var(--blue-light);
-  color: var(--blue);
+  color: var(--blue-text);
 }
 
 .info-hint summary svg {
@@ -7548,7 +7621,7 @@ a.stat-card:hover {
   width: 34px;
   height: 34px;
   background: var(--blue-light);
-  color: var(--blue);
+  color: var(--blue-text);
   font-size: 13px;
 }
 
@@ -7590,7 +7663,7 @@ a.stat-card:hover {
 
 .score-badge[data-tier="medium"] {
   background: var(--blue-light);
-  color: var(--blue);
+  color: var(--blue-text);
 }
 
 /* "Show more" disclosure for long lists and detail panels */
@@ -7802,7 +7875,7 @@ a.stat-card:hover {
   padding: 2px 10px;
   border-radius: 999px;
   background: var(--blue-light);
-  color: var(--blue);
+  color: var(--blue-text);
   font-size: 0.75rem;
   font-weight: 600;
   text-transform: capitalize;
@@ -7887,7 +7960,7 @@ a.stat-card:hover {
   margin: 8px 0;
 }
 .strategy-review[data-recommendation="stop"] {
-  color: var(--red);
+  color: var(--red-text);
 }
 .experiment-controls {
   display: grid;
@@ -8160,14 +8233,14 @@ a.stat-card:hover {
   margin-left: 8px;
 }
 .automation-error {
-  color: var(--red);
+  color: var(--red-text);
 }
 .automation-activity {
   font-size: 0.9rem;
 }
 .automation-activity[data-status="failed"] .strategy-pill {
   background: #fee2e2;
-  color: var(--red);
+  color: var(--red-text);
 }
 .automation-templates {
   display: grid;
@@ -8198,7 +8271,7 @@ a.stat-card:hover {
 .strategy-pill[data-state="sync_failed"],
 .strategy-pill[data-state="needs_reauthorization"] {
   background: #fee2e2;
-  color: var(--red);
+  color: var(--red-text);
 }
 
 /* ---- Day 38 Home: Approval Inbox -------------------------------------------- */
@@ -8322,7 +8395,7 @@ a.stat-card:hover {
   justify-content: center;
   border-radius: 12px;
   background: var(--blue-light);
-  color: var(--blue);
+  color: var(--blue-text);
 }
 
 .inbox-icon svg {
@@ -8750,7 +8823,7 @@ a.stat-card:hover {
 }
 
 .inbox-editor-meta [data-over] {
-  color: var(--red);
+  color: var(--red-text);
   font-weight: 600;
 }
 
@@ -10007,7 +10080,7 @@ a.stat-card:hover {
 }
 
 .ap-control-message[data-status="error"] {
-  color: var(--red);
+  color: var(--red-text);
 }
 
 .ap-progress {
@@ -10115,7 +10188,7 @@ a.stat-card:hover {
 }
 
 .ap-step[data-status="completed"] .ap-step-number {
-  background: var(--green);
+  background: var(--green-text);
   color: #fff;
 }
 

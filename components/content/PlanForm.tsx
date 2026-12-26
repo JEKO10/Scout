@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 
 import { archiveDraftAction, planDraftAction, unplanDraftAction } from "@/actions/content";
 import { InfoHint } from "@/components/InfoHint";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 import { CONTENT_GOALS, type ContentGoal, GOAL_LABEL } from "@/lib/content/types";
 
 /** Time zones offered; the user's current one is always added */
@@ -107,11 +108,13 @@ export function PlanForm({
         )}
       </div>
       <InfoHint text="Planning only">Planning only: this date doesn&apos;t publish anything. Post it on X yourself, or, with X publishing enabled, approve the post and schedule it under &quot;Publish on X&quot;.</InfoHint>
-      {message && (
-        <p className="form-message" data-status={message.ok ? "success" : "error"} role="status">
-          {message.text}
-        </p>
-      )}
+      <LiveRegion>
+        {message && (
+          <p className="form-message" data-status={message.ok ? "success" : "error"}>
+            {message.text}
+          </p>
+        )}
+      </LiveRegion>
     </div>
   );
 }

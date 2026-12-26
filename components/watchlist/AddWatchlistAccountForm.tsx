@@ -6,6 +6,7 @@ import {
   addWatchlistAccountAction,
   type WatchlistActionState,
 } from "@/actions/watchlist";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 
 export function AddWatchlistAccountForm() {
   const [state, formAction, pending] = useActionState<
@@ -34,11 +35,13 @@ export function AddWatchlistAccountForm() {
       <button type="submit" className="primary-button" disabled={pending}>
         {pending ? "Adding…" : "+ Add account"}
       </button>
-      {state.message && (
-        <p className="form-message" data-status={state.status} role="status">
-          {state.message}
-        </p>
-      )}
+      <LiveRegion>
+        {state.message && (
+          <p className="form-message" data-status={state.status}>
+            {state.message}
+          </p>
+        )}
+      </LiveRegion>
     </form>
   );
 }

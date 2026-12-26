@@ -20,6 +20,7 @@ export function NotificationMenu({ unread, items }: { unread: number; items: Not
   const [readIds, setReadIds] = useState<Set<string>>(new Set());
   const [allRead, setAllRead] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const bell = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -27,7 +28,9 @@ export function NotificationMenu({ unread, items }: { unread: number; items: Not
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      bell.current?.focus();
     };
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
@@ -58,11 +61,12 @@ export function NotificationMenu({ unread, items }: { unread: number; items: Not
   return (
     <div className="notification-menu" ref={root}>
       <button
+        ref={bell}
         type="button"
         className="notification-bell"
         aria-label={count ? `Notifications, ${count} unread` : "Notifications"}
         aria-expanded={open}
-        aria-haspopup="true"
+        aria-haspopup="dialog"
         onClick={() => setOpen((value) => !value)}
       >
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -83,7 +87,13 @@ export function NotificationMenu({ unread, items }: { unread: number; items: Not
           <div className="notification-panel-head">
             <strong>Notifications</strong>
             {count > 0 && (
-              <button type="button" className="notification-mark-all" onClick={markAllRead}>
+              <button type="button" className="notification-mark-all"
+                // Goes away with the last unread one: focus returns to the bell
+                onClick={() => {
+                  bell.current?.focus();
+                  markAllRead();
+                }}
+              >
                 Mark all as read
               </button>
             )}

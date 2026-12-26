@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 
 import { completeOnboardingAction } from "@/actions/onboarding";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 
 /** Accounts step → first scan. The server checks the essentials again. */
 export function CompleteSetupButton({ ready }: { ready: boolean }) {
@@ -25,11 +26,13 @@ export function CompleteSetupButton({ ready }: { ready: boolean }) {
         {pending ? "Saving…" : "Continue"}
       </button>
       {!ready && <small className="memory-note">Add at least one account to continue.</small>}
-      {message && (
-        <p className="form-message" data-status="error" role="status">
-          {message}
-        </p>
-      )}
+      <LiveRegion>
+        {message && (
+          <p className="form-message" data-status="error">
+            {message}
+          </p>
+        )}
+      </LiveRegion>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useId, useRef, useState } from "react";
 
 import { lookupXHandleAction, type XHandleLookup } from "@/actions/x";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 import type { NormalizedProfile } from "@/lib/posts/types";
 
 const LOOKUP_DELAY_MS = 450;
@@ -30,6 +31,7 @@ export function XHandleField({
 }) {
   const inputId = useId();
   const listboxId = useId();
+  const optionId = useId();
   const [value, setValue] = useState(defaultValue);
   const [lookup, setLookup] = useState<LookupState>({ status: "idle" });
   const [open, setOpen] = useState(false);
@@ -101,8 +103,9 @@ export function XHandleField({
             autoCorrect="off"
             spellCheck={false}
             role="combobox"
-            aria-expanded={expanded}
+            aria-expanded={expanded && found !== null}
             aria-controls={listboxId}
+            aria-activedescendant={expanded && found ? optionId : undefined}
             aria-autocomplete="list"
             className="field-control"
             onChange={(event) => handleChange(event.target.value)}
@@ -118,8 +121,25 @@ export function XHandleField({
           />
         </div>
 
+        {/* Day 85: focus stays in the field, so what the menu shows is said here */}
+        <LiveRegion>
+          {(expanded || selected) && (
+            <span className="sr-only">
+              {selected
+                ? `@${selected.handle} selected.`
+                : lookup.status === "found"
+                  ? `Found @${lookup.profile.handle}. Press Enter to select it.`
+                  : lookup.status === "not_found"
+                    ? `No X account named @${cleanHandle(value)}.`
+                    : lookup.status === "error"
+                      ? lookup.message
+                      : null}
+            </span>
+          )}
+        </LiveRegion>
+
         {expanded && (
-          <div className="x-handle-menu" id={listboxId} role="listbox">
+          <div className="x-handle-menu">
             {lookup.status === "loading" && (
               <p className="x-handle-note">
                 <span className="x-sync-spinner" aria-hidden="true" />
@@ -127,18 +147,23 @@ export function XHandleField({
               </p>
             )}
             {found && (
-              <button
-                type="button"
-                role="option"
-                aria-selected="false"
-                className="x-handle-option"
-                // Keep focus in the input so blur doesn't close the menu first
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => select(found)}
-              >
-                <XProfileSummary profile={found} />
-                <span className="x-handle-hint">Select</span>
-              </button>
+              <div id={listboxId} role="listbox" aria-label="X accounts">
+                <button
+                  type="button"
+                  id={optionId}
+                  role="option"
+                  // The one Enter picks
+                  aria-selected="true"
+                  tabIndex={-1}
+                  className="x-handle-option"
+                  // Keep focus in the input so blur doesn't close the menu first
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => select(found)}
+                >
+                  <XProfileSummary profile={found} />
+                  <span className="x-handle-hint">Select</span>
+                </button>
+              </div>
             )}
             {lookup.status === "not_found" && (
               <p className="x-handle-note">
@@ -154,9 +179,9 @@ export function XHandleField({
         )}
 
         {selected && !expanded && (
-          <div className="x-handle-selected" aria-live="polite">
+          <div className="x-handle-selected">
             <XProfileSummary profile={selected} />
-            <span className="x-handle-check" aria-label="Selected">
+            <span className="x-handle-check" role="img" aria-label="Selected">
               ✓
             </span>
           </div>

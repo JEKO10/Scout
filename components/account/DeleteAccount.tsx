@@ -12,6 +12,8 @@ export function DeleteAccount({ retry = false }: { retry?: boolean }) {
   const [open, setOpen] = useState(false);
   const [confirmation, setConfirmation] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  /** Day 85: shown in the dialog, next to the field it's about (the page behind can't be read) */
+  const [typo, setTypo] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const run = () =>
@@ -67,15 +69,18 @@ export function DeleteAccount({ retry = false }: { retry?: boolean }) {
         open={open}
         title="Delete your Scout account?"
         confirmLabel="Delete account"
+        error={typo}
         onCancel={() => {
           setOpen(false);
+          setTypo(null);
           setConfirmation("");
         }}
         onConfirm={() => {
           if (confirmation !== "DELETE") {
-            setMessage("Type DELETE to confirm.");
+            setTypo("Type DELETE to confirm.");
             return;
           }
+          setTypo(null);
           setOpen(false);
           setConfirmation("");
           run();

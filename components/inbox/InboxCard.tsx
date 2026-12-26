@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useRef, useState, useTransition } from "reac
 import { inboxActAction, inboxDecideRevisionAction, inboxDeclineReasonAction, inboxReviseAction, inboxUndoAction } from "@/actions/inbox";
 import { recordReplyIntentAction } from "@/actions/replyIntents";
 import { DraftChecks } from "@/components/quality/DraftChecks";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 import { AI_ACTIONS, AI_NOTE, BUSY_LABEL, type CardAction, type CardSpec, cardSpec } from "@/lib/inbox/cards";
 import { isDraftCard, isUndoable, type Shortcut } from "@/lib/inbox/speed";
 import { declineLabel, declineReasonsFor, type InboxItem } from "@/lib/inbox/types";
@@ -423,7 +424,7 @@ function WorkCard({ item }: { item: InboxItem }) {
         {mode === "edit" ? (
           <InboxEditor itemKey={item.key} initialText={text} onChange={setText} onApprove={() => run("approve")} onClose={() => setMode("view")} approving={busy === "approve"} />
         ) : preview ? (
-          <div className="inbox-preview" aria-live="polite">
+          <div className="inbox-preview">
             <p className="inbox-preview-label">Here&apos;s another version.</p>
             <p className="inbox-work">{preview.text}</p>
             {preview.warning && <p className="inbox-warning">{preview.warning}</p>}
@@ -475,7 +476,13 @@ function WorkCard({ item }: { item: InboxItem }) {
             )}
           </>
         )}
-        {busy === "regenerate" && !preview && <p className="inbox-why" aria-live="polite">Writing another version…</p>}
+        <LiveRegion>
+          {busy === "regenerate" && !preview ? (
+            <p className="inbox-why">Writing another version…</p>
+          ) : preview && mode === "view" ? (
+            <span className="sr-only">Another version is ready: {preview.text}</span>
+          ) : null}
+        </LiveRegion>
       </div>
 
       {mode === "view" && !preview && (

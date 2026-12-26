@@ -5,6 +5,7 @@ import { unstable_rethrow } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { repurposeAction } from "@/actions/content";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 import {
   CAPTION_LIMIT,
   captionLength,
@@ -128,17 +129,21 @@ export function RepurposeContent({ defaultGoal, drafts }: { defaultGoal: Content
           {pending ? "Writing…" : "Rework it"}
         </button>
       </div>
-      {message && (
-        <p className="form-message" data-status="error" role="status">
-          {message}
-        </p>
-      )}
+      <LiveRegion>
+        {message ? (
+          <p className="form-message" data-status="error">
+            {message}
+          </p>
+        ) : !pending && (made || caption) ? (
+          <span className="sr-only">{made ? "Saved to your drafts. They are listed below." : "The caption is ready below."}</span>
+        ) : null}
+      </LiveRegion>
 
       {caption && (
         <div className="studio-ideas" role="group" aria-label="Instagram caption">
           <article className="topic-card">
             <p className="studio-caption">{caption.text}</p>
-            <p className="memory-note" role="status">
+            <p className="memory-note">
               {captionLength(caption.text).toLocaleString("en-US")} / {CAPTION_LIMIT.toLocaleString("en-US")} characters. Scout doesn&apos;t save captions or
               connect to Instagram: fill in anything in [brackets], copy it and post it yourself.
             </p>
@@ -153,7 +158,7 @@ export function RepurposeContent({ defaultGoal, drafts }: { defaultGoal: Content
       )}
       {made && (
         <div className="studio-ideas" role="group" aria-label="New drafts">
-          <p className="memory-note" role="status">
+          <p className="memory-note">
             Saved to your drafts. Read each one and fill in anything in [brackets] before you post it.
           </p>
           {made.map((draft) => (

@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 
 import { importPostsAction, type WatchlistActionState } from "@/actions/watchlist";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 
 export function ImportPostsForm() {
   const [state, formAction, pending] = useActionState<
@@ -32,11 +33,13 @@ export function ImportPostsForm() {
       <button type="submit" className="secondary-button" disabled={pending}>
         {pending ? "Importing…" : "Import CSV"}
       </button>
-      {state.message && (
-        <p className="form-message" data-status={state.status} role="status">
-          {state.message}
-        </p>
-      )}
+      <LiveRegion>
+        {state.message && (
+          <p className="form-message" data-status={state.status}>
+            {state.message}
+          </p>
+        )}
+      </LiveRegion>
     </form>
   );
 }

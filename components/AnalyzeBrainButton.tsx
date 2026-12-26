@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 
 import { analyzeBrainAction, type BrainActionState } from "@/actions/brain";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 
 export function AnalyzeBrainButton({ analyzed }: { analyzed: boolean }) {
   const [state, formAction, pending] = useActionState<BrainActionState>(
@@ -29,11 +30,13 @@ export function AnalyzeBrainButton({ analyzed }: { analyzed: boolean }) {
           "Analyze my profile"
         )}
       </button>
-      {state.message && !pending && (
-        <p className="form-message" data-status={state.status} role="status">
-          {state.message}
-        </p>
-      )}
+      <LiveRegion>
+        {state.message && !pending && (
+          <p className="form-message" data-status={state.status}>
+            {state.message}
+          </p>
+        )}
+      </LiveRegion>
     </form>
   );
 }

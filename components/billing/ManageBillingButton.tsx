@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 
 import { openBillingPortalAction } from "@/actions/billing";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 
 /** Opens Paddle's customer portal with a link made on demand (they expire quickly) */
 export function ManageBillingButton() {
@@ -26,11 +27,13 @@ export function ManageBillingButton() {
       >
         {pending ? "Opening…" : "Manage billing"}
       </button>
-      {message && (
-        <p className="form-message" data-status="error" role="status">
-          {message}
-        </p>
-      )}
+      <LiveRegion>
+        {message && (
+          <p className="form-message" data-status="error">
+            {message}
+          </p>
+        )}
+      </LiveRegion>
     </>
   );
 }

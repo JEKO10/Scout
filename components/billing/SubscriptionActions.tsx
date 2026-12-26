@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 
 import { cancelSubscriptionAction, keepSubscriptionAction } from "@/actions/billing";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 
 /**
  * Cancel at the end of the period (with confirmation), or undo a scheduled
@@ -64,11 +65,13 @@ export function SubscriptionActions({
           </button>
         )
       )}
-      {message && (
-        <p className="form-message" data-status={message.ok ? "success" : "error"} role="status">
-          {message.text}
-        </p>
-      )}
+      <LiveRegion>
+        {message && (
+          <p className="form-message" data-status={message.ok ? "success" : "error"}>
+            {message.text}
+          </p>
+        )}
+      </LiveRegion>
 
       <ConfirmDialog
         open={confirming}

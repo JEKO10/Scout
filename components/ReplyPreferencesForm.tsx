@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 
 import { saveReplyPreferencesAction } from "@/actions/replyPreferences";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 import type { PreferenceConflict, ReplyPreferences } from "@/lib/scout/replyPreferences";
 
 const lines = (text: string) => text.split("\n");
@@ -74,22 +75,24 @@ export function ReplyPreferencesForm({
           </label>
         </div>
 
-        {conflicts.length > 0 && (
-          <div className="preference-conflicts" role="status">
-            <strong>These may hide posts you want</strong>
-            <ul>
-              {conflicts.map((conflict) => (
-                <li key={`${conflict.source}:${conflict.avoid}`}>
-                  &ldquo;{conflict.avoid}&rdquo;
-                  {conflict.source === "avoidTopics" ? " (from your profile's topics to avoid)" : ""}{" "}
-                  {conflict.reason === "too_broad" ? "is broad enough to cover" : "overlaps with"}{" "}
-                  {conflict.conflictsWith.slice(0, 4).join(", ")}.
-                </li>
-              ))}
-            </ul>
-            <small>Nothing was changed. Make the entry more specific if it hides what you want.</small>
-          </div>
-        )}
+        <LiveRegion>
+          {conflicts.length > 0 && (
+            <div className="preference-conflicts">
+              <strong>These may hide posts you want</strong>
+              <ul>
+                {conflicts.map((conflict) => (
+                  <li key={`${conflict.source}:${conflict.avoid}`}>
+                    &ldquo;{conflict.avoid}&rdquo;
+                    {conflict.source === "avoidTopics" ? " (from your profile's topics to avoid)" : ""}{" "}
+                    {conflict.reason === "too_broad" ? "is broad enough to cover" : "overlaps with"}{" "}
+                    {conflict.conflictsWith.slice(0, 4).join(", ")}.
+                  </li>
+                ))}
+              </ul>
+              <small>Nothing was changed. Make the entry more specific if it hides what you want.</small>
+            </div>
+          )}
+        </LiveRegion>
 
         <div className="form-footer">
           <div aria-live="polite">

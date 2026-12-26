@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import { editReplyAction, generateRepliesAction } from "@/actions/replies";
 import { recordReplyIntentAction } from "@/actions/replyIntents";
 import { RestoreBackupNotice } from "@/components/drafts/RestoreBackupNotice";
 import { useLocalBackup } from "@/components/drafts/useLocalBackup";
 import { DraftChecks } from "@/components/quality/DraftChecks";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 import type { Reply } from "@/db/schema";
 import { parseTexts, serializeTexts } from "@/lib/drafts/localBackup";
 import { REPLY_STYLE_INFO, REPLY_STYLES, type ReplyStyle } from "@/lib/replies/styles";
@@ -45,6 +46,16 @@ export function ReplyDrafts({
   const [remember, setRemember] = useState(false);
   const [generating, startGenerating] = useTransition();
   const hasDrafts = drafts.length > 0;
+  /** Times drafts were written while this card is open */
+  const [made, setMade] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+
+  // Day 85: "Generate Reply" goes away with the first drafts; focus lands on the picked draft (not the editor: no keyboard pops up)
+  useEffect(() => {
+    if (made > 0 && document.activeElement === document.body) {
+      root.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus();
+    }
+  }, [made]);
 
   function generate() {
     setError(null);
@@ -59,21 +70,31 @@ export function ReplyDrafts({
         return;
       }
       setDrafts(result.replies);
+      setMade((count) => count + 1);
       setInstruction("");
       setRemember(false);
     });
   }
 
   const ready = styles.length === 2 && !generating;
-  const errorMessage = error && (
-    <p className="form-message" data-status="error" role="status">
-      {error}
-    </p>
+  const news = (
+    <LiveRegion key="news">
+      {error ? (
+        <p className="form-message" data-status="error">
+          {error}
+        </p>
+      ) : generating ? (
+        <span className="sr-only">Writing two drafts…</span>
+      ) : made > 0 ? (
+        <span className="sr-only">Two drafts are ready. Pick one.</span>
+      ) : null}
+    </LiveRegion>
   );
 
+  // One wrapper for both states, so the live region stays on the page between them
   if (!hasDrafts) {
     return (
-      <div className="reply-generate">
+      <div ref={root} className="reply-generate">
         <StylePicker value={styles} onChange={setStyles} disabled={generating} />
         <button type="button" className="primary-button" disabled={!ready} onClick={generate}>
           {generating ? (
@@ -85,13 +106,13 @@ export function ReplyDrafts({
             "Generate Reply"
           )}
         </button>
-        {errorMessage}
+        {news}
       </div>
     );
   }
 
   return (
-    <div className="reply-drafts" aria-busy={generating}>
+    <div ref={root} className="reply-drafts" aria-busy={generating}>
       {/* Regenerating replaces the drafts: a fresh composer for the new ones */}
       <ReplyComposer
         key={drafts.map((draft) => draft.id).join()}
@@ -137,8 +158,8 @@ export function ReplyDrafts({
             Always do this (save as a rule for every reply)
           </label>
         )}
-        {errorMessage}
       </form>
+      {news}
     </div>
   );
 }
@@ -267,7 +288,9 @@ function ReplyComposer({
 
   return (
     <section className="reply-composer" aria-busy={pending}>
-      {backup.restorable !== null && <RestoreBackupNotice onRestore={restoreBackup} onDiscard={backup.discard} />}
+      <LiveRegion>
+        {backup.restorable !== null && <RestoreBackupNotice onRestore={restoreBackup} onDiscard={backup.discard} />}
+      </LiveRegion>
       <fieldset className="reply-choices">
         <legend className="sr-only">Pick a draft</legend>
         {drafts.map((item) => (
@@ -287,12 +310,13 @@ function ReplyComposer({
         ))}
       </fieldset>
 
-      <label className="reply-variant">
+      <div className="reply-variant">
         <header>
           <h3>Your reply</h3>
           <span className="reply-meta">
             {edited && <span>Edited ·</span>}
-            <span data-over={check.length > X_REPLY_LIMIT || undefined} aria-live="polite">
+            {/* Read with the field; not aria-live, which would speak on every key */}
+            <span id={`reply-count-${opportunityId}`} data-over={check.length > X_REPLY_LIMIT || undefined}>
               {check.length}/{X_REPLY_LIMIT}
             </span>
           </span>
@@ -302,13 +326,14 @@ function ReplyComposer({
           value={text}
           rows={5}
           aria-label="Your reply"
+          aria-describedby={`reply-count-${opportunityId}`}
           onChange={(event) => {
             setTexts((previous) => ({ ...previous, [draft.id]: event.target.value }));
             if (tracking === "saved") setTracking("idle");
           }}
           onBlur={persist}
         />
-      </label>
+      </div>
 
       <DraftChecks itemKey={`opportunity:${opportunityId}`} texts={[text]} lengthShown />
 
@@ -318,6 +343,8 @@ function ReplyComposer({
           href={intentUrl ?? undefined}
           target="_blank"
           rel="noopener noreferrer"
+          // Without an href it's no link to a screen reader: say it's one that's off
+          role={intentUrl ? undefined : "link"}
           aria-disabled={!intentUrl || undefined}
           onClick={(event) => {
             if (!intentUrl) {

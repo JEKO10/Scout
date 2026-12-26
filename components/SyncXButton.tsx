@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 
 import { syncXAccountAction, type SyncXState } from "@/actions/x";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 
 export function SyncXButton({ synced }: { synced: boolean }) {
   const [state, formAction, pending] = useActionState<SyncXState>(
@@ -29,11 +30,13 @@ export function SyncXButton({ synced }: { synced: boolean }) {
           "Sync X account"
         )}
       </button>
-      {state.message && !pending && (
-        <p className="form-message" data-status={state.status} role="status">
-          {state.message}
-        </p>
-      )}
+      <LiveRegion>
+        {state.message && !pending && (
+          <p className="form-message" data-status={state.status}>
+            {state.message}
+          </p>
+        )}
+      </LiveRegion>
     </form>
   );
 }

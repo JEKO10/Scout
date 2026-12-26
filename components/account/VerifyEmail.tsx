@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 
 import { resendVerificationAction } from "@/actions/account";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 
 /** Sends the sign-in server's verification email again, to the signed-in user's own address */
 export function VerifyEmail() {
@@ -12,7 +13,7 @@ export function VerifyEmail() {
       <button type="submit" className="primary-button" disabled={pending}>
         {pending ? "Sending…" : "Send the verification email"}
       </button>
-      {message && <p role="status">{message}</p>}
+      <LiveRegion>{message && <p>{message}</p>}</LiveRegion>
     </form>
   );
 }

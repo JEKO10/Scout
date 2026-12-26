@@ -4,6 +4,7 @@ import { unstable_rethrow } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { videoScriptAction } from "@/actions/content";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 import { MAX_SOURCE_CHARS, pickedDraft } from "@/lib/content/repurpose";
 import { CONTENT_GOALS, type ContentGoal, GOAL_LABEL } from "@/lib/content/types";
 import {
@@ -139,16 +140,20 @@ export function VideoScriptStudio({ defaultGoal, drafts }: { defaultGoal: Conten
           {pending ? "Writing…" : "Write the script"}
         </button>
       </div>
-      {message && (
-        <p className="form-message" data-status="error" role="status">
-          {message}
-        </p>
-      )}
+      <LiveRegion>
+        {message ? (
+          <p className="form-message" data-status="error">
+            {message}
+          </p>
+        ) : !pending && script ? (
+          <span className="sr-only">The script is ready below.</span>
+        ) : null}
+      </LiveRegion>
 
       {script && (
         <div className="studio-ideas" role="group" aria-label="Video script">
           <h3>{script.title}</h3>
-          <p className="memory-note" role="status">
+          <p className="memory-note">
             About {script.seconds} seconds at an ordinary speaking pace. Scout doesn&apos;t save scripts: fill in anything in [brackets] and copy it before
             you leave this page.
           </p>

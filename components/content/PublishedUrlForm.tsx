@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 
 import { savePublishedUrlAction } from "@/actions/content";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 
 /**
  * Optional: the link to the post on X after the user posted it. Saving a
@@ -42,11 +43,13 @@ export function PublishedUrlForm({ draftId, initial }: { draftId: string; initia
           {url.trim() ? "Save link" : "Remove link"}
         </button>
       </div>
-      {message && (
-        <p className="form-message" data-status={message.ok ? "success" : "error"} role="status">
-          {message.text}
-        </p>
-      )}
+      <LiveRegion>
+        {message && (
+          <p className="form-message" data-status={message.ok ? "success" : "error"}>
+            {message.text}
+          </p>
+        )}
+      </LiveRegion>
     </form>
   );
 }

@@ -264,6 +264,7 @@ export function NotificationSettings({ data }: { data: NotificationSettingsData 
             <select
               className="field-control"
               value={form.minScore}
+              aria-label="Minimum score"
               onChange={(event) => setForm({ ...form, minScore: Number(event.target.value) })}
             >
               {[60, 70, 80, 90].map((score) => (
@@ -282,6 +283,7 @@ export function NotificationSettings({ data }: { data: NotificationSettingsData 
             <select
               className="field-control"
               value={form.maxPerDay}
+              aria-label="Alerts per day"
               onChange={(event) => setForm({ ...form, maxPerDay: Number(event.target.value) })}
             >
               {[1, 3, 5, 10, 20].map((count) => (

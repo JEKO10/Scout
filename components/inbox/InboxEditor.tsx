@@ -6,6 +6,7 @@ import { inboxDecideRevisionAction, inboxReviseAction, inboxSaveTextAction } fro
 import { RestoreBackupNotice } from "@/components/drafts/RestoreBackupNotice";
 import { useLocalBackup } from "@/components/drafts/useLocalBackup";
 import { DraftChecks } from "@/components/quality/DraftChecks";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 import { countXChars, X_POST_LIMIT } from "@/lib/content/types";
 import { QUICK_EDIT_LABEL, QUICK_EDITS } from "@/lib/inbox/types";
 
@@ -45,6 +46,13 @@ export function InboxEditor({
   // Day 66b3: lastSaved as state too, so the local backup follows each save
   const [serverText, setServerText] = useState(initialText);
   const backup = useLocalBackup("inbox", itemKey, serverText, text);
+
+  // Day 85: the preview replaces the button that asked for it; after it, focus goes to the editor as a whole (its text would open a phone's keyboard)
+  const editor = useRef<HTMLDivElement>(null);
+  const previewBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (preview && document.activeElement === document.body) previewBox.current?.focus();
+  }, [preview]);
 
   async function save(value: string) {
     if (value.trim() === lastSaved.current.trim() || !value.trim()) return true;
@@ -97,6 +105,7 @@ export function InboxEditor({
   function resolve(accept: boolean) {
     if (!preview) return;
     const chosen = preview;
+    editor.current?.focus();
     setPreview(null);
     if (accept) {
       setHistory((h) => [...h, text].slice(-20));
@@ -113,16 +122,18 @@ export function InboxEditor({
   const chars = countXChars(text);
 
   return (
-    <div className="inbox-editor">
-      {backup.restorable !== null && (
-        <RestoreBackupNotice
-          onRestore={() => {
-            const restored = backup.restore();
-            if (restored !== null) edit(restored);
-          }}
-          onDiscard={backup.discard}
-        />
-      )}
+    <div ref={editor} tabIndex={-1} role="group" aria-label="Draft editor" className="inbox-editor">
+      <LiveRegion>
+        {backup.restorable !== null && (
+          <RestoreBackupNotice
+            onRestore={() => {
+              const restored = backup.restore();
+              if (restored !== null) edit(restored);
+            }}
+            onDiscard={backup.discard}
+          />
+        )}
+      </LiveRegion>
       <label className="sr-only" htmlFor={`edit-${itemKey}`}>
         Edit the draft
       </label>
@@ -148,7 +159,7 @@ export function InboxEditor({
       <DraftChecks itemKey={itemKey} texts={[preview?.text ?? text]} lengthShown={!preview} />
 
       {preview ? (
-        <div className="inbox-preview" aria-live="polite">
+        <div ref={previewBox} tabIndex={-1} role="group" aria-label="Scout's version" className="inbox-preview">
           <p className="inbox-why">Scout&apos;s version</p>
           <p className="inbox-text">{preview.text}</p>
           {preview.warning && <p className="inbox-warning">{preview.warning}</p>}
@@ -192,9 +203,15 @@ export function InboxEditor({
               {asking ? "…" : "Go"}
             </button>
           </form>
-          {asking && <p className="inbox-why" aria-live="polite">Scout is rewriting it…</p>}
         </>
       )}
+      <LiveRegion>
+        {asking ? (
+          <p className="inbox-why">Scout is rewriting it…</p>
+        ) : preview ? (
+          <span className="sr-only">Scout&apos;s version is ready: {preview.text}</span>
+        ) : null}
+      </LiveRegion>
 
       {error && (
         <p className="form-message" data-status="error" role="alert">

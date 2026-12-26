@@ -130,6 +130,8 @@ export function NavLinks({ pathname, showInternal = false, showCompetitors = fal
       href={item.href}
       className="app-nav-link"
       data-active={pathname?.startsWith(item.href) || undefined}
+      // Day 85: "page" on the page itself, "true" on one inside its section (a draft, an opportunity)
+      aria-current={pathname === item.href ? "page" : pathname?.startsWith(item.href) || undefined}
       // Closes the mobile drawer (see SidebarToggle)
       onClick={() => document.body.removeAttribute("data-nav-open")}
     >

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 
 import { inboxWritePostAction } from "@/actions/inbox";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 
 /** "Write me a post": one draft now, from the writing budget; the user asked for it */
 export function WritePostButton({ primary = false, quiet = false }: { primary?: boolean; quiet?: boolean }) {
@@ -28,11 +29,7 @@ export function WritePostButton({ primary = false, quiet = false }: { primary?: 
         {pending ? "Writing…" : "Prepare a post"}
         {!pending && <span className="inbox-ai-tag">AI</span>}
       </button>
-      {message && (
-        <small className="inbox-why" role="status">
-          {message}
-        </small>
-      )}
+      <LiveRegion>{message && <p className="inbox-why">{message}</p>}</LiveRegion>
     </span>
   );
 }

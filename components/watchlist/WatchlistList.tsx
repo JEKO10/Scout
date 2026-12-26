@@ -1,12 +1,13 @@
 "use client";
 
 import Image from "next/image";
-import { useOptimistic, useState, useTransition } from "react";
+import { useOptimistic, useRef, useState, useTransition } from "react";
 
 import {
   removeWatchlistAccountAction,
   setWatchlistAccountActiveAction,
 } from "@/actions/watchlist";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 import type { WatchlistAccount } from "@/db/schema";
 
 type Account = Pick<
@@ -28,24 +29,27 @@ export function WatchlistList({ accounts }: { accounts: Account[] }) {
   );
   const [, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
-
-  if (items.length === 0) {
-    return (
-      <p className="watchlist-empty">
-        No accounts yet. Start with 10–20 people whose posts you&apos;d genuinely
-        want to reply to.
-      </p>
-    );
-  }
+  const [removed, setRemoved] = useState<string | null>(null);
+  const list = useRef<HTMLDivElement>(null);
 
   return (
-    <>
-      {message && (
-        <p className="form-message" data-status="error" role="status">
-          {message}
+    // Day 85: takes focus when a row, and the button just used, goes away
+    <div ref={list} tabIndex={-1} role="group" aria-label="Accounts you watch">
+      <LiveRegion>
+        {message && (
+          <p className="form-message" data-status="error">
+            {message}
+          </p>
+        )}
+        {!message && removed && <span className="sr-only">Removed @{removed}.</span>}
+      </LiveRegion>
+      {items.length === 0 && (
+        <p className="watchlist-empty">
+          No accounts yet. Start with 10–20 people whose posts you&apos;d genuinely
+          want to reply to.
         </p>
       )}
-      <ul className="watchlist-list">
+      <ul className="watchlist-list" hidden={items.length === 0}>
         {items.map((account) => (
           <li key={account.id} data-paused={!account.isActive || undefined}>
             {account.avatarUrl ? (
@@ -79,7 +83,9 @@ export function WatchlistList({ accounts }: { accounts: Account[] }) {
             <button
               type="button"
               className="secondary-button watchlist-toggle"
-              onClick={() =>
+              aria-label={`${account.isActive ? "Pause" : "Resume"} @${account.handle}`}
+              onClick={() => {
+                setRemoved(null);
                 startTransition(async () => {
                   applyChange({ type: "toggle", id: account.id, isActive: !account.isActive });
                   const result = await setWatchlistAccountActiveAction(
@@ -87,8 +93,8 @@ export function WatchlistList({ accounts }: { accounts: Account[] }) {
                     !account.isActive,
                   );
                   setMessage(result.message ?? null);
-                })
-              }
+                });
+              }}
             >
               {account.isActive ? "Pause" : "Resume"}
             </button>
@@ -98,18 +104,21 @@ export function WatchlistList({ accounts }: { accounts: Account[] }) {
               className="eval-delete"
               aria-label={`Remove @${account.handle}`}
               title="Remove"
-              onClick={() =>
+              onClick={() => {
+                list.current?.focus();
+                setMessage(null);
+                setRemoved(account.handle);
                 startTransition(async () => {
                   applyChange({ type: "remove", id: account.id });
                   await removeWatchlistAccountAction(account.id);
-                })
-              }
+                });
+              }}
             >
               ×
             </button>
           </li>
         ))}
       </ul>
-    </>
+    </div>
   );
 }

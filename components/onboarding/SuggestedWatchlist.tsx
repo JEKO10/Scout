@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 
 import { addSuggestedAccountsAction } from "@/actions/onboarding";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 import type { SuggestedAccount } from "@/lib/onboarding/suggestedAccounts";
 
 /**
@@ -64,11 +65,7 @@ export function SuggestedWatchlist({ accounts }: { accounts: SuggestedAccount[] 
           {pending ? "Adding…" : chosen.size ? `Add ${chosen.size} selected` : "Select accounts to add"}
         </button>
       </div>
-      {message && (
-        <p className="form-message" role="status">
-          {message}
-        </p>
-      )}
+      <LiveRegion>{message && <p className="form-message">{message}</p>}</LiveRegion>
     </div>
   );
 }

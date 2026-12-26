@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 
 import { disconnectXAction, importXHistoryAction, switchXHandleAction } from "@/actions/xConnection";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 
 const oauthMessages: Record<string, { ok: boolean; text: string }> = {
   connected: { ok: true, text: "X connected. Your next Growth refresh includes private metrics." },
@@ -235,11 +236,13 @@ export function XConnectionSettings({ data }: { data: XConnectionData }) {
             )}
           </div>
         )}
-        {notice && (
-          <p className="form-message" data-status={notice.ok ? "success" : "error"} role="status">
-            {notice.text}
-          </p>
-        )}
+        <LiveRegion>
+          {notice && (
+            <p className="form-message" data-status={notice.ok ? "success" : "error"}>
+              {notice.text}
+            </p>
+          )}
+        </LiveRegion>
       </div>
 
       {mismatch && (

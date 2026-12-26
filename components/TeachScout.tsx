@@ -8,6 +8,7 @@ import {
   rebuildBrainAction,
   removeOpinionAction,
 } from "@/actions/brain";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 
 export type TeachScoutData = {
   /** Questions that invite a take, from the user's own topics */
@@ -73,11 +74,13 @@ export function TeachScout({ data }: { data: TeachScoutData }) {
           <button type="submit" className="secondary-button" disabled={saving}>
             {saving ? "Saving…" : "Save take"}
           </button>
-          {saved.message && (
-            <p className="form-message" data-status={saved.status} role="status">
-              {saved.message}
-            </p>
-          )}
+          <LiveRegion>
+            {saved.message && (
+              <p className="form-message" data-status={saved.status}>
+                {saved.message}
+              </p>
+            )}
+          </LiveRegion>
         </div>
       </form>
 
@@ -125,11 +128,13 @@ export function TeachScout({ data }: { data: TeachScoutData }) {
             "Rebuild my Brain"
           )}
         </button>
-        {rebuild.message && (
-          <p className="form-message" data-status={rebuild.status} role="status">
-            {rebuild.message}
-          </p>
-        )}
+        <LiveRegion>
+          {rebuild.message && (
+            <p className="form-message" data-status={rebuild.status}>
+              {rebuild.message}
+            </p>
+          )}
+        </LiveRegion>
       </div>
     </div>
   );

@@ -1,8 +1,9 @@
 "use client";
 
-import { useOptimistic, useState, useTransition } from "react";
+import { useOptimistic, useRef, useState, useTransition } from "react";
 
 import { type BrainEdit, editBrainAction } from "@/actions/brain";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 import type { BrainItem } from "@/services/scout-brain/resolveBrain";
 
 const evidenceLabels = {
@@ -35,6 +36,15 @@ export function BrainList({
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  /** Day 85: after Enter or Escape, focus goes back to "+ Add"; not after a click elsewhere */
+  const [returnFocus, setReturnFocus] = useState(false);
+
+  function closeAdding() {
+    setReturnFocus(true);
+    setAdding(false);
+  }
 
   function edit(op: BrainEdit["op"], value: string) {
     setError(null);
@@ -61,7 +71,10 @@ export function BrainList({
             <span>{item.label}</span>
             <button
               type="button"
-              onClick={() => edit("remove", item.label)}
+              onClick={() => {
+                (addButton.current ?? field.current)?.focus();
+                edit("remove", item.label);
+              }}
               aria-label={`Remove ${item.label}`}
             >
               ×
@@ -82,10 +95,11 @@ export function BrainList({
                 const value = draft.trim();
                 if (value) edit("add", value);
                 setDraft("");
-                setAdding(false);
+                closeAdding();
               }}
             >
               <input
+                ref={field}
                 autoFocus
                 value={draft}
                 maxLength={80}
@@ -93,25 +107,34 @@ export function BrainList({
                 aria-label={addLabel}
                 onChange={(event) => setDraft(event.target.value)}
                 onBlur={() => !draft.trim() && setAdding(false)}
-                onKeyDown={(event) => event.key === "Escape" && setAdding(false)}
+                onKeyDown={(event) => event.key === "Escape" && closeAdding()}
               />
             </form>
           ) : (
             <button
+              ref={addButton}
               type="button"
               className="brain-add"
-              onClick={() => setAdding(true)}
+              // The visible word first, then what it adds: a page has eight of these
+              aria-label={`+ ${addLabel}`}
+              autoFocus={returnFocus}
+              onClick={() => {
+                setReturnFocus(false);
+                setAdding(true);
+              }}
             >
               + Add
             </button>
           )}
         </li>
       </ul>
-      {error && (
-        <p className="form-message" data-status="error" role="status">
-          {error}
-        </p>
-      )}
+      <LiveRegion>
+        {error && (
+          <p className="form-message" data-status="error">
+            {error}
+          </p>
+        )}
+      </LiveRegion>
     </div>
   );
 }

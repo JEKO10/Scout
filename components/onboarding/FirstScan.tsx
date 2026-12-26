@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useRef, useState, useTransition } from "react";
 
 import { runScoutAction } from "@/actions/watchlist";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 
 export type FirstScanState =
   | { kind: "ready" }
@@ -22,22 +23,63 @@ const MAX_RECHECKS = 18;
  * as Run Scout (same limits, budgets and one-scan-at-a-time rule), then show
  * what it found. No progress percentage: the backend doesn't report one.
  */
-export function FirstScan({
-  state,
-  activeAccounts,
-  automatic,
-  children,
-}: {
+export function FirstScan(props: FirstScanProps) {
+  const router = useRouter();
+  const [message, setMessage] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const step = useRef<HTMLDivElement>(null);
+  const { state } = props;
+
+  return (
+    // Day 85: takes focus when the button that started the scan goes away
+    <div ref={step} tabIndex={-1}>
+      {/* Stays while the step below changes, so each stage is read out */}
+      <LiveRegion>
+        <span className="sr-only">
+          {pending || state.kind === "running"
+            ? "Scanning. This usually takes under a minute."
+            : state.kind === "completed"
+              ? `Scan finished. Conversations worth joining: ${state.opportunities}.`
+              : (message ?? (state.kind === "failed" ? `The last scan failed: ${state.error}` : null))}
+        </span>
+      </LiveRegion>
+      <FirstScanStep
+        {...props}
+        message={message}
+        pending={pending}
+        onScan={() => {
+          step.current?.focus();
+          setMessage(null);
+          startTransition(async () => {
+            const result = await runScoutAction();
+            if (result.status === "error" && result.message) setMessage(result.message);
+            router.refresh();
+          });
+        }}
+      />
+    </div>
+  );
+}
+
+type FirstScanProps = {
   state: FirstScanState;
   activeAccounts: number;
   /** What happens after this scan, in the user's actual settings */
   automatic: string;
   /** The best opportunity, rendered on the server (card + explanation) */
   children?: ReactNode;
-}) {
+};
+
+function FirstScanStep({
+  state,
+  activeAccounts,
+  automatic,
+  children,
+  message,
+  pending,
+  onScan,
+}: FirstScanProps & { message: string | null; pending: boolean; onScan: () => void }) {
   const router = useRouter();
-  const [message, setMessage] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
   const [rechecks, setRechecks] = useState(0);
 
   useEffect(() => {
@@ -48,15 +90,6 @@ export function FirstScan({
     }, RECHECK_MS);
     return () => clearTimeout(timer);
   }, [state, rechecks, router]);
-
-  function scan() {
-    setMessage(null);
-    startTransition(async () => {
-      const result = await runScoutAction();
-      if (result.status === "error" && result.message) setMessage(result.message);
-      router.refresh();
-    });
-  }
 
   if (pending || state.kind === "running") {
     return (
@@ -77,7 +110,7 @@ export function FirstScan({
   if (state.kind === "completed") {
     return (
       <div className="first-scan">
-        <p className="calibration-prompt" role="status">
+        <p className="calibration-prompt">
           Scout analyzed <strong>{state.analyzed}</strong> new {state.analyzed === 1 ? "post" : "posts"}{" "}
           {state.whenLabel} and found <strong>{state.opportunities}</strong>{" "}
           {state.opportunities === 1 ? "conversation" : "conversations"} worth joining.
@@ -114,7 +147,7 @@ export function FirstScan({
   return (
     <div className="calibration">
       {state.kind === "failed" && (
-        <p className="form-message" data-status="error" role="status">
+        <p className="form-message" data-status="error">
           The last scan failed: {state.error}
         </p>
       )}
@@ -124,18 +157,18 @@ export function FirstScan({
         conversations, or none yet.
       </p>
       {blocked ? (
-        <p className="form-message" data-status="error" role="status">
+        <p className="form-message" data-status="error">
           {blocked}
         </p>
       ) : (
         <div className="calibration-actions">
-          <button type="button" className="primary-button" onClick={scan}>
+          <button type="button" className="primary-button" onClick={onScan}>
             {state.kind === "failed" ? "Try again" : "Find my first opportunities"}
           </button>
         </div>
       )}
       {message && (
-        <p className="form-message" data-status="error" role="status">
+        <p className="form-message" data-status="error">
           {message}
         </p>
       )}

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 
 import { submitFeedbackAction } from "@/actions/feedback";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 
 const CATEGORIES = [
   { value: "bug", label: "Bug" },
@@ -15,6 +16,7 @@ type Category = (typeof CATEGORIES)[number]["value"];
 /** Header: "Feedback" opens a small form; sent with the page it came from */
 export function FeedbackButton() {
   const ref = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState<Category>("general");
@@ -28,6 +30,11 @@ export function FeedbackButton() {
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
   }, [open]);
+
+  // Day 85: "Send feedback" goes away once it's sent
+  useEffect(() => {
+    if (result?.ok && !pending) closeButton.current?.focus();
+  }, [result, pending]);
 
   function close() {
     if (pending) return;
@@ -72,11 +79,14 @@ export function FeedbackButton() {
       >
         <div className="confirm-dialog-panel">
           <h2 id={titleId}>Send feedback</h2>
-          {result?.ok ? (
-            <p className="form-message" data-status="success" role="status">
-              {result.text}
-            </p>
-          ) : (
+          <LiveRegion>
+            {result?.ok && (
+              <p className="form-message" data-status="success">
+                {result.text}
+              </p>
+            )}
+          </LiveRegion>
+          {!result?.ok && (
             <>
               <fieldset className="feedback-categories" disabled={pending}>
                 <legend className="sr-only">Type of feedback</legend>
@@ -112,7 +122,7 @@ export function FeedbackButton() {
             </>
           )}
           <div className="confirm-dialog-actions">
-            <button type="button" className="secondary-button" onClick={close} disabled={pending}>
+            <button ref={closeButton} type="button" className="secondary-button" onClick={close} disabled={pending}>
               {result?.ok ? "Close" : "Cancel"}
             </button>
             {!result?.ok && (

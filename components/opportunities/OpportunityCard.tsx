@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import { setOpportunityStatusAction } from "@/actions/opportunities";
 import type { Opportunity } from "@/db/schema";
@@ -57,8 +57,19 @@ export function OpportunityCard({
   const score = Math.round(radar?.score ?? opportunity.score ?? 0);
   const tier = opportunityTier(score);
 
+  // Day 85: Skip and Undo replace the button just used; focus goes to the one that took its place
+  const card = useRef<HTMLElement>(null);
+  const swapped = useRef(false);
+  useEffect(() => {
+    if (pending || !swapped.current) return;
+    swapped.current = false;
+    // Only when it was lost: someone who moved on meanwhile stays where they are
+    if (document.activeElement === document.body) card.current?.querySelector<HTMLElement>("[data-swap]")?.focus();
+  }, [pending]);
+
   function change(next: "new" | "saved" | "dismissed") {
     const previous = status;
+    swapped.current = previous === "dismissed" || next === "dismissed";
     setStatus(next);
     startTransition(async () => {
       const result = await setOpportunityStatusAction(opportunity.id, next);
@@ -68,12 +79,14 @@ export function OpportunityCard({
 
   if (status === "dismissed") {
     return (
-      <article className="opportunity-card" data-dismissed>
-        <p>
+      <article ref={card} className="opportunity-card" data-dismissed>
+        <p id={`dismissed-${opportunity.id}`}>
           Dismissed @{opportunity.authorHandle}&apos;s post. Scout won&apos;t show it again.
         </p>
         <button
           type="button"
+          data-swap
+          aria-describedby={`dismissed-${opportunity.id}`}
           className="text-link"
           disabled={pending}
           onClick={() => change("new")}
@@ -85,7 +98,7 @@ export function OpportunityCard({
   }
 
   return (
-    <article className="opportunity-card" data-tier={tier} aria-busy={pending}>
+    <article ref={card} className="opportunity-card" data-tier={tier} aria-busy={pending} aria-label={`Post by @${opportunity.authorHandle}`}>
       <header>
         <p
           className="opportunity-score"
@@ -187,6 +200,7 @@ export function OpportunityCard({
             <button
               type="button"
               className="secondary-button"
+              data-swap
               disabled={pending}
               onClick={() => change("dismissed")}
             >

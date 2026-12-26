@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { saveVoiceSamplesAction } from "@/actions/onboarding";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 import type { CalibrationPost } from "@/lib/onboarding/calibrationPosts";
 
 const prompts: Record<CalibrationPost["type"], string> = {
@@ -50,9 +51,11 @@ export function VoiceCalibration({
       <p className="eyebrow">
         Voice calibration · {index + 1} of {posts.length}
       </p>
-      <p className="calibration-prompt">{prompts[post.type]}</p>
+      <p id="calibration-prompt" className="calibration-prompt">
+        {prompts[post.type]}
+      </p>
 
-      <blockquote className="opportunity-post">
+      <blockquote id="calibration-post" className="opportunity-post">
         <span className="calibration-author">@{post.author}</span>
         {post.text}
       </blockquote>
@@ -65,6 +68,8 @@ export function VoiceCalibration({
           rows={4}
           maxLength={500}
           autoFocus
+          // Day 85: focus lands here on each post, past the post it answers
+          aria-describedby="calibration-prompt calibration-post"
           value={replies[index]}
           placeholder="Write it the way you'd actually post it."
           onChange={(event) =>
@@ -76,11 +81,13 @@ export function VoiceCalibration({
         <small>{replies[index].length}/280 · write naturally, typos and all</small>
       </label>
 
-      {error && (
-        <p className="form-message" data-status="error" role="status">
-          {error}
-        </p>
-      )}
+      <LiveRegion>
+        {error && (
+          <p className="form-message" data-status="error">
+            {error}
+          </p>
+        )}
+      </LiveRegion>
 
       <div className="calibration-actions">
         <button

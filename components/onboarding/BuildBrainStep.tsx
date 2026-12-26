@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { type ReactNode, useRef, useState, useTransition } from "react";
 
 import { buildOnboardingBrainAction, type OnboardingMode } from "@/actions/onboarding";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 
 export type BrainHighlights = {
   basis: "posts" | "onboarding";
@@ -42,8 +43,10 @@ export function BuildBrainStep({
   const [error, setError] = useState<{ message: string; tryScratch: boolean } | null>(null);
   const [built, setBuilt] = useState(false);
   const [pending, startTransition] = useTransition();
+  const root = useRef<HTMLDivElement>(null);
 
   function build() {
+    root.current?.focus();
     setError(null);
     startTransition(async () => {
       const result = await buildOnboardingBrainAction(mode);
@@ -76,18 +79,36 @@ export function BuildBrainStep({
     </p>
   );
 
+  // Day 85: around every state below, so building and "ready" are read out and focus has somewhere to stay
+  const step = (content: ReactNode) => (
+    <div ref={root} tabIndex={-1}>
+      <LiveRegion>
+        <span className="sr-only">
+          {pending
+            ? "Building your Scout Brain. This takes up to a minute."
+            : built && !error
+              ? highlights
+                ? "Your Scout Brain is ready."
+                : "Loading your Scout Brain."
+              : null}
+        </span>
+      </LiveRegion>
+      {content}
+    </div>
+  );
+
   if (built && !highlights) {
-    return (
+    return step(
       <div className="calibration" aria-busy="true">
-        <p className="calibration-prompt" role="status">
+        <p className="calibration-prompt">
           <span className="x-sync-spinner" aria-hidden="true" /> Your Scout Brain is ready. Loading it…
         </p>
-      </div>
+      </div>,
     );
   }
 
   if (highlights && !(stale && !built)) {
-    return (
+    return step(
       <div className="calibration">
         <BrainSummary highlights={highlights} fresh={built} />
         <div className="calibration-actions">
@@ -100,11 +121,11 @@ export function BuildBrainStep({
         </div>
         <p className="memory-note">You can edit any of this later in your Scout Brain.</p>
         {errorMessage}
-      </div>
+      </div>,
     );
   }
 
-  return (
+  return step(
     <div className="calibration" aria-busy={pending}>
       {highlights && stale && (
         <p className="connect-result">You changed your answers. Rebuild so Scout uses them, or keep the current Brain.</p>
@@ -126,7 +147,7 @@ export function BuildBrainStep({
         )}
       </div>
       {errorMessage}
-    </div>
+    </div>,
   );
 }
 
@@ -140,7 +161,7 @@ function BrainSummary({ highlights, fresh }: { highlights: BrainHighlights; fres
 
   return (
     <section className="brain-summary" aria-labelledby="brain-summary-title">
-      <p className="eyebrow" id="brain-summary-title" role={fresh ? "status" : undefined}>
+      <p className="eyebrow" id="brain-summary-title">
         {fresh ? "Your Scout Brain is ready" : "What Scout understands"}
       </p>
       <dl>

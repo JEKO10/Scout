@@ -8,6 +8,7 @@ import {
   connectXHandleAction,
   importOwnPostsAction,
 } from "@/actions/onboarding";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 
 const USE_POSTS_HREF = "/onboarding?step=answers&mode=posts";
 const SCRATCH_HREF = "/onboarding?step=answers&mode=scratch";
@@ -45,7 +46,7 @@ export function ConnectXStep({
   const enough = postCount >= enoughPosts;
   const [redirecting, setRedirecting] = useState(false);
   const noticeLine = notice && (
-    <p className="form-message" data-status={notice.ok ? "success" : "error"} role="status">
+    <p className="form-message" data-status={notice.ok ? "success" : "error"}>
       {notice.text}
     </p>
   );
@@ -135,11 +136,13 @@ export function ConnectXStep({
               )}
             </button>
           </div>
-          {connect.message && (
-            <p className="form-message" data-status={connect.status} role="status">
-              {connect.message}
-            </p>
-          )}
+          <LiveRegion>
+            {connect.message && (
+              <p className="form-message" data-status={connect.status}>
+                {connect.message}
+              </p>
+            )}
+          </LiveRegion>
         </form>
       )}
 
@@ -162,11 +165,13 @@ export function ConnectXStep({
               {importing ? "Importing…" : "Import CSV"}
             </button>
           </div>
-          {imported.message && (
-            <p className="form-message" data-status={imported.status} role="status">
-              {imported.message}
-            </p>
-          )}
+          <LiveRegion>
+            {imported.message && (
+              <p className="form-message" data-status={imported.status}>
+                {imported.message}
+              </p>
+            )}
+          </LiveRegion>
         </form>
       </details>
 

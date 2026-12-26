@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { changePlanAction, joinWaitlistAction, prepareCheckoutAction } from "@/actions/billing";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 import { betaStage, registrationOpen, signUpCta } from "@/lib/auth/registration";
 import { FOUNDING_PLAN } from "@/lib/billing/founding";
 import { PLANS } from "@/lib/billing/plans";
@@ -237,11 +238,13 @@ export function PricingPlans({
       {checkoutOpen && paddle.ok && paddle.config.environment === "sandbox" && (
         <p className="pricing-test-note">Test environment: payments use Paddle Sandbox and no real money is charged.</p>
       )}
-      {notice && (
-        <p className="form-message pricing-alert" data-status={notice.ok ? "success" : "error"} role="status">
-          {notice.text}
-        </p>
-      )}
+      <LiveRegion>
+        {notice && (
+          <p className="form-message pricing-alert" data-status={notice.ok ? "success" : "error"}>
+            {notice.text}
+          </p>
+        )}
+      </LiveRegion>
       {checkoutError && (
         <p className="form-message pricing-alert" data-status="error" role="alert">
           {checkoutError}

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { createDraftAction, generateHooksAction, generateIdeasAction, planDraftAction } from "@/actions/content";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 import { HOOK_STYLE_LABEL, type HookSuggestion } from "@/lib/content/hooks";
 import {
   CONTENT_GOALS,
@@ -56,6 +57,8 @@ export function CreateContent({
   const [message, setMessage] = useState<string | null>(null);
   /** Day 79: the written draft's page, when Scout didn't keep the picked opening word for word */
   const [reworded, setReworded] = useState<string | null>(null);
+  /** Day 85: what was just added below the form, for screen readers */
+  const [arrived, setArrived] = useState<"Ideas" | "Openings" | null>(null);
   const [pending, startTransition] = useTransition();
   const [working, setWorking] = useState<"ideas" | "hooks" | "write" | null>(null);
   /** With the topic, goal and trend they were written for: the fields can change before one is picked */
@@ -69,8 +72,10 @@ export function CreateContent({
     startTransition(async () => {
       const result = await generateHooksAction({ ...basis, topic: basis.topic || undefined });
       setWorking(null);
-      if (result.ok && "hooks" in result) setOpenings({ hooks: result.hooks, ...basis });
-      else setMessage(result.ok ? "Something went wrong." : result.message);
+      if (result.ok && "hooks" in result) {
+        setOpenings({ hooks: result.hooks, ...basis });
+        setArrived("Openings");
+      } else setMessage(result.ok ? "Something went wrong." : result.message);
     });
   }
 
@@ -196,8 +201,10 @@ export function CreateContent({
             startTransition(async () => {
               const result = await generateIdeasAction({ goal, topic: topic.trim() || undefined, trendId: trend?.id, pattern: pattern?.key });
               setWorking(null);
-              if (result.ok && "ideas" in result) setIdeas(result.ideas);
-              else setMessage(result.ok ? "Something went wrong." : result.message);
+              if (result.ok && "ideas" in result) {
+                setIdeas(result.ideas);
+                setArrived("Ideas");
+              } else setMessage(result.ok ? "Something went wrong." : result.message);
             });
           }}
         >
@@ -212,16 +219,19 @@ export function CreateContent({
           {working === "write" ? "Writing…" : "Write it"}
         </button>
       </div>
-      {message && (
-        <p className="form-message" data-status="error" role="status">
-          {message}
-        </p>
-      )}
-      {reworded && (
-        <p className="form-message" role="status">
-          Your draft is saved, but Scout changed the opening you picked. <Link href={reworded}>Open the draft</Link> to check it.
-        </p>
-      )}
+      <LiveRegion>
+        {message && (
+          <p className="form-message" data-status="error">
+            {message}
+          </p>
+        )}
+        {reworded && (
+          <p className="form-message">
+            Your draft is saved, but Scout changed the opening you picked. <Link href={reworded}>Open the draft</Link> to check it.
+          </p>
+        )}
+        {!pending && !message && !reworded && arrived && <span className="sr-only">{arrived} are ready below.</span>}
+      </LiveRegion>
 
       {shownOpenings && (
         <div className="studio-ideas studio-openings" role="group" aria-label="Suggested openings">

@@ -149,7 +149,7 @@ export function PlanBilling({
           </div>
         </dl>
         {usage.activeAccounts > usage.maxActiveAccounts && (
-          <p className="form-message" data-status="error" role="status">
+          <p className="form-message" data-status="error">
             You have {usage.activeAccounts} active accounts; your plan scans {usage.maxActiveAccounts}. Pause some on the{" "}
             <Link href="/watchlist">watchlist</Link> or change plan. Nothing is deleted.
           </p>

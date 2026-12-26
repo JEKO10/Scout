@@ -118,7 +118,7 @@ No new product features, no flags turned on, same hard rules. These make the own
 - [x] **Day 84: Beta tester kit** (docs only; done 2026-12-26; owner: fill in the brackets, try a tester's first sign-in, BP4)
   - `docs/beta/`: invitation message (short, personal, for X DM and email), a one-page "how to get value in 10 minutes" guide matching the current onboarding, a known-limitations list (what is off in the beta and why, in plain words), a feedback form with 5–7 questions (what they would pay, what they'd miss, what confused them), and a day 1 / day 3 / day 7 check-in message.
   - Only describe what is actually on for testers per docs/flags.md recommendations. No promises about features that are off.
-- [ ] **Day 85: Accessibility pass**
+- [x] **Day 85: Accessibility pass** (done 2026-12-27; never tried in a browser or with a screen reader: owner, 4 checks in docs/reports/day-85.md)
   - Audit the core flow (onboarding, Home, Opportunities, Watchlist, Studio, settings, pricing): form labels, button names, focus order and visible focus, keyboard use, colour contrast of text tokens, `aria-live` for async results, reduced motion.
   - Fix what is code-fixable without changing the design direction. Report a table: issue, screen, fixed / skipped (why).
 - [ ] **Day 86: Performance pass**

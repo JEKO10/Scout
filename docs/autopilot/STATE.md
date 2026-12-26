@@ -1,8 +1,10 @@
 STATUS: CONTINUE
-CURRENT: none (next: Day 77)
-LAST_CYCLE: 2026-12-25, Day 76 done (1b6c790 on autopilot; report docs/reports/day-76.md)
+CURRENT: none (next: Day 78)
+LAST_CYCLE: 2026-12-26, Day 77 done (cb1ae90 on autopilot; report docs/reports/day-77.md)
 
 ## Waiting on owner
+- Day 77, before public launch (G7), not before the beta: Terms section 3 and the Privacy Policy still say invitation-only; look at the open state locally with NEXT_PUBLIC_REGISTRATION_OPEN=true, also at 375px (docs/launch-checklist.md, sections 2–3).
+- Day 77: turn on the Instagram interest button (INSTAGRAM_WAITLIST_ENABLED) already in the beta? (docs/reports/day-77.md, question 3). Not blocking.
 - Day 76: run `npx tsx scripts/scan-secrets.ts` (never run yet) and `npm audit --omit=dev`; apply the two-line redirect patch in app/auth/[path]/page.tsx (docs/reports/day-76.md, questions 1–2). Not blocking, but before launch.
 - Day 76: browser check with the console open before setting CSP_ENFORCED=true; Neon Auth's trusted domains before registration opens (questions 3–4). The second belongs in Day 77's launch checklist.
 - Guard refuses commit paths with `[` or `]` (scripts/autopilot/rules.ts), so Next.js dynamic routes (e.g. app/crm/[id]/page.tsx) can't be committed. Unblocks any item that must edit a dynamic route. See docs/reports/day-66b1.md, question 1.
@@ -28,6 +30,8 @@ LAST_CYCLE: 2026-12-25, Day 76 done (1b6c790 on autopilot; report docs/reports/d
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
+- Day 77: the way in without an invitation is selfServeStep (lib/beta/access.ts, pure) plus enterScout; it writes a beta_grants row with grantedBy "self-serve" and plan null, so every other access check stays the same. Public words that depend on open registration take `open` in lib/site/landing.ts, or betaStage(); never write "private beta" on a public page as a fact. In opengraph-image.tsx a div may hold only one child unless it is flex: the build fails, tests don't see it.
+- Validation order that works: guard build with eslint beside it, then `npm test` with tsc and the day-reviewer beside it. Shell `for` loops need approval.
 - Day 76: a new server action or route must be added to ACTIONS or ROUTES in tests/day76.test.ts (`own(...)` if it takes a row id). A new action that sends something, calls Paddle or adds a row each time needs `withinUserLimit` (services/security/userLimits.ts). A redirect taken from a URL goes through `sameSitePath` (lib/auth/redirect.ts). A new outside host in the browser must be added to lib/security/headers.ts. See docs/security.md.
 - Tests that run real actions or routes: import tests/helpers/session.ts and use signInAs/outcomeOf. Rows in x_accounts outlive a profile: call trackXUser, or the next test file refuses to start.
 - A test must not take "the first row" of a query without an order: that was the day65 failure (fixed on Day 76).

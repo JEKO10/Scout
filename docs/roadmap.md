@@ -70,7 +70,7 @@ Day 66 phases 7–10 (production deploy, internal real-world testing, inviting t
 - [x] **Day 76: Security and production QA (local)** (done 2026-12-25; owner: run the secret scan and `npm audit`, patch `app/auth/[path]/page.tsx`, browser check before enforcing CSP)
   - Authorization tests across every route handler and server action, rate limits, security headers and CSP
   - Report-only scan for committed secrets; list direct dependencies and versions so the owner can run `npm audit` (needs network, owner task)
-- [ ] **Day 77: Public launch readiness (flags off)**
+- [x] **Day 77: Public launch readiness (flags off)** (done 2026-12-26; owner: Terms and Privacy still say invitation-only, browser check of the open state also at 375px)
   - Self-serve registration path behind `NEXT_PUBLIC_REGISTRATION_OPEN`
   - Instagram waitlist button with click tracking (demand signal)
   - `docs/launch-checklist.md`

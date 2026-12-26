@@ -102,6 +102,6 @@ No new product features. Same hard rules. If a part needs a dynamic route (`[` `
   - Make sure `scripts/ops/check-deploy-config.ts` knows every new flag and its required beta value (edit only, do not run against production).
   - Write `docs/flags.md`: one table of every feature flag, default, what it does, whether a click costs money, recommended state for the first 2–3 testers.
   - Write `docs/merge-plan.md`: what merging `autopilot` into `master` brings (commits, migrations, flags), risks, and the exact owner steps. Do not merge.
-- [ ] **Day 82: Owner decision pack**
+- [x] **Day 82: Owner decision pack** (done 2026-12-26; owner: answer in STATE.md "Owner notes", see `docs/owner-decisions.md`)
   - Write `docs/owner-decisions.md`: every open question from STATE.md "Waiting on owner" and the reports, grouped by deadline (before deploy, before first testers, before public launch, later). For each: one-line question, recommended answer with a one-line reason, what happens by default if the owner says nothing. Short enough to finish in 20 minutes.
   - Then shorten STATE.md "Waiting on owner" to a pointer to that document plus the top 5 items.

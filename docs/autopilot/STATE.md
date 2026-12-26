@@ -1,44 +1,22 @@
-STATUS: CONTINUE
-CURRENT: none (next: Day 82)
-LAST_CYCLE: 2026-12-26, Day 81 done (852b77b on autopilot; report docs/reports/day-81.md)
+STATUS: BLOCKED
+CURRENT: none (Day 66c and 66d need G1; P1 needs web access or decision D2)
+LAST_CYCLE: 2026-12-26, Day 82 done (bd81927 on autopilot; report docs/reports/day-82.md)
 
 ## Waiting on owner
-- Day 81, check now: does Vercel make Preview deployments of the `autopilot` branch, and does Preview have production's DATABASE_URL? If so, remove it from Preview: Scout can't tell Preview from production (docs/reports/day-81.md, question 1).
-- Day 81: confirm the flag recommendations for the first testers in docs/flags.md (question 2). Answers many of the "turn it on?" questions below. Needed before the deploy.
-- Day 77, before public launch (G7), not before the beta: Terms section 3 and the Privacy Policy still say invitation-only; look at the open state locally with NEXT_PUBLIC_REGISTRATION_OPEN=true, also at 375px (docs/launch-checklist.md, sections 2–3).
-- Day 77: turn on the Instagram interest button (INSTAGRAM_WAITLIST_ENABLED) already in the beta? (docs/reports/day-77.md, question 3). Not blocking.
-- Day 76: run `npx tsx scripts/scan-secrets.ts` (never run yet) and `npm audit --omit=dev`; apply the two-line redirect patch in app/auth/[path]/page.tsx (docs/reports/day-76.md, questions 1–2). Not blocking, but before launch.
-- Day 76: browser check with the console open before setting CSP_ENFORCED=true; Neon Auth's trusted domains before registration opens (questions 3–4). The second belongs in Day 77's launch checklist.
-- Guard refuses commit paths with `[` or `]` (scripts/autopilot/rules.ts), so Next.js dynamic routes (e.g. app/crm/[id]/page.tsx) can't be committed. Unblocks any item that must edit a dynamic route. See docs/reports/day-66b1.md, question 1.
-- G1: answers to Day 66 questions 1–11 (see docs/reports/day-66.md). Unblocks Day 66c, 66d. Question 7 also decides when LEAD_SCOUT_ENABLED may be turned on.
-- Day 75, before this code is deployed (the new landing copy has no flag): keep the headline "Every morning … replies already written" although in the beta a reply is written on a tap and scans have no set hour? A truer line is proposed (docs/reports/day-75.md, question 1).
-- Day 75: show the founding section (FOUNDING_SECTION_ENABLED) before it has a price? Look at / and /pricing, also at 375px, and at /opengraph-image (questions 2–3). Not blocking.
-- Day 72: check in Vercel that `OPENAI_SCORING_REASONING_EFFORT` is unset or `low` (`default` costs about 70% more per scored post), and in the X console whether searches bill for authors (docs/reports/day-72.md, questions 1–2). Not blocking.
-- Day 72: approve the proposals in docs/cost-model.md section 6 (planning estimates, scoring output cap 5,000), and decide on SHARED_HANDLE_CACHE_ENABLED (needs migration 55) and LIGHT_MODEL_ENABLED (docs/reports/day-72.md, questions 3–5). Not blocking.
-- Day 67: founding plan price, and whether it gives Starter (proposed) or Pro limits; is buying after an invitation expired OK? (docs/reports/day-67.md, questions 1–2). Needed before selling it (G5), not blocking.
-- Day 67: one real Paddle Sandbox run (buy, switch, cancel) with a founding price, plus a 375px look at /pricing and /no-access (question 3). Not blocking.
-- Day 68: look at the first-run checklist and sample mission (Home, last onboarding screen, also at 375px) with FIRST_RUN_GUIDE_ENABLED=true locally, and decide whether to turn it on for the first testers (docs/reports/day-68.md, questions 1–2). Not blocking.
-- Day 69: look at the draft checks (Home, Opportunities, Studio, also at 375px) with CONTENT_QUALITY_GATE_ENABLED=true locally; decide whether to turn them on for testers, and whether X Premium accounts may approve posts over 280 characters (docs/reports/day-69.md, questions 1–3). Not blocking.
-- Day 70: keep STYLE_LEARNING_ENABLED off until a short check with a real model (G3)? Proposed: yes. The privacy page sentence about learning was extended; look at it with Day 66c (docs/reports/day-70.md, questions 1–2). Not blocking.
-- Day 71: try shortcuts, selecting several drafts and undo on Home (also at 375px) with INBOX_SPEED_ENABLED=true locally, and decide whether to turn it on for testers (docs/reports/day-71.md, questions 1–2). Not blocking.
-- Day 73: look at /review and its link on Home (also at 375px) with WEEKLY_REVIEW_ENABLED=true locally, and decide whether to turn it on for testers. Weekly email: wanted, and through which service (G6)? (docs/reports/day-73.md, questions 1–3). Not blocking.
-- P1: Instagram study says don't build it now; agree? To finish P1, allow WebSearch and WebFetch(domain:developers.facebook.com) in .claude/settings.json, or check the first two points of section 9 yourself (docs/reports/day-p1.md, questions 1–2). Not blocking.
-- Day 78: look at "Suggest openings" in /studio (also at 375px) with HOOK_GENERATOR_ENABLED=true locally; a click is a paid call, so only under G3. Keep it off until a short check with a real model? Proposed: yes (docs/reports/day-78.md, questions 1–2). Not blocking.
-- P2: look at "Reuse something you wrote" in /studio (also at 375px) with CONTENT_REPURPOSING_ENABLED=true locally; a click is a paid call, so only under G3. Before turning it on: a Privacy Policy sentence that pasted text goes to OpenAI, with Day 66c? Proposed: yes (docs/reports/day-p2.md, questions 1–3). Not blocking.
-- P3: look at "Script a short video" in /studio (also at 375px) with VIDEO_SCRIPT_ENABLED=true locally; a click is a paid call, so only under G3. Keep it off in the first beta? Proposed: yes (docs/reports/day-p3.md, questions 1–3). Not blocking.
-- P4: agree to keep coordination in code, with no free-form AI agents? Build step A (a button from research brief to draft, no AI cost) and step B (cost per task, needs a migration)? Each needs your approval before autopilot may build it (docs/reports/day-p4.md, questions 1–4).
-- Day 79: look at /pricing with an account that was never invited, and at /automations, /strategy and /autopilot with LEAD_SCOUT_ENABLED=false, also at 375px (docs/reports/day-79.md, question 1). Not blocking.
-- Day 74: look at "Private beta" on /dev/runs with an internal account, also at 375px (docs/reports/day-74.md, question 1). Not blocking.
-- Day 66b3: unsaved draft text stays in localStorage after sign-out (up to 7 days, or until another profile signs in on that browser). OK for beta on shared devices, or shorten? docs/reports/day-66b3.md, question 1. Not blocking.
-- Day 66b3: browser check at 375px of Home long-word wrapping and the "Restore unsaved changes" notice (docs/reports/day-66b3.md, question 2). Not blocking.
-- Day 66b2: pick any of the proposed mitigations for uncertain OpenAI outcomes eating a tester's $4 cap (docs/reports/day-66b2.md, "Predlozi"). Not blocking.
-- Optional: add `LEAD_SCOUT_ENABLED=false` to .env.example (autopilot doesn't touch .env* files).
+Every open question, with a recommended answer and what happens without one, is in **docs/owner-decisions.md** (IDs like A1, AP1). Accept them all in one line under "Owner notes". Top 5:
+
+1. **AP1, today:** does Vercel's Preview of the `autopilot` branch have production's DATABASE_URL? If so, remove it from Preview. Unblocks: a safe backup push.
+2. **AP2, today:** run `npx tsx scripts/scan-secrets.ts` (never run; the history is already on GitHub). Unblocks: the merge.
+3. **G1:** legal details (A8–A11), a look at the consoles (AP6, and AP10 for X compliance, a release blocker) and a Neon Auth dev branch (AP8). Unblocks: Day 66c, Day 66d, the browser review and the deploy.
+4. **A1 and A2:** the landing headline and the flags for the first testers. Unblocks: the deploy (G2).
+5. **B1 and B2:** the budget for real calls (G3; also needed for most of the browser review) and the first 2–3 testers (G4). Unblocks: the beta.
 
 ## Owner notes
-- 2026-12-26: Owner added Track C (Day 79–82) to the roadmap: pre-beta hardening and owner prep, no new features. Continue with Day 79. (Day 79–81 done; Day 82 remains.)
+- 2026-12-26: Owner added Track C (Day 79–82) to the roadmap: pre-beta hardening and owner prep, no new features. Continue with Day 79. (Handled: Day 79–82 done.)
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
+- Day 82: new owner questions go into docs/owner-decisions.md (next free ID in their group, with a recommendation and a default); only the top 5 stay in STATE.md. An owner note accepting recommendations approves the decisions and the small code changes named there, never a gate. Accepted answers that need code: A1 (HERO.title, tests day48 and day75), A5 (docs/cost-model.md section 6, points 3–5), B3 (docs/reports/day-66b2.md, proposals 1 and 4), C4 (draft text only), D4 (only once testers make plans), and after the owner's console check BP1 (docs/cost-model.md section 6, point 2). D8 is an evaluation, only under G3. Add each as a roadmap item first, then do it. Part of Day 66c, beyond its placeholders: A8's public address (CONTACT_EMAIL in lib/site/contact.ts; tests/registration.test.ts expects null today), A12 (Lead Scout in the Terms and the Privacy Policy), A13 (the learning sentence) and A14 (typed text goes to OpenAI).
 - Day 81: a new switch (`=== "true"`) must be added to docs/flags.md and scripts/ops/check-deploy-config.ts, and a new migration to the table in docs/release-runbook.md, or tests/day81.test.ts fails. In flags.md only switches may start a table row with a name in backticks. Commit counts in docs/merge-plan.md are from f1da939 on purpose, with commands for fresh ones.
 - Day 80: tests/zLeftovers.test.ts runs last and fails if any table holds a row outside tests/tools/local-canary.sql (those are deliberate: never delete them). If it fails, fix the file that leaks, or, after a run stopped halfway, delete exactly those rows (tests/README.md). A test file that calls newProfile needs rememberXUsage in before, and grants in tests use grantedBy "tests". SCOUT_TEST_ROW_ORDER and SCOUT_TEST_CLOCK are for tests only: leave them out of docs/flags.md and the deploy config (Day 81). An inline variable before `npm test` needs approval in headless runs.
 - Day 79: never log a raw `error` or `error.message` on the server (a test scans for it). A draft's approval for publishing and its undo both lock the draft row first, in one db.batch (insertPublication, undoDraftDecision): keep that order. Texts that name leads or the CRM take the flag (goalDetail, templateFlow, WITHOUT_LEADS in lib/autopilot). A typed topic or text used as `facts` goes through statedIn. visibleBrief reads researchBrief's wording (TREND_FACT, SUPPORTED): change both together.

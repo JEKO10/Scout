@@ -1,8 +1,10 @@
 STATUS: CONTINUE
-CURRENT: none (next: Day 81)
-LAST_CYCLE: 2026-12-26, Day 80 done (2901d7c on autopilot; report docs/reports/day-80.md)
+CURRENT: none (next: Day 82)
+LAST_CYCLE: 2026-12-26, Day 81 done (852b77b on autopilot; report docs/reports/day-81.md)
 
 ## Waiting on owner
+- Day 81, check now: does Vercel make Preview deployments of the `autopilot` branch, and does Preview have production's DATABASE_URL? If so, remove it from Preview: Scout can't tell Preview from production (docs/reports/day-81.md, question 1).
+- Day 81: confirm the flag recommendations for the first testers in docs/flags.md (question 2). Answers many of the "turn it on?" questions below. Needed before the deploy.
 - Day 77, before public launch (G7), not before the beta: Terms section 3 and the Privacy Policy still say invitation-only; look at the open state locally with NEXT_PUBLIC_REGISTRATION_OPEN=true, also at 375px (docs/launch-checklist.md, sections 2–3).
 - Day 77: turn on the Instagram interest button (INSTAGRAM_WAITLIST_ENABLED) already in the beta? (docs/reports/day-77.md, question 3). Not blocking.
 - Day 76: run `npx tsx scripts/scan-secrets.ts` (never run yet) and `npm audit --omit=dev`; apply the two-line redirect patch in app/auth/[path]/page.tsx (docs/reports/day-76.md, questions 1–2). Not blocking, but before launch.
@@ -33,10 +35,11 @@ LAST_CYCLE: 2026-12-26, Day 80 done (2901d7c on autopilot; report docs/reports/d
 - Optional: add `LEAD_SCOUT_ENABLED=false` to .env.example (autopilot doesn't touch .env* files).
 
 ## Owner notes
-- 2026-12-26: Owner added Track C (Day 79–82) to the roadmap: pre-beta hardening and owner prep, no new features. Continue with Day 79. (Day 79 and 80 done; Day 81–82 remain.)
+- 2026-12-26: Owner added Track C (Day 79–82) to the roadmap: pre-beta hardening and owner prep, no new features. Continue with Day 79. (Day 79–81 done; Day 82 remains.)
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
+- Day 81: a new switch (`=== "true"`) must be added to docs/flags.md and scripts/ops/check-deploy-config.ts, and a new migration to the table in docs/release-runbook.md, or tests/day81.test.ts fails. In flags.md only switches may start a table row with a name in backticks. Commit counts in docs/merge-plan.md are from f1da939 on purpose, with commands for fresh ones.
 - Day 80: tests/zLeftovers.test.ts runs last and fails if any table holds a row outside tests/tools/local-canary.sql (those are deliberate: never delete them). If it fails, fix the file that leaks, or, after a run stopped halfway, delete exactly those rows (tests/README.md). A test file that calls newProfile needs rememberXUsage in before, and grants in tests use grantedBy "tests". SCOUT_TEST_ROW_ORDER and SCOUT_TEST_CLOCK are for tests only: leave them out of docs/flags.md and the deploy config (Day 81). An inline variable before `npm test` needs approval in headless runs.
 - Day 79: never log a raw `error` or `error.message` on the server (a test scans for it). A draft's approval for publishing and its undo both lock the draft row first, in one db.batch (insertPublication, undoDraftDecision): keep that order. Texts that name leads or the CRM take the flag (goalDetail, templateFlow, WITHOUT_LEADS in lib/autopilot). A typed topic or text used as `facts` goes through statedIn. visibleBrief reads researchBrief's wording (TREND_FACT, SUPPORTED): change both together.
 - P4 is a document only. Its steps A, B and C are not roadmap items: build none of them before the owner approves it.

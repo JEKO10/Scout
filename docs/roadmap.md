@@ -97,7 +97,7 @@ No new product features. Same hard rules. If a part needs a dynamic route (`[` `
   - Find tests that take "the first row" without an order, depend on the real clock, or share rows between files (the Day 62.5.1 and day65 failure types) and fix them.
   - Add behaviour tests for gated actions that only have service-level tests (e.g. startLeadReplyAction, leadOpenedAction).
   - Run the full suite three times in a row; report any flaky test.
-- [ ] **Day 81: Release candidate prep**
+- [x] **Day 81: Release candidate prep** (done 2026-12-26; nothing merged or deployed; owner: check Vercel Preview's database, confirm the flag recommendations)
   - Update `docs/release-runbook.md` for everything added since Day 66: every new migration, env variable and flag, in deploy order.
   - Make sure `scripts/ops/check-deploy-config.ts` knows every new flag and its required beta value (edit only, do not run against production).
   - Write `docs/flags.md`: one table of every feature flag, default, what it does, whether a click costs money, recommended state for the first 2–3 testers.

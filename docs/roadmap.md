@@ -74,7 +74,7 @@ Day 66 phases 7–10 (production deploy, internal real-world testing, inviting t
   - Self-serve registration path behind `NEXT_PUBLIC_REGISTRATION_OPEN`
   - Instagram waitlist button with click tracking (demand signal)
   - `docs/launch-checklist.md`
-- [ ] **Day 78: Trend-to-Content and Hook Generator** (flag off)
+- [x] **Day 78: Trend-to-Content and Hook Generator** (flag off; done 2026-12-26; browser check, also at 375px: owner; quality with a real model unverified: G3)
   - Reuse existing Trend Intelligence; only data allowed during beta (no historical aggregates while `TREND_HISTORY_ENABLED` is off)
 
 ## Parking lot (only when Track A/B items are done or blocked)

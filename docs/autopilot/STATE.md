@@ -1,6 +1,6 @@
 STATUS: CONTINUE
-CURRENT: none (next: Day 78)
-LAST_CYCLE: 2026-12-26, Day 77 done (cb1ae90 on autopilot; report docs/reports/day-77.md)
+CURRENT: none (next: P1, Instagram feasibility research, docs only)
+LAST_CYCLE: 2026-12-26, Day 78 done (f51a2f6 on autopilot; report docs/reports/day-78.md)
 
 ## Waiting on owner
 - Day 77, before public launch (G7), not before the beta: Terms section 3 and the Privacy Policy still say invitation-only; look at the open state locally with NEXT_PUBLIC_REGISTRATION_OPEN=true, also at 375px (docs/launch-checklist.md, sections 2–3).
@@ -20,6 +20,7 @@ LAST_CYCLE: 2026-12-26, Day 77 done (cb1ae90 on autopilot; report docs/reports/d
 - Day 70: keep STYLE_LEARNING_ENABLED off until a short check with a real model (G3)? Proposed: yes. The privacy page sentence about learning was extended; look at it with Day 66c (docs/reports/day-70.md, questions 1–2). Not blocking.
 - Day 71: try shortcuts, selecting several drafts and undo on Home (also at 375px) with INBOX_SPEED_ENABLED=true locally, and decide whether to turn it on for testers (docs/reports/day-71.md, questions 1–2). Not blocking.
 - Day 73: look at /review and its link on Home (also at 375px) with WEEKLY_REVIEW_ENABLED=true locally, and decide whether to turn it on for testers. Weekly email: wanted, and through which service (G6)? (docs/reports/day-73.md, questions 1–3). Not blocking.
+- Day 78: look at "Suggest openings" in /studio (also at 375px) with HOOK_GENERATOR_ENABLED=true locally; a click is a paid call, so only under G3. Keep it off until a short check with a real model? Proposed: yes (docs/reports/day-78.md, questions 1–2). Not blocking.
 - Day 74: look at "Private beta" on /dev/runs with an internal account, also at 375px (docs/reports/day-74.md, question 1). Not blocking.
 - Day 66b3: unsaved draft text stays in localStorage after sign-out (up to 7 days, or until another profile signs in on that browser). OK for beta on shared devices, or shorten? docs/reports/day-66b3.md, question 1. Not blocking.
 - Day 66b3: browser check at 375px of Home long-word wrapping and the "Restore unsaved changes" notice (docs/reports/day-66b3.md, question 2). Not blocking.
@@ -30,6 +31,8 @@ LAST_CYCLE: 2026-12-26, Day 77 done (cb1ae90 on autopilot; report docs/reports/d
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
+- Track A and B have nothing left without a gate: only the parking lot (P1–P4) is unblocked. P1 and P4 are documents only.
+- Day 78: openings come from a fixed style list and are screened in lib/content/hooks.ts (pure); services/content/hooks.ts makes the one paid call, recorded as content_ideas. A picked opening is `idea.keepHook` in the draft's stored idea: writePosts then ignores any pattern. Never add trend history or competitor patterns to that prompt.
 - Day 77: the way in without an invitation is selfServeStep (lib/beta/access.ts, pure) plus enterScout; it writes a beta_grants row with grantedBy "self-serve" and plan null, so every other access check stays the same. Public words that depend on open registration take `open` in lib/site/landing.ts, or betaStage(); never write "private beta" on a public page as a fact. In opengraph-image.tsx a div may hold only one child unless it is flex: the build fails, tests don't see it.
 - Validation order that works: guard build with eslint beside it, then `npm test` with tsc and the day-reviewer beside it. Shell `for` loops need approval.
 - Day 76: a new server action or route must be added to ACTIONS or ROUTES in tests/day76.test.ts (`own(...)` if it takes a row id). A new action that sends something, calls Paddle or adds a row each time needs `withinUserLimit` (services/security/userLimits.ts). A redirect taken from a URL goes through `sameSitePath` (lib/auth/redirect.ts). A new outside host in the browser must be added to lib/security/headers.ts. See docs/security.md.

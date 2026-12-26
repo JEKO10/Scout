@@ -85,3 +85,23 @@ Local only, behind flags that are off, no external API calls.
 - [x] **P2: Content Repurposing** prototype (flag off; done 2026-12-26; browser check, also at 375px, and a privacy sentence before turning it on: owner; quality with a real model unverified: G3)
 - [x] **P3: Video Script and Storyboard Studio** prototype (flag off; done 2026-12-26; words only, nothing stored; browser check, also at 375px, and a privacy sentence before turning it on: owner; quality with a real model unverified: G3)
 - [x] **P4: Multi-agent coordination** design doc only (`docs/research/multi-agent.md`; done 2026-12-26, recommendation: keep coordination in code, no free-form agents), including cost impact. Implementation needs owner approval: steps A, B and C in the document.
+
+## Track C: Pre-beta hardening and owner prep (added 2026-12-26 by the owner)
+
+No new product features. Same hard rules. If a part needs a dynamic route (`[` `]` in the path, which the guard can't commit yet), skip that part and list it for the owner.
+
+- [ ] **Day 79: Leftovers sweep**
+  - Go through the "Rizici i ograničenja" and unfixed reviewer P2/P3 notes in every report from day-66b1 to day-p4. Fix each one that is code-fixable without an owner decision (e.g. Day 67 /pricing leftovers for paused and expired accounts, Day 66b1 help texts that still advertise Lead Scout while it is off, visibleBrief keeping a step that names a deleted trend, RepurposeContent missing unstable_rethrow).
+  - Report a table: item, source report, fixed / skipped (why).
+- [ ] **Day 80: Test suite hardening**
+  - Find tests that take "the first row" without an order, depend on the real clock, or share rows between files (the Day 62.5.1 and day65 failure types) and fix them.
+  - Add behaviour tests for gated actions that only have service-level tests (e.g. startLeadReplyAction, leadOpenedAction).
+  - Run the full suite three times in a row; report any flaky test.
+- [ ] **Day 81: Release candidate prep**
+  - Update `docs/release-runbook.md` for everything added since Day 66: every new migration, env variable and flag, in deploy order.
+  - Make sure `scripts/ops/check-deploy-config.ts` knows every new flag and its required beta value (edit only, do not run against production).
+  - Write `docs/flags.md`: one table of every feature flag, default, what it does, whether a click costs money, recommended state for the first 2–3 testers.
+  - Write `docs/merge-plan.md`: what merging `autopilot` into `master` brings (commits, migrations, flags), risks, and the exact owner steps. Do not merge.
+- [ ] **Day 82: Owner decision pack**
+  - Write `docs/owner-decisions.md`: every open question from STATE.md "Waiting on owner" and the reports, grouped by deadline (before deploy, before first testers, before public launch, later). For each: one-line question, recommended answer with a one-line reason, what happens by default if the owner says nothing. Short enough to finish in 20 minutes.
+  - Then shorten STATE.md "Waiting on owner" to a pointer to that document plus the top 5 items.

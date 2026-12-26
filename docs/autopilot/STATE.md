@@ -1,5 +1,5 @@
-STATUS: BLOCKED
-CURRENT: none (nothing left without an owner gate or answer; G1 unblocks the most: Day 66c and 66d)
+STATUS: CONTINUE
+CURRENT: Day 79
 LAST_CYCLE: 2026-12-26, P4 done (cfdeb6b on autopilot, design document; report docs/reports/day-p4.md)
 
 ## Waiting on owner
@@ -32,9 +32,11 @@ LAST_CYCLE: 2026-12-26, P4 done (cfdeb6b on autopilot, design document; report d
 - Optional: add `LEAD_SCOUT_ENABLED=false` to .env.example (autopilot doesn't touch .env* files).
 
 ## Owner notes
+- 2026-12-26: Owner added Track C (Day 79–82) to the roadmap: pre-beta hardening and owner prep, no new features. Continue with Day 79.
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
+- Uncommitted changes to docs/roadmap.md and docs/autopilot/STATE.md at the start of the next cycle are the owner's (Track C, 2026-12-26). They are expected: commit them with the guard first ("Owner: add Track C to roadmap"), then start Day 79.
 - P4 is a document only. Its steps A, B and C are not roadmap items: build none of them before the owner approves it. Known and not fixed: visibleBrief (lib/autopilot/tasks.ts) keeps a next step that names a deleted trend.
 - P3: timing, checks and the copied text are pure in lib/content/video.ts, the paid call is in services/content/video.ts (recorded as content_generation, 1,800 output tokens with reasoning included). Nothing is stored; saving scripts would need a table, never content_drafts (those can be posted to X). A client form whose result exists only on screen catches a failed action with unstable_rethrow first (VideoScriptStudio.tsx; RepurposeContent.tsx doesn't yet).
 - P2: rules are pure in lib/content/repurpose.ts, the paid call is in services/content/repurpose.ts (recorded as content_generation). Pasted text is never stored; a draft keeps its point as idea.hook, idea.description and topic (hook and topic must stay equal, or the quality gate takes AI words for the user's). Captions are never saved. A form that picks a row from a list the server refreshes must derive the choice from the current list (pickedDraft).- Headless runs refuse `&`/`wait` in one command: run lint, tsc and build as separate parallel calls.

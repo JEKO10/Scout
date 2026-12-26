@@ -83,5 +83,5 @@ Local only, behind flags that are off, no external API calls.
 
 - [~] **P1: Instagram feasibility research** (docs only; written 2026-12-26, recommendation: don't build now; Meta facts not checked online, waits for web access or the owner, don't pick again until then): Graph API permissions, App Review, what is accessible for own vs others' accounts, rate limits, cost. Recommendation in `docs/research/instagram.md`. No Meta app creation, no code calling Meta.
 - [x] **P2: Content Repurposing** prototype (flag off; done 2026-12-26; browser check, also at 375px, and a privacy sentence before turning it on: owner; quality with a real model unverified: G3)
-- [ ] **P3: Video Script and Storyboard Studio** prototype (flag off)
+- [x] **P3: Video Script and Storyboard Studio** prototype (flag off; done 2026-12-26; words only, nothing stored; browser check, also at 375px, and a privacy sentence before turning it on: owner; quality with a real model unverified: G3)
 - [ ] **P4: Multi-agent coordination** design doc only (`docs/research/multi-agent.md`), including cost impact. Implementation needs owner approval.

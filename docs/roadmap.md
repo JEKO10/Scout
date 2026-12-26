@@ -93,7 +93,7 @@ No new product features. Same hard rules. If a part needs a dynamic route (`[` `
 - [x] **Day 79: Leftovers sweep** (done 2026-12-26; browser check, also at 375px: owner)
   - Go through the "Rizici i ograničenja" and unfixed reviewer P2/P3 notes in every report from day-66b1 to day-p4. Fix each one that is code-fixable without an owner decision (e.g. Day 67 /pricing leftovers for paused and expired accounts, Day 66b1 help texts that still advertise Lead Scout while it is off, visibleBrief keeping a step that names a deleted trend, RepurposeContent missing unstable_rethrow).
   - Report a table: item, source report, fixed / skipped (why).
-- [ ] **Day 80: Test suite hardening**
+- [x] **Day 80: Test suite hardening**
   - Find tests that take "the first row" without an order, depend on the real clock, or share rows between files (the Day 62.5.1 and day65 failure types) and fix them.
   - Add behaviour tests for gated actions that only have service-level tests (e.g. startLeadReplyAction, leadOpenedAction).
   - Run the full suite three times in a row; report any flaky test.

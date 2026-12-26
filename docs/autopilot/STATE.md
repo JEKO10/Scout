@@ -1,6 +1,6 @@
 STATUS: CONTINUE
-CURRENT: none (next: Day 80)
-LAST_CYCLE: 2026-12-26, Day 79 done (3dc3a42 on autopilot; report docs/reports/day-79.md)
+CURRENT: none (next: Day 81)
+LAST_CYCLE: 2026-12-26, Day 80 done (2901d7c on autopilot; report docs/reports/day-80.md)
 
 ## Waiting on owner
 - Day 77, before public launch (G7), not before the beta: Terms section 3 and the Privacy Policy still say invitation-only; look at the open state locally with NEXT_PUBLIC_REGISTRATION_OPEN=true, also at 375px (docs/launch-checklist.md, sections 2–3).
@@ -33,12 +33,12 @@ LAST_CYCLE: 2026-12-26, Day 79 done (3dc3a42 on autopilot; report docs/reports/d
 - Optional: add `LEAD_SCOUT_ENABLED=false` to .env.example (autopilot doesn't touch .env* files).
 
 ## Owner notes
-- 2026-12-26: Owner added Track C (Day 79–82) to the roadmap: pre-beta hardening and owner prep, no new features. Continue with Day 79. (Day 79 done; Day 80–82 remain.)
+- 2026-12-26: Owner added Track C (Day 79–82) to the roadmap: pre-beta hardening and owner prep, no new features. Continue with Day 79. (Day 79 and 80 done; Day 81–82 remain.)
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
+- Day 80: tests/zLeftovers.test.ts runs last and fails if any table holds a row outside tests/tools/local-canary.sql (those are deliberate: never delete them). If it fails, fix the file that leaks, or, after a run stopped halfway, delete exactly those rows (tests/README.md). A test file that calls newProfile needs rememberXUsage in before, and grants in tests use grantedBy "tests". SCOUT_TEST_ROW_ORDER and SCOUT_TEST_CLOCK are for tests only: leave them out of docs/flags.md and the deploy config (Day 81). An inline variable before `npm test` needs approval in headless runs.
 - Day 79: never log a raw `error` or `error.message` on the server (a test scans for it). A draft's approval for publishing and its undo both lock the draft row first, in one db.batch (insertPublication, undoDraftDecision): keep that order. Texts that name leads or the CRM take the flag (goalDetail, templateFlow, WITHOUT_LEADS in lib/autopilot). A typed topic or text used as `facts` goes through statedIn. visibleBrief reads researchBrief's wording (TREND_FACT, SUPPORTED): change both together.
-- For Day 80: besides startLeadReplyAction and leadOpenedAction, the first_useful_recommendation events in Save (Opportunities) and "Reply on X" are only checked by reading source (docs/reports/day-68.md).
 - P4 is a document only. Its steps A, B and C are not roadmap items: build none of them before the owner approves it.
 - P3: timing, checks and the copied text are pure in lib/content/video.ts, the paid call is in services/content/video.ts (recorded as content_generation, 1,800 output tokens with reasoning included). Nothing is stored; saving scripts would need a table, never content_drafts (those can be posted to X). A client form whose result exists only on screen catches a failed action with unstable_rethrow first (VideoScriptStudio.tsx, RepurposeContent.tsx).
 - P2: rules are pure in lib/content/repurpose.ts, the paid call is in services/content/repurpose.ts (recorded as content_generation). Pasted text is never stored; a draft keeps its point as idea.hook, idea.description and topic (hook and topic must stay equal, or the quality gate takes AI words for the user's). Captions are never saved. A form that picks a row from a list the server refreshes must derive the choice from the current list (pickedDraft).- Headless runs refuse `&`/`wait` in one command: run lint, tsc and build as separate parallel calls.

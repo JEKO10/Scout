@@ -6,7 +6,7 @@
 import "./setup/env";
 
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { after, before, test } from "node:test";
 
 import { and, eq } from "drizzle-orm";
 
@@ -25,8 +25,9 @@ import {
 } from "@/lib/content/calendar";
 import { noteMissedPlans, planDraft, savePublishedUrl, setArchived, unplanDraft } from "@/services/content/calendar";
 
-import { cleanup, newProfile } from "./helpers/db";
+import { cleanup, newProfile, rememberXUsage } from "./helpers/db";
 
+before(rememberXUsage);
 after(cleanup);
 
 const draftFor = (profileId: string, status: "draft" | "ready" = "ready") =>

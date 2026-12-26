@@ -6,7 +6,9 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { config, parse } from "dotenv";
 
+import { startClockAt } from "./clock";
 import { pickTestDatabaseUrl, shellAppUrl, testDatabaseProblem } from "./dbGuard";
+import { reverseUnorderedRows } from "./rowOrder";
 
 process.env.SCOUT_TEST_MODE = "true";
 process.env.X_BEARER_TOKEN = "test-token";
@@ -60,3 +62,7 @@ if (testDatabaseUrl) {
   process.env.DATABASE_URL = testDatabaseUrl;
   process.env.SCOUT_TESTS_ISOLATED_DB = "true";
 }
+// Day 80: SCOUT_TEST_ROW_ORDER=reversed npm test finds hidden "first row" assumptions
+if (process.env.SCOUT_TEST_ROW_ORDER === "reversed") reverseUnorderedRows();
+// Day 80: SCOUT_TEST_CLOCK=2027-01-01T00:20:00Z npm test finds tests that only pass at some hours
+if (process.env.SCOUT_TEST_CLOCK) startClockAt(process.env.SCOUT_TEST_CLOCK);

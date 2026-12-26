@@ -29,6 +29,7 @@ import { TOO_MANY, USER_LIMITS, type UserLimit, withinUserLimit } from "@/servic
 import { cleanup, getProfile, newProfile, rememberXUsage, trackXUser } from "./helpers/db";
 import { automation, autopilotPlan, draft, lead, onPlan, opportunity, peer, PRIVATE_MARKER, trend, watchSomeone, xConnection } from "./helpers/fixtures";
 import { ai, installMocks, nextId, slack, x } from "./helpers/mocks";
+import { ownedTables, rowsOf } from "./helpers/rows";
 import { outcomeOf, sentVerifications, signInAs, userOf } from "./helpers/session";
 
 const HOUR = 3_600_000;
@@ -372,24 +373,6 @@ before(async () => {
 
 const call = (name: string, args: unknown[]) => outcomeOf(() => actions.get(name)!(...args));
 
-/** Every row a profile owns, as text, by table */
-let ownedBy: { table: string; where: string }[] | undefined;
-async function rowsOf(profileId: string): Promise<Map<string, string[]>> {
-  ownedBy ??= [
-    ...(await db.execute<{ table: string }>(sql`select table_name as "table" from information_schema.columns where table_schema = 'public' and column_name = 'profileId' order by 1`)).rows.map(({ table }) => ({ table, where: `"profileId" = '%'` })),
-    { table: "profiles", where: `"id" = '%'` },
-    { table: "posts", where: `"socialAccountId" in (select "id" from "social_accounts" where "profileId" = '%')` },
-    { table: "replies", where: `"opportunityId" in (select "id" from "opportunities" where "profileId" = '%')` },
-    { table: "eval_results", where: `"runId" in (select "id" from "eval_runs" where "profileId" = '%')` },
-    { table: "peer_post_stats", where: `"peerId" in (select "id" from "growth_peers" where "profileId" = '%')` },
-  ];
-  assert.match(profileId, /^[0-9a-f-]{36}$/);
-  const union = ownedBy.map(({ table, where }) => `select '${table}' as "table", t::text as "row" from "${table}" t where ${where.replace("%", profileId)}`).join(" union all ");
-  const found = new Map<string, string[]>();
-  for (const { table, row } of (await db.execute<{ table: string; row: string }>(sql.raw(`${union} order by 1, 2`))).rows) found.set(table, [...(found.get(table) ?? []), row]);
-  return found;
-}
-
 const noPaidCalls = (when: string) => assert.deepEqual([ai.calls, x.calls, slack.calls, sentVerifications], [[], [], [], []], when);
 
 // ---- Actions ------------------------------------------------------------------------------
@@ -397,10 +380,10 @@ const noPaidCalls = (when: string) => assert.deepEqual([ai.calls, x.calls, slack
 test("every exported server action is listed here, and every table is either owned by a profile or known", async () => {
   assert.deepEqual([...actions.keys()].sort(), Object.keys(ACTIONS).sort());
   const tables = (await db.execute<{ table: string }>(sql`select table_name as "table" from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`)).rows.map((r) => r.table);
-  await rowsOf(randomUUID());
+  const owned = await ownedTables();
   // Shared caches, daily counters and what exists before a profile: no action returns their rows by id
   const shared = ["x_api_usage", "x_accounts", "x_posts", "x_handle_cache", "x_compliance_jobs", "ai_daily_spend", "beta_requests", "beta_grants", "public_rate_limits"];
-  assert.deepEqual(tables.filter((table) => !shared.includes(table) && !ownedBy!.some((owned) => owned.table === table)), []);
+  assert.deepEqual(tables.filter((table) => !shared.includes(table) && !owned.some((of) => of.table === table)), []);
 });
 
 test("signed out: every action sends the visitor to sign-in, before any paid call", async () => {

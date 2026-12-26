@@ -15,7 +15,7 @@ import { CONNECT_FAILURE_CODES, outcomeOfNetworkError, outcomeOfResponse, REJECT
 import { estimateCostUsd } from "@/lib/ai/pricing";
 import { ceilMicros, monthKey, spendAs, toMicros } from "@/lib/billing/spend";
 
-import { cleanup, newProfile } from "./helpers/db";
+import { cleanup, newProfile, rememberXUsage } from "./helpers/db";
 import { installMocks } from "./helpers/mocks";
 
 const MODEL = "gpt-5.5";
@@ -27,7 +27,8 @@ let mocked: typeof fetch;
 let handler: Handler | null = null;
 let requests: string[] = [];
 
-before(() => {
+before(async () => {
+  await rememberXUsage();
   installMocks();
   mocked = globalThis.fetch;
   // OpenAI answers come from the current test's handler; everything else goes to the shared mocks

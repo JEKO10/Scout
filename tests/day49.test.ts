@@ -24,6 +24,7 @@ import {
   scanLine,
   selectPriorities,
 } from "@/lib/briefing/briefing";
+import { zonedTimeToUtc } from "@/lib/content/calendar";
 import type { InboxItem } from "@/lib/inbox/types";
 import { loadDailyBriefing } from "@/services/briefing/dailyBriefing";
 import { actOnItem, loadInbox } from "@/services/inbox/inbox";
@@ -493,9 +494,10 @@ test("across local midnight: yesterday's progress stays yesterday's; today start
   const profile = await getProfile(me.id);
   assert.ok((await actOnItem(profile, `draft:${draft.id}`, "approve")).ok);
   ai.calls.length = 0;
-  // One minute after the next local midnight
+  // One minute past the next local midnight, by the calendar: a day the clocks change isn't 24 hours long
   const local = (await briefingFor(me.id, late)).inbox.local;
-  const nextMidnight = new Date(local.midnight.getTime() + 24 * HOUR + 60_000);
+  const nextDay = new Date(Date.parse(local.date) + 24 * HOUR).toISOString().slice(0, 10);
+  const nextMidnight = zonedTimeToUtc(nextDay, "00:01", "Europe/Belgrade")!;
   const tomorrow = (await briefingFor(me.id, nextMidnight)).briefing;
   assert.equal(today.priorities.length, 2);
   assert.deepEqual(tomorrow.priorities.map((p) => p.key), [`opportunity:${opp.id}`], "the approved post isn't carried over");

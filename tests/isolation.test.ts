@@ -335,6 +335,18 @@ test("static: global workers in tests are scoped (automations by profile, retent
   assert.deepEqual(problems, []);
 });
 
+test("static: a file that creates profiles snapshots the daily counters, and marks its grants so cleanup finds them (Day 80)", () => {
+  const problems: string[] = [];
+  for (const { file, text } of testSources()) {
+    if (!file.endsWith(".test.ts") || file === "tests/isolation.test.ts") continue;
+    if (/\bnewProfile\(/.test(text) && !/rememberXUsage\(\)|before\(rememberXUsage\)/.test(text)) problems.push(`${file}: newProfile without rememberXUsage in before (its counters stay behind)`);
+    for (const [, mark] of text.matchAll(/\bgrantedBy: "([^"]*)"/g)) {
+      if (mark !== "tests") problems.push(`${file}: grantedBy "${mark}" (cleanup deletes "tests")`);
+    }
+  }
+  assert.deepEqual(problems, []);
+});
+
 test("workers: the automation profile filter: undefined = every profile, [] = none (never unrestricted), [id] = only that profile", async () => {
   const a = await newProfile();
   const b = await newProfile();

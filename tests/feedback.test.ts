@@ -3,7 +3,7 @@
 import "./setup/env";
 
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { after, before, test } from "node:test";
 
 import { and, eq } from "drizzle-orm";
 
@@ -11,8 +11,9 @@ import db from "@/db";
 import * as s from "@/db/schema";
 import { submitFeedback } from "@/services/feedback/submit";
 
-import { cleanup, newProfile } from "./helpers/db";
+import { cleanup, newProfile, rememberXUsage } from "./helpers/db";
 
+before(rememberXUsage);
 after(cleanup);
 
 test("feedback is stored for its user, validated and rate limited", async () => {

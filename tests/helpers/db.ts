@@ -36,7 +36,19 @@ let countersBefore: DailyCounters | undefined;
  */
 let anonymousEventsBefore: { since: Date; ids: Set<string> } | undefined;
 
+/**
+ * Day 80: daily limits, daily counters and "today" change at UTC midnight. A
+ * file about to start in the day's last moments waits for the new day, so its
+ * tests don't begin in one day and end in the next.
+ */
+const LAST_MOMENTS_MS = 90_000;
+async function outOfTheDaysLastMoments() {
+  const left = 86_400_000 - (Date.now() % 86_400_000);
+  if (left < LAST_MOMENTS_MS) await new Promise((resolve) => setTimeout(resolve, left + 1_000));
+}
+
 export async function rememberXUsage() {
+  await outOfTheDaysLastMoments();
   await assertNoRealScheduledWork();
   const [{ since, dayAgo }] = (
     await db.execute<{ since: string; dayAgo: string }>(sql`select ((now() at time zone 'utc')::date - 1)::text as since, (now() - interval '1 day')::text as "dayAgo"`)

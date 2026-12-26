@@ -118,6 +118,32 @@ Never: `TRUNCATE`, `DROP`, a `delete`/`update` without `.where`, or a filter
 that could match rows the file didn't create (`isolation.test.ts` checks the
 sources for this).
 
+`zLeftovers.test.ts` runs last (files run in alphabetical order) and fails if any
+table still holds a row that isn't from `tests/tools/local-canary.sql`. Either a
+file doesn't clean up after itself (fix the file: usually a missing
+`rememberXUsage()`, `trackXUser()` or `trackProfile()`), or an earlier run was
+stopped halfway. In the second case look at the rows, then delete exactly those,
+by their `test-` ids or their day. Never empty a table.
+
+## Row order and the clock (Day 80)
+
+A query without `order by` may return its rows in any order, and "today" changes
+at UTC midnight. Two switches, off by default, run the suite under both:
+
+| Variable | Effect |
+| --- | --- |
+| `SCOUT_TEST_ROW_ORDER=reversed` | rows of every query without an outer `order by` arrive in reverse (`tests/setup/rowOrder.ts`) |
+| `SCOUT_TEST_CLOCK=2027-01-01T00:20Z` | every file starts at that moment, in JavaScript and in SQL's `now()` (`tests/setup/clock.ts`) |
+
+```sh
+SCOUT_TEST_ROW_ORDER=reversed SCOUT_TEST_CLOCK=2027-10-30T22:30Z npm test
+```
+
+Moments worth trying: just after UTC midnight, the turn of a month or year, and a
+night the clocks change. The row-order switch doesn't see `limit` without
+`order by`, or ties inside an `order by`. A file that would start in the last 90
+seconds of the UTC day waits for the new day (`rememberXUsage()`).
+
 ## Global workers
 
 Some services act on every profile in the database. Tests keep them away from

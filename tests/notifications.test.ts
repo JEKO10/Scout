@@ -351,7 +351,8 @@ test("8: the daily limit holds under concurrency; the freshest get the slots", a
 
 test("9: quiet hours keep Slack silent but the bell still gets it", async () => {
   const hour = new Date().getUTCHours();
-  const { profile, teamId } = await slackUser({ quietHoursStart: hour, quietHoursEnd: (hour + 1) % 24 });
+  // Two hours, in case the hour turns while the test runs
+  const { profile, teamId } = await slackUser({ quietHoursStart: hour, quietHoursEnd: (hour + 2) % 24 });
   const { run } = await runWith(profile.id, [{ score: 95 }]);
   const queued = await queueRunNotifications(profile.id, run.id);
   assert.deepEqual(queued.slackSuppressed, { quiet_hours: 1 });

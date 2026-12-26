@@ -252,7 +252,7 @@ test("micro-USD: conversion rounds once, sums exactly, and matches the SQL backf
   assert.equal(ceilMicros(0.015), 15_000, "a price that is exact in micros isn't rounded up");
   assert.equal(fromMicros(Array.from({ length: 1000 }, () => toMicros(0.1)).reduce((a, b) => a + b, 0)), 100);
   const samples = [0.012345678, 0.0000004, 0.0000005, 0.555, 1.23456789, 0.05625, 1e-9];
-  const result = await db.execute<{ v: string }>(sql`select round((v * 1000000)::numeric)::bigint::text as v from unnest(${`{${samples.join(",")}}`}::float8[]) as v`);
+  const result = await db.execute<{ v: string }>(sql`select round((v * 1000000)::numeric)::bigint::text as v from unnest(${`{${samples.join(",")}}`}::float8[]) with ordinality as sample(v, position) order by position`);
   assert.deepEqual(result.rows.map((r) => Number(r.v)), samples.map(toMicros), "the migration's rounding = the app's");
   // Rows written before the migration (costUsd only) count the same
   const me = await newProfile();

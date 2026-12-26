@@ -16,11 +16,14 @@ import * as s from "@/db/schema";
 import { activation, blockerOf, cohorts, isQuiet, lastSeen, retention, type TesterRow, topBlockers } from "@/lib/beta/overview";
 import { extendGrant, revokeAccess } from "@/services/beta/grants";
 
-import { cleanup, newProfile } from "./helpers/db";
+import { cleanup, newProfile, rememberXUsage } from "./helpers/db";
 import { watchSomeone } from "./helpers/fixtures";
 import { installMocks } from "./helpers/mocks";
 
-before(() => installMocks());
+before(async () => {
+  installMocks();
+  await rememberXUsage();
+});
 after(cleanup);
 
 const DAY = 86_400_000;
@@ -199,7 +202,7 @@ test("invitation counts: a paying tester is active, and an extended invitation i
   await db.update(s.profilesTable).set({ plan: "pro" }).where(eq(s.profilesTable.id, p.id));
   assert.deepEqual(await change(), [0, 1, 0, 0]);
   const [grant] = await db.select().from(s.betaGrantsTable).where(eq(s.betaGrantsTable.userId, p.userId));
-  assert.ok((await extendGrant(grant.id, { days: 7, grantedBy: "test" })).ok);
+  assert.ok((await extendGrant(grant.id, { days: 7, grantedBy: "tests" })).ok);
   assert.deepEqual(await change(), [0, 1, 0, 0]);
   const open = (await getOpenGrant(p.userId))!;
   assert.ok((await revokeAccess(open.id, { reason: "test" })).ok);

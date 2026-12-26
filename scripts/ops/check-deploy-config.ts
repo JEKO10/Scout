@@ -71,6 +71,9 @@ if (env.HOOK_GENERATOR_ENABLED === "true") console.log("note  HOOK_GENERATOR_ENA
 // P2: the same
 if (env.CONTENT_REPURPOSING_ENABLED === "true") console.log("note  CONTENT_REPURPOSING_ENABLED is on: each click on \"Rework it\" is a paid OpenAI call from the user's writing budget");
 
+// P3: the same
+if (env.VIDEO_SCRIPT_ENABLED === "true") console.log("note  VIDEO_SCRIPT_ENABLED is on: each click on \"Write the script\" is a paid OpenAI call from the user's writing budget");
+
 // Day 75: only words on the landing page, nothing for sale
 if (env.FOUNDING_SECTION_ENABLED === "true") console.log("note  FOUNDING_SECTION_ENABLED is on: the landing page shows the founding offer (with a placeholder until lib/billing/founding.ts has a price)");
 

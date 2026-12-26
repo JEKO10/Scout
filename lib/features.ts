@@ -136,6 +136,16 @@ export function contentRepurposingEnabled(): boolean {
   return process.env.CONTENT_REPURPOSING_ENABLED === "true";
 }
 
+/**
+ * P3 prototype: a short video's script and storyboard in Content Studio
+ * (services/content/video.ts). One paid call per click, from the writing
+ * budget; words only, nothing is generated, stored or sent anywhere else. Off,
+ * the panel isn't shown and the action refuses.
+ */
+export function videoScriptEnabled(): boolean {
+  return process.env.VIDEO_SCRIPT_ENABLED === "true";
+}
+
 /** Day 69: "Check with AI" on a draft: a paid call on the user's click. Never without the gate itself. */
 export function contentQualityAiCheckEnabled(): boolean {
   return contentQualityGateEnabled() && process.env.CONTENT_QUALITY_AI_CHECK_ENABLED === "true";

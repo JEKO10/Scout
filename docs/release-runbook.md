@@ -68,6 +68,8 @@ Takođe po odluci vlasnika: `HOOK_GENERATOR_ENABLED` (Day 78, predlozi prvih re�
 
 Takođe po odluci vlasnika: `CONTENT_REPURPOSING_ENABLED` (P2, prototip: korisnikov tekst ili nacrt postaje objave, thread ili opis za Instagram). Podrazumevano je isključena. Svaki klik je jedan plaćen poziv ka OpenAI-ju iz budžeta za pisanje, a kvalitet sa pravim modelom nije proveren (G3). Ne poziva X ni Instagram i ne čuva nalepljeni tekst. Pre uključivanja: rečenica u Privacy Policy da se nalepljeni tekst šalje OpenAI-ju.
 
+Takođe po odluci vlasnika: `VIDEO_SCRIPT_ENABLED` (P3, prototip: tema, korisnikov tekst ili nacrt postaje scenario i storyboard za kratak video). Podrazumevano je isključena. Svaki klik je jedan plaćen poziv ka OpenAI-ju iz budžeta za pisanje, a kvalitet sa pravim modelom nije proveren (G3). Pravi samo tekst, ne sliku, glas ni video, i ne čuva ni unos ni scenario. Pre uključivanja: ista rečenica u Privacy Policy kao za `CONTENT_REPURPOSING_ENABLED`.
+
 Takođe po odluci vlasnika, obe iz Day 72 i podrazumevano isključene (detalji u `docs/cost-model.md`):
 
 - `SHARED_HANDLE_CACHE_ENABLED`: odgovor X-a na proveru naloga čuva se 24 sata u bazi, pa se isti nalog u tom roku ne plaća ponovo. Traži migraciju 55.

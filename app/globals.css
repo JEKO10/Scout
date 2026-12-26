@@ -5796,7 +5796,7 @@ textarea {
   font-size: 12px;
 }
 
-/* P2: reusing the user's own writing (CONTENT_REPURPOSING_ENABLED) */
+/* P2: reusing the user's own writing (CONTENT_REPURPOSING_ENABLED); P3's video script panel looks the same (VIDEO_SCRIPT_ENABLED) */
 .studio-repurpose {
   overflow-wrap: anywhere;
 }

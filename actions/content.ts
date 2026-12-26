@@ -24,6 +24,7 @@ import {
   saveDraftEdits,
   type writeInputSchema,
 } from "@/services/content/studio";
+import { type videoInputSchema, writeVideoScript } from "@/services/content/video";
 import { TOO_MANY, withinUserLimit } from "@/services/security/userLimits";
 
 // Content Studio: every action runs for the signed-in user; the service checks
@@ -60,6 +61,12 @@ export async function repurposeAction(input: z.input<typeof repurposeInputSchema
   // The new drafts appear in the list beside the form
   if (result.ok && result.target !== "caption") refresh();
   return result;
+}
+
+/** P3: a short video's script and storyboard, shown and never saved (off unless VIDEO_SCRIPT_ENABLED) */
+export async function videoScriptAction(input: z.input<typeof videoInputSchema>) {
+  const { profile } = await requireProfile();
+  return safely(() => writeVideoScript(profile, input));
 }
 
 export async function createDraftAction(input: z.input<typeof writeInputSchema>) {

@@ -144,6 +144,14 @@ export const ai = {
     { title: "First calls", point: "Call people who left.", posts: ["Call the people who left. They know what was missing."] },
   ] as { title: string; point: string; posts: string[] }[],
   caption: "Put the price first.\n\nPeople look for it anyway.",
+  /** P3: the video script it answers */
+  video: {
+    title: "Price first",
+    scenes: [
+      { say: "Your pricing page hides the one thing people came for.", show: "Close to the camera.", onScreen: "Where is the price?" },
+      { say: "Put the price at the top. Then explain what it buys.", show: "A step back, page printed in hand.", onScreen: "" },
+    ],
+  } as { title: string; scenes: { say: string; show: string; onScreen: string }[] },
   /** Day 38: formats whose next call fails with HTTP 500 */
   failFormats: [] as string[],
   /** Day 43: formats whose next call stops at its output cap ("incomplete", half-written JSON) */
@@ -469,6 +477,7 @@ export function installMocks() {
       // P2: the user's own writing reworked
       if (format === "content_repurpose") return aiResponse({ pieces: ai.pieces });
       if (format === "content_caption") return aiResponse({ caption: ai.caption });
+      if (format === "content_video_script") return aiResponse(ai.video);
       if (format === "content_draft") {
         const { idea } = JSON.parse(String(body.input)) as { idea: { format?: string } | null };
         const thread = String(body.instructions).includes("an X thread") || idea?.format === "thread";

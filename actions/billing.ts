@@ -46,7 +46,7 @@ export async function prepareCheckoutAction(
   const parsed = offerSchema.safeParse(tier);
   if (!parsed.success) return { ok: false, message: "Unknown plan." };
   const { user, profile, mayBuy } = await requireBillingProfile();
-  if (!mayBuy) return { ok: false, message: "Your access to the private beta has ended, so this account can't subscribe." };
+  if (!mayBuy) return { ok: false, message: "Your access to Scout has ended, so this account can't subscribe." };
   if (!(await withinUserLimit("billing", profile.id))) return { ok: false, message: TOO_MANY };
   const result = await prepareCheckout(profile, parsed.data);
   if (!result.ok) return result;

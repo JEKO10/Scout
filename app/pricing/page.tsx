@@ -8,6 +8,7 @@ import { Logo } from "@/components/Logo";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { PricingPlans } from "@/components/pricing/PricingPlans";
 import { getProfileByUserId } from "@/db/queries/profiles";
+import { betaStage } from "@/lib/auth/registration";
 import { getOptionalUser } from "@/lib/auth/session";
 import { canSubscribe, isOffer, isPaidTier, PRICING_TIERS, type PricingAccount } from "@/lib/billing/pricing";
 import { countryFromHeader, isCheckoutOpen, isFoundingOpen, readPaddleConfig } from "@/lib/paddle/config";
@@ -18,7 +19,7 @@ import { getBillingOverview } from "@/services/billing/account";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: "Planned pricing for Scout: Free, Starter and Pro, each with clear monthly limits. Scout is in private beta; paid plans aren't on sale yet.",
+  description: `Planned pricing for Scout: Free, Starter and Pro, each with clear monthly limits. Scout is in ${betaStage()}; paid plans aren't on sale yet.`,
   alternates: { canonical: "/pricing" },
 };
 

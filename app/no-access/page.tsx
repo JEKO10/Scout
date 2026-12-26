@@ -10,12 +10,13 @@ import { LegalPage } from "@/components/marketing/LegalPage";
 import { getOpenGrant } from "@/db/queries/betaGrants";
 import { getSubscriptionsForProfile } from "@/db/queries/billing";
 import { getStoredProfileByUserId } from "@/db/queries/profiles";
+import { registrationOpen } from "@/lib/auth/registration";
 import { requireUser } from "@/lib/auth/session";
 import { resolveAccess } from "@/lib/beta/access";
 import { isCheckoutOpen, readPaddleConfig } from "@/lib/paddle/config";
-import { lapsedBilling } from "@/services/beta/access";
+import { lapsedBilling, maySelfServe } from "@/services/beta/access";
 
-export const metadata: Metadata = { title: "Private beta", robots: { index: false } };
+export const metadata: Metadata = { title: registrationOpen() ? "Your access" : "Private beta", robots: { index: false } };
 
 /** Day 65: where a signed-in person without a valid beta grant lands. Nothing runs for them. */
 export default function NoAccessPage() {
@@ -31,6 +32,9 @@ async function Status() {
   const [grant, profile] = await Promise.all([getOpenGrant(user.id), getStoredProfileByUserId(user.id)]);
   // The same rule as the way in: someone who pays outlives an expired invitation
   if (resolveAccess(grant, user.id, profile?.plan ?? "free", new Date()).allowed) redirect("/dashboard");
+  // Day 77: open registration lets them in there (e.g. they have just confirmed their email)
+  if (await maySelfServe(user)) redirect("/dashboard");
+  const open = registrationOpen();
   const [billing, subscriptions] = profile ? await Promise.all([lapsedBilling(user.id), getSubscriptionsForProfile(profile.id)]) : [null, []];
   const hasSubscription = subscriptions.some((s) => s.status !== "canceled");
   // One that is paused is resumed, never doubled (prepareCheckout refuses it too)
@@ -40,18 +44,26 @@ async function Status() {
   if (!grant && !profile && !user.emailVerified) {
     return (
       <LegalPage title="Verify your email first" updated={null}>
-        <p>Scout is an invitation-only beta. Invitations work only for a verified email address, so confirm yours and open Scout again.</p>
+        <p>
+          {open
+            ? "Scout needs a confirmed email address before it starts. Open the link we sent you, or ask for a new one, and then open Scout again."
+            : "Scout is an invitation-only beta. Invitations work only for a verified email address, so confirm yours and open Scout again."}
+        </p>
         <VerifyEmail />
         <SignOut />
       </LegalPage>
     );
   }
   return (
-    <LegalPage title={profile ? "Your access to Scout has ended" : "Scout is invitation-only right now"} updated={null}>
+    <LegalPage title={profile ? "Your access to Scout has ended" : open ? "This account can't use Scout" : "Scout is invitation-only right now"} updated={null}>
       {profile ? (
         <p>
           Nothing runs for your account meanwhile: no scans, drafts, automations or scheduled posts. Your data is still stored, and it&apos;s here if
           your access is renewed. <Link href="/contact">Contact us</Link> if you think this is a mistake.
+        </p>
+      ) : open ? (
+        <p>
+          Scout isn&apos;t available for this account. <Link href="/contact">Contact us</Link> if you think this is a mistake.
         </p>
       ) : (
         <p>

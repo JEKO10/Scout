@@ -6,19 +6,21 @@ import { Suspense } from "react";
 import { TrackedLink, TrackView } from "@/components/analytics/Track";
 import { Logo } from "@/components/Logo";
 import { BetaRequestForm } from "@/components/marketing/BetaRequestForm";
+import { InstagramWaitlist } from "@/components/marketing/InstagramWaitlist";
 import { MobileMenu } from "@/components/marketing/MobileMenu";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
-import { registrationOpen, signUpCta } from "@/lib/auth/registration";
+import { BETA_REQUEST_HREF, registrationOpen, signUpCta } from "@/lib/auth/registration";
 import { getOptionalUser } from "@/lib/auth/session";
 import { PLANS } from "@/lib/billing/plans";
 import { PRICING_TIERS } from "@/lib/billing/pricing";
-import { foundingSectionEnabled } from "@/lib/features";
+import { foundingSectionEnabled, instagramWaitlistEnabled } from "@/lib/features";
 import {
   FAQ,
   FEATURES,
   FINAL_CTA,
   foundingOffer,
   HERO,
+  INSTAGRAM,
   NAV_LINKS,
   PROBLEMS,
   SITE_DESCRIPTION,
@@ -71,7 +73,7 @@ export default function Home() {
       <section className="mk-hero mk-shell" aria-labelledby="hero-title">
         <div className="mk-hero-copy enter-content">
           <p className="mk-badge">
-            <span aria-hidden="true" /> Private beta · Built for X
+            <span aria-hidden="true" /> {registrationOpen() ? "Open beta" : "Private beta"} · Built for X
           </p>
           <h1 id="hero-title">{HERO.title}</h1>
           <p className="mk-lede">{HERO.lede}</p>
@@ -215,6 +217,16 @@ export default function Home() {
 
       {foundingSectionEnabled() && <FoundingOffer />}
 
+      {instagramWaitlistEnabled() && (
+        <section id="instagram" className="mk-section mk-shell" aria-labelledby="instagram-title">
+          <div className="mk-instagram">
+            <h2 id="instagram-title">{INSTAGRAM.title}</h2>
+            <p>{INSTAGRAM.body}</p>
+            <InstagramWaitlist requestHref={registrationOpen() ? null : BETA_REQUEST_HREF} />
+          </div>
+        </section>
+      )}
+
       <section id="faq" className="mk-section mk-shell" aria-labelledby="faq-title">
         <div className="mk-section-head">
           <p className="mk-eyebrow">FAQ</p>
@@ -235,9 +247,9 @@ export default function Home() {
           <h2 id="final-title">{FINAL_CTA.title}</h2>
           <p>{FINAL_CTA.note}</p>
           <ul className="mk-final-points">
-            <li>Requests are reviewed by hand</li>
-            <li>No account or payment needed to ask</li>
-            <li>One email about access, nothing else</li>
+            {FINAL_CTA.points.map((point) => (
+              <li key={point}>{point}</li>
+            ))}
           </ul>
         </div>
         <div className="mk-final-form">

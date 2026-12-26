@@ -4,7 +4,7 @@ import { and, desc, eq, gt, inArray, isNull, or, type SQL, sql } from "drizzle-o
 
 import db from "@/db";
 import { type BetaGrantRow, betaGrantsTable, profilesTable } from "@/db/schema";
-import { normalizeEmail } from "@/lib/beta/access";
+import { normalizeEmail, SELF_SERVE } from "@/lib/beta/access";
 
 // Day 65: private beta grants. The rules are in lib/beta/access.ts.
 
@@ -28,6 +28,33 @@ export async function claimGrant(userId: string, verifiedEmail: string, now: Dat
     .where(and(eq(t.email, normalizeEmail(verifiedEmail)), isNull(t.userId), isNull(t.revokedAt), or(isNull(t.expiresAt), gt(t.expiresAt, now))))
     .returning();
   return row;
+}
+
+/** Every grant of this account or address, ended ones included, newest first */
+export async function getGrantsFor(userId: string, email: string): Promise<BetaGrantRow[]> {
+  return db.select().from(t).where(or(eq(t.userId, userId), eq(t.email, normalizeEmail(email)))).orderBy(desc(t.createdAt));
+}
+
+/** Day 77: access on Free for someone new. An open grant for the same person or address wins: then nothing is added. */
+export async function insertSelfServeGrant(userId: string, verifiedEmail: string, now: Date): Promise<void> {
+  await db.insert(t).values({ email: normalizeEmail(verifiedEmail), userId, acceptedAt: now, grantedBy: SELF_SERVE }).onConflictDoNothing();
+}
+
+/**
+ * Day 77: closes an invitation that ran out and opens access on Free for the
+ * same person. One statement that starts from the row still being open and
+ * expired: a second request, or a revocation in between, adds nothing.
+ */
+export async function renewAsSelfServe(id: string, userId: string, now: Date): Promise<void> {
+  const at = sql`${now.toISOString()}::timestamptz`;
+  await db.execute(sql`
+    with ended as (
+      update "beta_grants" set "revokedAt" = ${at}, "revokedReason" = 'replaced'
+      where "id" = ${id} and "revokedAt" is null and "expiresAt" <= ${at} and ("userId" is null or "userId" = ${userId})
+      returning "email"
+    )
+    insert into "beta_grants" ("email", "userId", "acceptedAt", "grantedBy")
+    select "email", ${userId}, ${at}, ${SELF_SERVE} from ended`);
 }
 
 /**

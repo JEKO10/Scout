@@ -45,7 +45,7 @@ async function main() {
   switch (command) {
     case "list":
       for (const g of await listGrants()) {
-        console.log([g.id, g.email, grantState(g, new Date()), g.plan ?? "access only", `ends ${date(g.expiresAt)}`, g.revokedReason ?? ""].join("  "));
+        console.log([g.id, g.email, grantState(g, new Date()), g.plan ?? "access only", `ends ${date(g.expiresAt)}`, `by ${g.grantedBy}`, g.revokedReason ?? ""].join("  "));
       }
       return;
     case "missing": {

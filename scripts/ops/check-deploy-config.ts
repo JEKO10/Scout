@@ -52,7 +52,16 @@ if (env.LIGHT_MODEL_ENABLED === "true") {
 if (env.SHARED_HANDLE_CACHE_ENABLED === "true") console.log("note  SHARED_HANDLE_CACHE_ENABLED is on: migration x_handle_cache must be applied first");
 
 // 3. Things that must stay off before launch
-for (const name of ["NEXT_PUBLIC_REGISTRATION_OPEN", "X_PUBLISHING_ENABLED", "INBOX_AUTO_PREPARE_ENABLED", "PEER_REFRESH_ENABLED", "COMPETITOR_INTELLIGENCE_ENABLED", "TREND_HISTORY_ENABLED", "PADDLE_LIVE_ENABLED", "FOUNDING_PLAN_ENABLED", "CONTENT_QUALITY_AI_CHECK_ENABLED", "LEAD_SCOUT_ENABLED"]) {
+// Day 77: open registration is a fault unless this is the public launch (gate G7), said out loud
+const publicLaunch = process.argv.includes("--public-launch");
+if (publicLaunch) {
+  console.log("note  --public-launch: open registration is allowed; docs/launch-checklist.md must be done first");
+  if (env.NEXT_PUBLIC_REGISTRATION_OPEN !== "true") console.log("note  NEXT_PUBLIC_REGISTRATION_OPEN is still off: nobody new can sign up");
+} else {
+  line(env.NEXT_PUBLIC_REGISTRATION_OPEN !== "true", 'NEXT_PUBLIC_REGISTRATION_OPEN is not "true" (at the public launch, add --public-launch)');
+}
+if (env.INSTAGRAM_WAITLIST_ENABLED === "true") console.log("note  INSTAGRAM_WAITLIST_ENABLED is on: the landing page asks who would use Scout for Instagram, and counts clicks");
+for (const name of ["X_PUBLISHING_ENABLED", "INBOX_AUTO_PREPARE_ENABLED", "PEER_REFRESH_ENABLED", "COMPETITOR_INTELLIGENCE_ENABLED", "TREND_HISTORY_ENABLED", "PADDLE_LIVE_ENABLED", "FOUNDING_PLAN_ENABLED", "CONTENT_QUALITY_AI_CHECK_ENABLED", "LEAD_SCOUT_ENABLED"]) {
   line(env[name] !== "true", `${name} is not "true"`);
 }
 

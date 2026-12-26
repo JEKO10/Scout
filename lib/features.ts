@@ -49,6 +49,15 @@ export function foundingSectionEnabled(): boolean {
   return process.env.FOUNDING_SECTION_ENABLED === "true";
 }
 
+/**
+ * Day 77: "Would you use Scout for Instagram?" on the landing page. Scout for
+ * Instagram doesn't exist and the section says so: it only counts clicks, to
+ * see whether anyone wants it. Read when the page is built.
+ */
+export function instagramWaitlistEnabled(): boolean {
+  return process.env.INSTAGRAM_WAITLIST_ENABLED === "true";
+}
+
 /** Day 68: the first-run checklist and the sample mission (Home and onboarding's last screen). Off, neither is shown. */
 export function firstRunGuideEnabled(): boolean {
   return process.env.FIRST_RUN_GUIDE_ENABLED === "true";

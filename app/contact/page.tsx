@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { LegalPage } from "@/components/marketing/LegalPage";
-import { BETA_REQUEST_HREF, registrationOpen } from "@/lib/auth/registration";
+import { BETA_REQUEST_HREF, betaStage, registrationOpen } from "@/lib/auth/registration";
 import { CONTACT_X_HANDLE, contactEmail } from "@/lib/site/contact";
 
 export const metadata: Metadata = {
@@ -44,7 +44,7 @@ export default function ContactPage() {
           </ul>
         </>
       ) : (
-        <p>Scout is in a private beta. A public contact address isn&apos;t available yet.</p>
+        <p>Scout is in {betaStage()}. A public contact address isn&apos;t available yet.</p>
       )}
 
       {closed && (

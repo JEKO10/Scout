@@ -71,6 +71,8 @@ Takođe po odluci vlasnika, obe iz Day 72 i podrazumevano isključene (detalji u
 
 Proveriti i `OPENAI_SCORING_REASONING_EFFORT`: treba da bude bez vrednosti ili `low`. Vrednost `default` poskupljuje ocenjivanje objava za oko 70% (mereno na 40 objava, po 3 prolaza).
 
+Takođe po odluci vlasnika: `INSTAGRAM_WAITLIST_ENABLED` (Day 77, pitanje na početnoj da li bi neko koristio Scout za Instagram; broji klikove). Podrazumevano je isključena, čita se pri buildu. `NEXT_PUBLIC_REGISTRATION_OPEN` se uključuje samo pri javnom lansiranju, po `docs/launch-checklist.md`.
+
 Posebna odluka: `X_COMPLIANCE_JOBS_ENABLED`. Uključuje se tek kada su potvrđeni pristup i cena.
 
 Provera (fajl van repozitorijuma, obrisati ga posle):

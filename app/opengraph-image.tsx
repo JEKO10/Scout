@@ -1,5 +1,7 @@
 import { ImageResponse } from "next/og";
 
+import { registrationOpen } from "@/lib/auth/registration";
+
 // The social sharing card for every page without its own image
 export const alt = "Scout — The X conversations worth joining, with replies in your voice.";
 export const size = { width: 1200, height: 630 };
@@ -47,7 +49,8 @@ export default function OpengraphImage() {
             Scout reads the accounts and topics you choose and drafts the replies. You make the decisions.
           </div>
         </div>
-        <div style={{ fontSize: 24, color: "#6e6e73" }}>Private beta · for X</div>
+        {/* One string: the image renderer refuses a div with several children that isn't flex */}
+        <div style={{ fontSize: 24, color: "#6e6e73" }}>{`${registrationOpen() ? "Open beta" : "Private beta"} · for X`}</div>
       </div>
     ),
     size,

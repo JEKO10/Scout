@@ -8,6 +8,9 @@ export function registrationOpen(): boolean {
   return process.env.NEXT_PUBLIC_REGISTRATION_OPEN === "true";
 }
 
+/** Day 77: what Scout calls itself in public; still a beta once anyone can join */
+export const betaStage = () => (registrationOpen() ? "open beta" : "private beta");
+
 /** Day 48: the private beta request form on the landing page */
 export const BETA_REQUEST_HREF = "/#request-access";
 

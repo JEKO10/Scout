@@ -34,6 +34,36 @@ export function canClaim(grant: BetaGrant, user: { email: string; emailVerified:
   return user.emailVerified === true && grantState(grant, now) === "unclaimed" && normalizeEmail(user.email) === normalizeEmail(grant.email);
 }
 
+/** Day 77: `beta_grants.grantedBy` of access nobody handed out */
+export const SELF_SERVE = "self-serve";
+
+/**
+ * Day 77: what a signed-in person without access gets while registration is
+ * open (the caller checks that it is). `grants` are all those of their account
+ * or verified email, newest first.
+ *
+ * - "create": someone new gets access on the Free plan.
+ * - "renew": a tester whose invitation ran out continues on Free.
+ * - null: everyone else. Access that was revoked stays revoked, and an account
+ *   whose grant is gone (revoked long ago, or never let in) needs a person to
+ *   decide (scripts/ops/beta-grants.ts). So does an internal one.
+ *
+ * `storedPlan` is null without a profile.
+ */
+export function selfServeStep<G extends BetaGrant>(
+  grants: G[],
+  user: { id: string; emailVerified?: boolean | null },
+  storedPlan: PlanId | null,
+  now: Date,
+): { kind: "create" } | { kind: "renew"; grant: G } | null {
+  if (user.emailVerified !== true || storedPlan === "internal") return null;
+  if (grants.length === 0) return storedPlan === null ? { kind: "create" } : null;
+  const own = grants.find((grant) => grant.userId === user.id) ?? grants[0];
+  if (grants[0].revokedAt || own.revokedAt) return null;
+  if (own.userId !== null && own.userId !== user.id) return null;
+  return grantState(own, now) === "expired" ? { kind: "renew", grant: own } : null;
+}
+
 export type Access = { allowed: true; plan: PlanId } | { allowed: false; reason: "not_invited" | "expired" | "revoked" };
 
 /**

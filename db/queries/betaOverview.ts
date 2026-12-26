@@ -8,15 +8,17 @@ import type { TesterRow } from "@/lib/beta/overview";
 /**
  * Invitations with free Starter (the testers), by what became of them. One
  * that ran out still counts as accepted while its tester pays (resolveAccess),
- * and an extended one counts once, not also as revoked.
+ * and an extended one counts once, not also as revoked. So does one whose
+ * tester continued without free Starter (Day 77: on Free, by themselves).
  */
 export async function countInvitations(): Promise<{ open: number; accepted: number; expired: number; revoked: number }> {
   const result = await db.execute<Record<"open" | "accepted" | "expired" | "revoked", number>>(sql`select
     (count(*) filter (where "revokedAt" is null and "userId" is null and "expiresAt" > now()))::int as open,
-    (count(*) filter (where "revokedAt" is null and "userId" is not null and ("expiresAt" > now() or pays)))::int as accepted,
+    (count(distinct "userId") filter (where ("revokedAt" is null and "userId" is not null and ("expiresAt" > now() or pays)) or ("revokedReason" = 'replaced' and continues)))::int as accepted,
     (count(*) filter (where "revokedAt" is null and "expiresAt" <= now() and not pays))::int as expired,
     (count(*) filter (where "revokedAt" is not null and "revokedReason" is distinct from 'replaced'))::int as revoked
-    from (select g.*, exists (select 1 from profiles p where p."userId" = g."userId" and p.plan in ('starter', 'pro')) as pays
+    from (select g.*, exists (select 1 from profiles p where p."userId" = g."userId" and p.plan in ('starter', 'pro')) as pays,
+        exists (select 1 from beta_grants n where n."userId" = g."userId" and n.plan is null and n."revokedAt" is null and (n."expiresAt" is null or n."expiresAt" > now())) as continues
       from beta_grants g where g.plan = 'starter') grants`);
   return result.rows[0];
 }
@@ -31,7 +33,9 @@ export async function getTesterRows(): Promise<TesterRow[]> {
     with testers as (
       select distinct on (g."userId") p.id, g."acceptedAt",
         -- The rule of resolveAccess: a paid plan outlives an expired invitation, nothing outlives a revoked one
-        case when g."revokedAt" is not null then least(g."revokedAt", case when p.plan = 'free' then g."expiresAt" end)
+        -- (Day 77) and access without free Starter that followed the invitation is still access
+        case when exists (select 1 from beta_grants n where n."userId" = g."userId" and n.plan is null and n."revokedAt" is null and (n."expiresAt" is null or n."expiresAt" > now())) then null
+          when g."revokedAt" is not null then least(g."revokedAt", case when p.plan = 'free' then g."expiresAt" end)
           when g."expiresAt" <= now() and p.plan = 'free' then g."expiresAt" end as "endedAt",
         p."onboardingCompleted", p."voiceBrain" is not null as brain
       from beta_grants g join profiles p on p."userId" = g."userId"

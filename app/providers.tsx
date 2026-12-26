@@ -22,6 +22,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
       avatar
       // Registration paused in Neon Auth: no sign-up form or link (lib/auth/registration.ts)
       signUp={registrationOpen() ? undefined : false}
+      // Plain text only; the links are under the form (app/auth/layout.tsx)
+      localization={{ SIGN_UP_DESCRIPTION: "By creating an account, you agree to Scout's Terms of Service and Privacy Policy." }}
       Link={Link}
     >
       {children}

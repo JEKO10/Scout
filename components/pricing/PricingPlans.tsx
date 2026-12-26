@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { changePlanAction, joinWaitlistAction, prepareCheckoutAction } from "@/actions/billing";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { registrationOpen, signUpCta } from "@/lib/auth/registration";
+import { betaStage, registrationOpen, signUpCta } from "@/lib/auth/registration";
 import { FOUNDING_PLAN } from "@/lib/billing/founding";
 import { PLANS } from "@/lib/billing/plans";
 import { canSubscribe, type OfferId, type PaidTierId, type PricingAccount, type PricingTier } from "@/lib/billing/pricing";
@@ -222,7 +222,7 @@ export function PricingPlans({
   return (
     <>
       {!checkoutOpen && (
-        <p className="pricing-test-note">Scout is in private beta. Paid plans aren&apos;t on sale yet: the prices shown are planned for after the beta.</p>
+        <p className="pricing-test-note">Scout is in {betaStage()}. Paid plans aren&apos;t on sale yet: the prices shown are planned for after the beta.</p>
       )}
       {checkoutOpen && !paddle.ok && (
         <div className="form-message pricing-alert" data-status="error" role="alert">

@@ -2369,9 +2369,11 @@ export type AgentTask = typeof agentTasksTable.$inferSelect;
 /**
  * Day 65 private beta: who may use Scout, and until when. One open row per
  * person; extending closes the old row and opens a new one, so the history
- * stays. Written only by scripts/ops/beta-grants.ts, and claimed by the
- * invited person's own verified sign-in. No foreign key: an invitation exists
- * before the profile (account deletion removes the person's rows itself).
+ * stays. Written by scripts/ops/beta-grants.ts, and claimed by the invited
+ * person's own verified sign-in; while registration is open (Day 77), a new
+ * person's own sign-in writes one too (services/beta/access.ts). No foreign
+ * key: an invitation exists before the profile (account deletion removes the
+ * person's rows itself).
  */
 export const betaGrantsTable = pgTable(
   "beta_grants",

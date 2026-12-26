@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { Logo } from "@/components/Logo";
-import { BETA_REQUEST_HREF } from "@/lib/auth/registration";
+import { BETA_REQUEST_HREF, betaStage, registrationOpen } from "@/lib/auth/registration";
 
 /** Public pages: product and legal links */
 export function SiteFooter() {
@@ -29,11 +29,11 @@ export function SiteFooter() {
         <nav aria-label="Account">
           <h2>Account</h2>
           <Link href="/auth/sign-in">Sign in</Link>
-          <Link href={BETA_REQUEST_HREF}>Request beta access</Link>
+          {registrationOpen() ? <Link href="/auth/sign-up">Create an account</Link> : <Link href={BETA_REQUEST_HREF}>Request beta access</Link>}
         </nav>
       </div>
       <p className="site-footer-note mk-shell">
-        Scout is in private beta. X is a trademark of X Corp.; Scout isn&apos;t affiliated with X.
+        Scout is in {betaStage()}. X is a trademark of X Corp.; Scout isn&apos;t affiliated with X.
       </p>
     </footer>
   );

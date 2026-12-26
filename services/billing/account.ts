@@ -3,6 +3,7 @@ import "server-only";
 import { getFreeStarterEnd, getOpenGrant } from "@/db/queries/betaGrants";
 import { findGrantingSubscriptionSince, getSubscriptionsForProfile } from "@/db/queries/billing";
 import type { BillingSubscription, Profile } from "@/db/schema";
+import { registrationOpen } from "@/lib/auth/registration";
 import { resolveAccess } from "@/lib/beta/access";
 import type { PlanId } from "@/lib/billing/plans";
 import type { OfferId, PaidTierId } from "@/lib/billing/pricing";
@@ -84,7 +85,8 @@ export async function getBillingOverview(profile: Pick<Profile, "id" | "plan" | 
   return {
     plan: profile.plan,
     freeStarterUntil,
-    afterPaid: !next.allowed ? "no_access" : next.plan === "starter" ? "free_starter" : "free",
+    // Day 77: while registration is open, an invitation that ran out continues on Free (enterScout)
+    afterPaid: next.allowed ? (next.plan === "starter" ? "free_starter" : "free") : next.reason === "expired" && registrationOpen() ? "free" : "no_access",
     hasBillingAccount: subscriptions.length > 0,
     subscription: chosen && {
       id: chosen.paddleSubscriptionId,

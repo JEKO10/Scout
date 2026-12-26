@@ -2,6 +2,10 @@
 // actually does in the private beta (Day 48, rewritten around one outcome on
 // Day 75). Nothing here is a metric, a customer or a result: Scout has none
 // to show yet, so it shows none.
+//
+// Day 77: the few answers that depend on whether anyone can create an account
+// take `open` (NEXT_PUBLIC_REGISTRATION_OPEN, read when the site is built).
+import { betaStage, registrationOpen } from "@/lib/auth/registration";
 import { FOUNDING_PLAN } from "@/lib/billing/founding";
 import { PLANS } from "@/lib/billing/plans";
 
@@ -16,8 +20,7 @@ export const NAV_LINKS = [
 /** Browser tab, search results and shared links */
 export const SITE_TITLE = "Scout — The X conversations worth joining, with replies in your voice";
 
-export const SITE_DESCRIPTION =
-  "Scout reads the X accounts and topics you choose, picks the conversations worth joining and drafts replies in your voice. You review every draft and post it yourself. Now in private beta.";
+export const SITE_DESCRIPTION = `Scout reads the X accounts and topics you choose, picks the conversations worth joining and drafts replies in your voice. You review every draft and post it yourself. Now in ${betaStage()}.`;
 
 /**
  * The title is the owner's line (docs/roadmap.md, Day 75). While automatic
@@ -121,7 +124,7 @@ export const WHY = [
  * shows a marked placeholder. No number of places, deadline or discount is
  * claimed: none is decided.
  */
-export function foundingOffer(monthlyPriceUsd: number | null = FOUNDING_PLAN.monthlyPriceUsd) {
+export function foundingOffer(monthlyPriceUsd: number | null = FOUNDING_PLAN.monthlyPriceUsd, open = registrationOpen()) {
   const plan = PLANS[FOUNDING_PLAN.plan].label;
   return {
     title: "Join early, become a founding member",
@@ -130,14 +133,48 @@ export function foundingOffer(monthlyPriceUsd: number | null = FOUNDING_PLAN.mon
     pricePlaceholder: "Founding price: to be announced",
     points: [
       `Everything in ${plan}, with the same limits, at a founding price`,
-      "Free while you test: your beta invitation includes Starter until it ends",
+      open ? "Start on the Free plan, with no card" : "Free while you test: your beta invitation includes Starter until it ends",
       "Your feedback goes straight to the people building Scout",
     ],
-    note: "Nothing is sold here. Asking for beta access doesn't commit you to buying anything.",
+    note: `Nothing is sold here. ${open ? "Creating an account" : "Asking for beta access"} doesn't commit you to buying anything.`,
   };
 }
 
-export const FAQ = [
+type Question = { q: string; a: string };
+
+/** How to get in and what it costs: the only answers open registration changes */
+const joinQuestions = (open: boolean): Question[] =>
+  open
+    ? [
+        {
+          q: "Is Scout available now?",
+          a: "Yes, as an open beta: anyone can create an account. Features may still change, and paid plans aren't on sale yet.",
+        },
+        {
+          q: "How do I start?",
+          a: "Create an account and confirm your email address. Then tell Scout what you do and choose the accounts and topics it should read.",
+        },
+        {
+          q: "What does the beta cost?",
+          a: "Nothing, and no card is needed. New accounts are on the Free plan, which has a monthly limit. When it's used up, Scout waits until the next month instead of charging you.",
+        },
+      ]
+    : [
+        {
+          q: "Is Scout available now?",
+          a: "Scout is in private beta. New accounts aren't open yet and paid plans aren't on sale. You can request access, and we'll email you if a spot opens up.",
+        },
+        {
+          q: "How do I join the beta?",
+          a: "Use the request form on this page. We review requests by hand; sending one doesn't create an account or sign you up for anything, and we'll only email you about access.",
+        },
+        {
+          q: "What does the beta cost?",
+          a: "Nothing, and no card is needed. A beta invitation includes the Starter plan for free until the date the invitation ends. Nothing is charged when it does.",
+        },
+      ];
+
+export const faq = (open: boolean): Question[] => [
   {
     q: "What is Scout?",
     a: "An AI assistant for replying on X. It reads the accounts and topics you choose, shortlists the conversations worth your time, and drafts replies and posts in your voice for you to review.",
@@ -166,26 +203,17 @@ export const FAQ = [
     q: "Does Scout guarantee growth?",
     a: "No. Scout saves you research and writing time and helps you find better conversations, but results depend on what you post and how your audience responds. Suggestions are made by AI and can be wrong: read every draft before you use it.",
   },
-  {
-    q: "Is Scout available now?",
-    a: "Scout is in private beta. New accounts aren't open yet and paid plans aren't on sale. You can request access, and we'll email you if a spot opens up.",
-  },
-  {
-    q: "How do I join the beta?",
-    a: "Use the request form on this page. We review requests by hand; sending one doesn't create an account or sign you up for anything, and we'll only email you about access.",
-  },
-  {
-    q: "What does the beta cost?",
-    a: "Nothing, and no card is needed. A beta invitation includes the Starter plan for free until the date the invitation ends. Nothing is charged when it does.",
-  },
+  ...joinQuestions(open),
   {
     q: "What happens to my X data?",
     a: "Scout reads public posts through the official X API and never asks for your X password. Posts from other people are kept for a limited time, Scout doesn't train AI models on your data, and you can delete your account and its data in Settings. The Privacy Policy has the details.",
   },
-] as const;
+];
+
+export const FAQ = faq(registrationOpen());
 
 /** The pricing page's own questions; true whether or not paid plans are on sale */
-export const PRICING_FAQ = [
+export const pricingFaq = (open: boolean): Question[] => [
   {
     q: "What happens when I reach a limit?",
     a: "Scout stops that kind of work until your allowance allows it again, and tells you so. You're never charged more than your plan's price for using it. Reaching a limit doesn't remove anything Scout already found.",
@@ -194,18 +222,49 @@ export const PRICING_FAQ = [
     q: "Why are the limits approximate?",
     a: "The real limit is what your account may spend on AI and X reads in a month. A long post costs more to score than a short one, so the number of posts and replies varies a little.",
   },
-  {
-    q: "What do beta testers pay?",
-    a: "Nothing. An invitation includes Starter for free until it ends, with no card, and nothing is charged when it does.",
-  },
+  open
+    ? {
+        q: "Do I need a card to start?",
+        a: "No. New accounts start on Free. If you were invited to the private beta, your free Starter runs until the date in Settings, and then you continue on Free.",
+      }
+    : {
+        q: "What do beta testers pay?",
+        a: "Nothing. An invitation includes Starter for free until it ends, with no card, and nothing is charged when it does.",
+      },
   {
     q: "Can I cancel a paid plan?",
     a: "Yes, in Settings, under Plan & billing. You keep the plan until the end of the period you paid for.",
   },
-] as const;
+];
 
-/** The waitlist: the private beta request form */
-export const FINAL_CTA = {
-  title: "Join the private beta waitlist",
-  note: "Scout lets people in a few at a time. Request access and we'll email you if a spot opens up.",
+export const PRICING_FAQ = pricingFaq(registrationOpen());
+
+/** The page's last section: the private beta request form (the waitlist), or the way to an account */
+export const finalCta = (open: boolean) =>
+  open
+    ? {
+        title: "Start with the Free plan",
+        note: "Create an account, tell Scout what you do, and choose who it should read for you.",
+        points: ["No card needed", "You approve every word before it's posted", "Delete your account and its data any time"],
+      }
+    : {
+        title: "Join the private beta waitlist",
+        note: "Scout lets people in a few at a time. Request access and we'll email you if a spot opens up.",
+        points: ["Requests are reviewed by hand", "No account or payment needed to ask", "One email about access, nothing else"],
+      };
+
+export const FINAL_CTA = finalCta(registrationOpen());
+
+/**
+ * Day 77, behind INSTAGRAM_WAITLIST_ENABLED: is there demand for Scout on
+ * Instagram? Nothing is built or promised, and a click leaves no contact
+ * details, so the words say both before the click. While the beta request form
+ * is on the page, it's offered too, without promising an answer about Instagram.
+ */
+export const INSTAGRAM = {
+  title: "Would you use Scout for Instagram?",
+  body: "Scout works only with X today, and an Instagram version isn't being built. If enough people want one, we'll look into it. The button only counts your click: it doesn't ask for your email.",
+  button: "Join the Instagram waitlist",
+  done: "Thanks, you're counted. We only count clicks, so we don't know who you are.",
+  leaveEmail: "Want to try Scout for X meanwhile? You can mention Instagram in your beta request.",
 } as const;

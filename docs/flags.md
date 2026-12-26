@@ -23,7 +23,7 @@ Prvo ih pogledaj lokalno u pregledaču, i na 375px. Nijedan ne pravi trošak.
 | `INBOX_SPEED_ENABLED` | Prečice na tastaturi, odluka o više nacrta odjednom i poništavanje na Home (Day 71) | Ne | Uključeno |
 | `WEEKLY_REVIEW_ENABLED` | Stranica `/review` sa nedeljnim pregledom. Ne šalje email (Day 73) | Ne | Uključeno |
 | `SHARED_HANDLE_CACHE_ENABLED` | Odgovor X-a o nalogu čuva se 24 sata i deli među korisnicima (Day 72). Nema šta da se gleda u pregledaču | Ne, štedi $0.01 po ponovljenoj proveri | Uključeno, posle migracije 55 |
-| `SCOUT_TEST_MODE` | Zajednička kočnica: jedno skeniranje istovremeno i najviše 100 zahteva ka X-u dnevno za ceo Scout. Svima skraćuje skeniranje: najviše 120 sekundi, do 10 objava po nalogu posle prvog puta, bez odgovora i bez citata čiji original nedostaje. Nalozima bez plana Starter ili Pro ograničava i broj naloga i skeniranja | Ne | Uključeno |
+| `SCOUT_TEST_MODE` | Zajednička kočnica: jedno automatsko skeniranje istovremeno (ručna se ne ograničavaju) i najviše 100 zahteva ka X-u dnevno za ceo Scout. Svima skraćuje skeniranje: najviše 120 sekundi, do 10 objava po nalogu posle prvog puta, bez odgovora i bez citata čiji original nedostaje. Nalozima bez plana Starter ili Pro ograničava i broj naloga i skeniranja | Ne | Uključeno |
 
 ## 2. Tvoja odluka, preporuka: isključeno
 

@@ -37,7 +37,7 @@ Kad se ponovo zatvori, novi ljudi ne mogu da uđu, a postojeći zadržavaju pris
 ### Novac i kapacitet
 - [ ] **Dnevni limiti su zajednički za ceo Scout.** Kad novi korisnici potroše `OPENAI_DAILY_USD_LIMIT` ili `SCOUT_X_DAILY_POST_READ_LIMIT`, Scout staje svima do sutra, i onima koji plaćaju. Odrediti oba broja za očekivan broj prijava
 - [ ] Računica: jedan Free nalog sme da potroši najviše $0.50 mesečno na OpenAI i X zajedno. 100 naloga je najviše $50, 1.000 naloga $500. Granica važi po nalogu, ne po osobi: ko obriše nalog i ponovo se registruje dobija novu. To zaustavljaju samo zajednički dnevni limiti
-- [ ] `SCOUT_TEST_MODE`: dok je `true`, ceo Scout radi najviše jedno skeniranje istovremeno i 100 zahteva ka X-u dnevno. Odlučiti da li se isključuje. Kad je isključen, jedina dnevna granica za X je `SCOUT_X_DAILY_POST_READ_LIMIT`
+- [ ] `SCOUT_TEST_MODE`: dok je `true`, ceo Scout radi najviše jedno automatsko skeniranje istovremeno i 100 zahteva ka X-u dnevno. Odlučiti da li se isključuje. Kad je isključen, jedina dnevna granica za X je `SCOUT_X_DAILY_POST_READ_LIMIT`
 - [ ] Limiti potrošnje u OpenAI i X konzoli, kao poslednja zaštita
 
 ### Prijava (Neon konzola)

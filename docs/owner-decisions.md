@@ -86,6 +86,7 @@ Bez ovih podataka stranice ostaju nacrti sa prazninama, a deploy čeka.
 | BP1 | X konzola: naplaćuju li se u pretragama i autori objava? | Uporedi jednu pretragu sa računom, pa autopilot ispravlja ono što nije tačno | Pretraga i dalje troši testerov limit do 3 puta brže nego što plan prikazuje |
 | BP2 | Provera uživo tvojim nalogom (runbook, 4.6), i jedan nacrt odobren pa poništen | Uradi pre prve pozivnice: zaključavanje nacrta nije isprobano na Neonu | Greške prvi vide testeri |
 | BP3 | „Private beta“ na `/dev/runs`, internim nalogom, i na 375px | Pogledaj jednom: tu ćeš pratiti testere | Ništa ne staje |
+| BP4 | Kako tester prvi put ulazi? Nalog praviš ti, a nigde ne piše kako dobija lozinku (Day 84) | Neka je sam postavi preko „Forgot your password?“; probaj to na razvojnoj grani (AP8). Lozinku ne šalji u poruci. Ako ne radi, promeni prvi korak u `docs/beta/invitation.md` | Prvi tester možda ne može da se prijavi |
 
 ## 3. Pre javnog lansiranja
 
@@ -97,7 +98,7 @@ Ceo spisak poslova je u `docs/launch-checklist.md`. Ovde su samo odluke i prover
 |---|---|---|---|
 | C1 | **[gate G7]** Kada otvoriti registraciju? | Kad prvi testeri prođu ceo put i bar neki se vraćaju. Ranije nema šta da se meri | Ostaje samo po pozivnici |
 | C2 | Koliki dnevni limiti za OpenAI i X za ceo Scout? | Odredi ih iz potrošnje u beti. Kad se potroše, Scout staje svima, i onima koji plaćaju | Ostaju limiti iz bete, koji su mali |
-| C3 | Isključiti `SCOUT_TEST_MODE`? | Da, pred lansiranje: dozvoljava samo jedno skeniranje istovremeno za ceo Scout | Novi korisnici čekaju jedni druge |
+| C3 | Isključiti `SCOUT_TEST_MODE`? | Da, pred lansiranje: dozvoljava samo jedno automatsko skeniranje istovremeno i 100 zahteva ka X-u dnevno za ceo Scout | Automatska skeniranja čekaju jedna druga, a dnevni limit se brzo potroši |
 | C4 | Izmeniti Uslove i Privacy Policy, koji kažu „samo po pozivnici“? | Da, pre otvaranja; tekst inače nije tačan. Autopilot može da napiše nacrt | Lansiranje čeka |
 | C5 | Founding plan: Starter ili Pro limiti? | Starter: trošak je najviše $4 mesečno po korisniku, umesto $10 | Ne prodaje se |
 | C6 | Founding plan: cena i broj mesta? | Cenu odredi posle razgovora sa testerima; do tada nemam osnov za broj. Bez ograničenja mesta, jer nije ugrađeno | Ne prodaje se |

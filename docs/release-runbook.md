@@ -67,7 +67,7 @@ Vlasnik proverava u konzolama:
 - [ ] **Neon**: broj redova u `drizzle.__drizzle_migrations` (očekuje se 46); dužina istorije za oporavak (point-in-time restore)
 - [ ] **Neon Auth**: verzija; registracija zatvorena; potvrda emaila obavezna; produkcioni domen i callback adrese; da li korisnik može sam da obriše prijavu (`deleteUser`); kako administrator pravi korisnika
 - [ ] **OpenAI**: mesečni limit projekta i upozorenja
-- [ ] **X**: stanje kredita; limit potrošnje; da li projekat ima Batch Compliance i po kojoj ceni
+- [ ] **X**: stanje kredita; limit potrošnje; da li projekat ima Batch Compliance i po kojoj ceni. Dok se to ne reši, deploy čeka (`docs/owner-decisions.md`, A7)
 - [ ] **Domen**: `APP_URL` je tačna produkciona adresa
 - [ ] **Pravne stranice**: popunjeni svi podaci u uglastim zagradama
 

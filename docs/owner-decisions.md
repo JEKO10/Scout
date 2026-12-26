@@ -60,7 +60,7 @@ Bez ovih podataka stranice ostaju nacrti sa prazninama, a deploy čeka.
 | AP6 | Konzole Vercel, Neon, OpenAI i X, po spisku iz `docs/release-runbook.md`, odeljak 3 | Samo pogledaj i zapiši. Najvažnije: deploya li push sam, i da li je primenjeno tačno 46 migracija | Deploy čeka (G1) |
 | AP7 | `OPENAI_SCORING_REASONING_EFFORT` u Vercelu | Prazno ili `low`: `default` je oko 70% skuplji po oceni | Ako je `default`, plaćaš više |
 | AP8 | Neon Auth razvojna grana bez podataka (Day 66, pitanje 11) | Napravi je i javi samo putanju do fajla. Prava prijava još nije isprobana | Day 66d i deploy čekaju |
-| AP9 | Pregled lokalno, i na 375px: `/`, `/pricing`, `/no-access`, Home, Opportunities, Studio, `/review`, `/automations`, `/strategy`, `/autopilot`. Prekidači iz A2 uključeni, `LEAD_SCOUT_ENABLED=false` | Pogledaj sve odjednom, posle AP8 (bez nje lokalna prijava ne radi). Sve posle `/no-access` traži završen onboarding, a on košta oko $0.10–0.20, pa prvo reši B1. Bez G3 ne klikći ni na AI dugmad, „Run Scout“ i dodavanje naloga. Šta gde: odeljak 5 | Greške u izgledu prvi vide testeri |
+| AP9 | Pregled lokalno, i na 375px, po `docs/qa-session.md` | Prođi sve odjednom, posle AP8 (bez nje lokalna prijava ne radi). Oko 80 minuta, sa demo podacima i bez ijednog plaćenog poziva: B1 za ovo više ne treba (Day 83) | Greške u izgledu prvi vide testeri |
 | AP10 | X konzola: ima li projekat Batch Compliance i po kojoj ceni? (Day 66, pitanje 6) | Pogledaj ili pitaj podršku X-a; od toga zavisi A7 | A7 ostaje otvoreno, a deploy čeka |
 
 **Na kraju: G1**, pa **G2** (deploy, uz tebe). Dok ih ne štikliraš, ništa se ne objavljuje.
@@ -71,7 +71,7 @@ Bez ovih podataka stranice ostaju nacrti sa prazninama, a deploy čeka.
 
 | # | Pitanje | Preporuka i razlog | Ako ne odgovoriš |
 |---|---|---|---|
-| B1 | **[gate G3]** Koliko novca za probu sa pravim modelom? | Moj predlog: $10, upisano uz G3. Po proceni, poziv iz A3 je do oko $0.05, ocenjivanje 10 objava oko $0.06, a Brain oko $0.17, pa staje kratka provera svega iz A3. Reši ovo već pre deploya: treba i za AP9 | Nema pravih poziva, A3 ostaje isključeno, a veći deo pregleda (AP9) ne može da se uradi |
+| B1 | **[gate G3]** Koliko novca za probu sa pravim modelom? | Moj predlog: $10, upisano uz G3. Po proceni, poziv iz A3 je do oko $0.05, ocenjivanje 10 objava oko $0.06, a Brain oko $0.17, pa staje kratka provera svega iz A3. Pregled u pregledaču (AP9) ne čeka na ovo | Nema pravih poziva, A3 ostaje isključeno, a pravi onboarding ostaje neisproban |
 | B2 | **[gate G4]** Ko su prva 2–3 testera? | Ljudi koji već redovno odgovaraju na X-u: oni najbrže vide da li Scout vredi. Najviše $4 mesečno po testeru | Beta ne počinje |
 | B3 | Ako OpenAI padne, tester može da potroši svojih $4 bez stvarnog troška. Koju zaštitu dodati? (Day 66b2) | Predloge 1 i 4: jedno ponavljanje umesto dva, i upozorenje na istek vremena. Mala izmena, bez migracije. Cena: pri kratkim ispadima tester češće vidi grešku | Ostaje kako je: oko 4 ocenjivanja koja padnu u svim pokušajima mogu da potroše ceo limit |
 | B4 | **[gate G6]** Spoljna provera `/api/health`? | Da, na 5 minuta: Scout ne može sam da javi da je potpuno stao. Servis biraš ti | Za pad saznaješ od testera |
@@ -135,9 +135,7 @@ Ništa odavde ne zadržava betu.
 
 ## 5. Spisak za pregled u pregledaču
 
-Za AP9. Prvo završi AP8: lokalni Scout traži bazu `scout_qa` i razvojnu adresu za prijavu, a sa produkcionim vrednostima iz `.env` odbija da krene. Baza mora imati svih 55 migracija; nije provereno da li ih ima. Tvoj nalog u njoj mora da ima pozivnicu (`beta-grants.ts`). Zatim uključi prekidače iz A2.
-
-**Bez troška** možeš da pogledaš samo `/`, `/opengraph-image`, `/pricing` i `/no-access`. Ostale stranice te vraćaju na onboarding dok ga ne završiš, a on pravi Brain i proverava naloge na X-u: plaćeni pozivi, po proceni ukupno oko $0.10–0.20, tek uz G3 (B1).
+Za AP9. **Radi po `docs/qa-session.md`** (Day 83): tamo su priprema, komande, redosled prekidača i sve stranice, sa demo nalozima umesto plaćenog onboardinga. Tabela ispod samo kaže iz kog izveštaja dolazi koja provera.
 
 | Stranica | Šta probati | Izveštaj |
 |---|---|---|
@@ -151,4 +149,4 @@ Za AP9. Prvo završi AP8: lokalni Scout traži bazu `scout_qa` i razvojnu adresu
 | `/review` | Obe nedelje, link sa Home | Day 73 |
 | `/automations`, `/strategy`, `/autopilot`, meni | Lead Scout se nigde ne pominje | Day 66b1, 79 |
 
-Paneli iz A3 (`/studio`: „Suggest openings“, „Reuse something you wrote“, „Script a short video“) i link sa stranice nekog trenda u Studio, gledaju se posebno, i na 375px, tek uz G3, jer je klik plaćen poziv.
+Paneli iz A3 (`/studio`: „Suggest openings“, „Reuse something you wrote“, „Script a short video“) i link sa stranice nekog trenda u Studio imaju svoj deo u tom dokumentu: tamo se gleda samo izgled, a kvalitet teksta tek uz G3.

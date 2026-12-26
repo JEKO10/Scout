@@ -38,7 +38,7 @@ The Vercel project therefore needs "Enable access to System Environment Variable
 | Database | Where | Used by |
 | --- | --- | --- |
 | `scout_test` | local | `npm test` only |
-| `scout_qa` | local | `next dev` / `next start`, with a development Neon Auth URL |
+| `scout_qa` | local | `next dev` / `next start`, with a development Neon Auth URL; demo accounts from `scripts/qa/seed-demo.ts` (docs/qa-session.md) |
 | `scout_mig_<name>` | local, throwaway | validating migrations |
 | production | Neon | the deployment; releases and ops scripts with `SCOUT_DB_TARGET=production` |
 

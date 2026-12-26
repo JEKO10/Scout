@@ -1,6 +1,8 @@
 # Scout: runbook za privatnu betu
 
-Stanje na dan 19. 12. 2026. Ništa odavde još nije izvršeno na produkciji. Svaki korak označen sa **[PROD]** traži izričito odobrenje neposredno pre izvršavanja.
+Stanje na dan 26. 12. 2026 (Day 81). Ništa odavde još nije izvršeno na produkciji. Svaki korak označen sa **[PROD]** traži izričito odobrenje neposredno pre izvršavanja.
+
+Uz ovaj dokument idu `docs/merge-plan.md` (kako `autopilot` ulazi u `master`) i `docs/flags.md` (svi prekidači i preporuke).
 
 ## 1. Šta se objavljuje
 
@@ -8,7 +10,8 @@ Stanje na dan 19. 12. 2026. Ništa odavde još nije izvršeno na produkciji. Sva
 |---|---|
 | Poslednji zabeležen deploy | `4af8954` (Day 47.3), 46 migracija. **Nije ponovo provereno.** |
 | `origin/master` | `da58ab2` (Day 50) |
-| Lokalni `master` | `3e2483a` (Day 65) + Day 66 (čeka odobrenje za commit) |
+| Lokalni `master` | `895d5eb` (Day 66 i podešavanje autopilota), 24 commita ispred `origin/master` |
+| Grana `autopilot` | Day 66b1–81, direktno nastavlja `master`. Ovo se objavljuje, posle spajanja |
 | Migracije u repozitorijumu | 55 |
 
 ### Migracije koje čekaju (ovim redom)
@@ -27,6 +30,23 @@ Stanje na dan 19. 12. 2026. Ništa odavde još nije izvršeno na produkciji. Sva
 
 Sve migracije samo dodaju: ništa se ne briše, ne preimenuje i ne menja tip. Zato **stari kod radi sa novom bazom**, ali novi kod ne radi sa starom. Redosled je uvek: migracije, pa pozivnice, pa kod.
 
+Od Day 66 dodata je samo migracija 55. Ostale (47–54) čekaju od ranije.
+
+### Šta važi čim se kod objavi, bez prekidača
+
+Produkcija je na Day 47.3, pa prvi put izlazi i sve od Day 48 do 66. Bez prekidača su, između ostalog: zahtev za betu (Day 48), dnevni pregled (Day 49), prilagođavanje korisniku, podrazumevano uključeno (Day 50), Autopilot i njegovi zadaci (Day 52–55), Daily Mission (Day 57) i ulaz samo sa pozivnicom (Day 65).
+
+Posle Day 66:
+
+- Jasnije prazne stranice (Day 68) i jedinstveno brojanje znakova za X (Day 69).
+- Novi tekst na početnoj i na `/pricing` (Day 75). Naslov čeka tvoju odluku pre deploya.
+- Bezbednosna zaglavlja (Day 76). HTTPS pravilo pregledači pamte dve godine, i posle vraćanja na staru verziju.
+- Ograničenja broja zahteva po osobi (Day 76). Traže `TOKEN_ENCRYPTION_KEY`; bez njega ograničene akcije odbijaju zahtev.
+- `/dev/runs` vide samo interni nalozi (Day 76).
+- Nesačuvan tekst nacrta čuva se u pregledaču do 7 dana (Day 66b3).
+- Rezervisan OpenAI trošak se vraća kad je sigurno da ništa nije naplaćeno (Day 66b2).
+- Dopunjena Politika privatnosti (Day 70 i 72).
+
 ## 2. Zamke
 
 1. **Push može sam da pokrene deploy.** Ako je Vercel povezan sa `master`, push pre migracija pušta kod bez baze. Zato se push radi tek posle koraka 4.4, osim ako je automatski deploy isključen.
@@ -34,13 +54,16 @@ Sve migracije samo dodaju: ništa se ne briše, ne preimenuje i ne menja tip. Za
 3. **Bez pozivnice niko ne ulazi, ni vlasnik.** Nalozi koji već postoje moraju da dobiju pristup pre nego što novi kod proradi.
 4. **Vercel mora da izlaže sistemske promenljive** (`VERCEL`, `VERCEL_DEPLOYMENT_ID`). Bez njih aplikacija odbija bazu.
 5. **Cron na 5 minuta** (`vercel.json`) traži Vercel plan koji to dozvoljava.
-6. Opcije čije ime počinje sa `NEXT_PUBLIC_` upisuju se pri buildu: promena traži novi deploy.
+6. **Svaka promena promenljive u Vercelu važi tek od novog deploya.** Zato se sve podešava pre koraka 4.5.
+7. **Probni (Preview) deploy može da dirne produkcionu bazu.** Grana `autopilot` je već na GitHub-u, a Vercel podrazumevano pravi Preview deploy za svaku granu. Scout tamo ne razlikuje Preview od produkcije (`db/guard.ts` gleda samo da li je na Vercelu). Ako Preview okruženje ima produkcioni `DATABASE_URL`, novi kod već može da radi nad starom bazom. Provera je u odeljku 3.
+8. **Stari kod ne zna za nove prekidače.** Vraćanje na verziju iz produkcije (Day 47.3) ponovo uključuje Lead Scout i poređenje naloga, šta god da piše u Vercelu.
 
 ## 3. Provere pre početka (samo čitanje)
 
 Vlasnik proverava u konzolama:
 
 - [ ] **Vercel**: koji commit je trenutno u produkciji; da li push na `master` sam pokreće deploy; plan i cron; uključen „Automatically expose System Environment Variables“
+- [ ] **Vercel, Preview okruženje**: da li postoje deployi grane `autopilot`; `DATABASE_URL` za Preview ne sme da bude produkcioni. Najsigurnije je da ga Preview uopšte nema
 - [ ] **Neon**: broj redova u `drizzle.__drizzle_migrations` (očekuje se 46); dužina istorije za oporavak (point-in-time restore)
 - [ ] **Neon Auth**: verzija; registracija zatvorena; potvrda emaila obavezna; produkcioni domen i callback adrese; da li korisnik može sam da obriše prijavu (`deleteUser`); kako administrator pravi korisnika
 - [ ] **OpenAI**: mesečni limit projekta i upozorenja
@@ -50,48 +73,57 @@ Vlasnik proverava u konzolama:
 
 ### Promenljive u Vercelu
 
-Obavezne: `DATABASE_URL`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET`, `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, `APP_URL`, `OPENAI_API_KEY`, `X_BEARER_TOKEN`, `OPENAI_DAILY_USD_LIMIT` (preporuka do 5), `SCOUT_X_DAILY_POST_READ_LIMIT`.
+Sve se podešava pre koraka 4.5, ovim redom. Šta koji prekidač radi, koliko košta i zašto je takva preporuka: `docs/flags.md`.
 
-Moraju ostati isključene (bez vrednosti ili `false`): `NEXT_PUBLIC_REGISTRATION_OPEN`, `COMPETITOR_INTELLIGENCE_ENABLED`, `TREND_HISTORY_ENABLED`, `LEAD_SCOUT_ENABLED` (Day 66b1), `X_PUBLISHING_ENABLED`, `INBOX_AUTO_PREPARE_ENABLED`, `PEER_REFRESH_ENABLED`, `PADDLE_LIVE_ENABLED`, `FOUNDING_PLAN_ENABLED` (Day 67), `CONTENT_QUALITY_AI_CHECK_ENABLED` (Day 69, AI provera nacrta na klik, troši budžet za pisanje). Paddle Live se ne podešava.
+**1. Obavezne:** `DATABASE_URL`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET`, `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, `APP_URL`, `OPENAI_API_KEY`, `X_BEARER_TOKEN`, `OPENAI_DAILY_USD_LIMIT` (preporuka do 5), `SCOUT_X_DAILY_POST_READ_LIMIT`.
 
-Po odluci vlasnika: `FIRST_RUN_GUIDE_ENABLED` (Day 68, lista prvih koraka i primer misije). Podrazumevano je isključena. Nema troškova ni poziva ka X-u ili OpenAI-ju, pa sme da bude `true` u beti posle pregleda u pregledaču.
+**2. Moraju ostati isključene** (bez vrednosti ili `false`). Već su postojale: `NEXT_PUBLIC_REGISTRATION_OPEN`, `COMPETITOR_INTELLIGENCE_ENABLED`, `TREND_HISTORY_ENABLED`, `X_PUBLISHING_ENABLED`, `INBOX_AUTO_PREPARE_ENABLED`, `PEER_REFRESH_ENABLED`. Nove posle Day 66: `LEAD_SCOUT_ENABLED` (Day 66b1), `PADDLE_LIVE_ENABLED` i `FOUNDING_PLAN_ENABLED` (Day 67), `CONTENT_QUALITY_AI_CHECK_ENABLED` (Day 69).
 
-Takođe po odluci vlasnika: `CONTENT_QUALITY_GATE_ENABLED` (Day 69, provera nacrta pravilima). Podrazumevano je isključena. Nema troškova ni poziva ka X-u ili OpenAI-ju, pa sme da bude `true` u beti posle pregleda u pregledaču.
+**3. Nove posle Day 66, po tvojoj odluci.** Sve su podrazumevano isključene, pa ne moraju ni da se upišu.
 
-Takođe po odluci vlasnika: `STYLE_LEARNING_ENABLED` (Day 70, učenje stila iz odobravanja, izmena i odbijanja, i primena naučenog u odgovorima). Podrazumevano je isključena. Nema novih poziva ka OpenAI-ju ni X-u, ali menja prompt za odgovore, a to sa pravim modelom nije provereno (G3).
+| Dan | Promenljiva | Predlog za prve testere |
+|---|---|---|
+| 68 | `FIRST_RUN_GUIDE_ENABLED` | `true`, posle pregleda u pregledaču |
+| 69 | `CONTENT_QUALITY_GATE_ENABLED` | `true`, posle pregleda u pregledaču |
+| 70 | `STYLE_LEARNING_ENABLED` | isključeno do G3 |
+| 71 | `INBOX_SPEED_ENABLED` | `true`, posle pregleda u pregledaču |
+| 72 | `SHARED_HANDLE_CACHE_ENABLED` | `true`; migracija 55 je do tada primenjena (korak 4.3) |
+| 72 | `LIGHT_MODEL_ENABLED`, `OPENAI_LIGHT_MODEL` | isključeno do G3 |
+| 73 | `WEEKLY_REVIEW_ENABLED` | `true`, posle pregleda u pregledaču |
+| 75 | `FOUNDING_SECTION_ENABLED` | isključeno dok nema cene |
+| 76 | `CSP_ENFORCED` | isključeno do provere sa otvorenom konzolom |
+| 77 | `INSTAGRAM_WAITLIST_ENABLED` | isključeno |
+| 78 | `HOOK_GENERATOR_ENABLED` | isključeno do G3 |
+| P2 | `CONTENT_REPURPOSING_ENABLED` | isključeno do G3 i rečenice u Privacy Policy |
+| P3 | `VIDEO_SCRIPT_ENABLED` | isključeno do G3 i rečenice u Privacy Policy |
 
-Takođe po odluci vlasnika: `INBOX_SPEED_ENABLED` (Day 71, prečice na tastaturi, odlučivanje o više nacrta odjednom i poništavanje odluke na Home). Podrazumevano je isključena. Nema troškova ni poziva ka X-u ili OpenAI-ju, i ništa ne objavljuje, pa sme da bude `true` u beti posle pregleda u pregledaču.
+`NEXT_PUBLIC_PADDLE_FOUNDING_PRICE_ID` (Day 67) se sada ne upisuje. Kad founding plan jednom bude prodat, mora da ostane upisana.
 
-Takođe po odluci vlasnika: `WEEKLY_REVIEW_ENABLED` (Day 73, stranica `/review` sa nedeljnim pregledom i linkovi ka njoj). Podrazumevano je isključena. Koristi samo sačuvane podatke, bez poziva ka X-u ili OpenAI-ju, i ne šalje email, pa sme da bude `true` u beti posle pregleda u pregledaču.
+**4. Starije, da se potvrdi šta sada piše:**
 
-Takođe po odluci vlasnika: `HOOK_GENERATOR_ENABLED` (Day 78, predlozi prvih rečenica u Content Studiju, za temu ili za trend). Podrazumevano je isključena. Svaki klik je jedan plaćen poziv ka OpenAI-ju iz budžeta za pisanje, a kvalitet sa pravim modelom nije proveren (G3). Ne poziva X i ne koristi istoriju trendova.
+- `SCOUT_TEST_MODE`: predlog `true`.
+- `OPENAI_SCORING_REASONING_EFFORT`: prazno ili `low`. `default` poskupljuje ocenjivanje za oko 70% (mereno na 40 objava, po 3 prolaza).
+- `SCOUT_SCORING_STRATEGY`: prazno ili `baseline`.
+- `X_OAUTH_ENABLED`: ako je `true`, moraju da postoje `X_CLIENT_ID` i `X_CLIENT_SECRET`, a callback adresa u X konzoli mora da bude `APP_URL` + `/api/x/oauth/callback`.
+- `X_ANALYTICS_AUTO_ENABLED`, `AUTOMATIONS_KILL_SWITCH`, `X_PUBLISHING_PAUSED`: isključeno.
+- `X_COMPLIANCE_JOBS_ENABLED`: uključuje se tek kada su potvrđeni pristup i cena.
+- `SLACK_CLIENT_ID` i `SLACK_CLIENT_SECRET`: bez njih nema povezivanja Slacka, pa ni upozorenja na Slack iz odeljka 6. U log se i dalje upisuju.
 
-Takođe po odluci vlasnika: `CONTENT_REPURPOSING_ENABLED` (P2, prototip: korisnikov tekst ili nacrt postaje objave, thread ili opis za Instagram). Podrazumevano je isključena. Svaki klik je jedan plaćen poziv ka OpenAI-ju iz budžeta za pisanje, a kvalitet sa pravim modelom nije proveren (G3). Ne poziva X ni Instagram i ne čuva nalepljeni tekst. Pre uključivanja: rečenica u Privacy Policy da se nalepljeni tekst šalje OpenAI-ju.
-
-Takođe po odluci vlasnika: `VIDEO_SCRIPT_ENABLED` (P3, prototip: tema, korisnikov tekst ili nacrt postaje scenario i storyboard za kratak video). Podrazumevano je isključena. Svaki klik je jedan plaćen poziv ka OpenAI-ju iz budžeta za pisanje, a kvalitet sa pravim modelom nije proveren (G3). Pravi samo tekst, ne sliku, glas ni video, i ne čuva ni unos ni scenario. Pre uključivanja: ista rečenica u Privacy Policy kao za `CONTENT_REPURPOSING_ENABLED`.
-
-Takođe po odluci vlasnika, obe iz Day 72 i podrazumevano isključene (detalji u `docs/cost-model.md`):
-
-- `SHARED_HANDLE_CACHE_ENABLED`: odgovor X-a na proveru naloga čuva se 24 sata u bazi, pa se isti nalog u tom roku ne plaća ponovo. Traži migraciju 55.
-- `LIGHT_MODEL_ENABLED` (model: `OPENAI_LIGHT_MODEL`, podrazumevano `gpt-5.4-mini`): manji model samo za predloge ključnih reči i profila kupca, koje korisnik ionako pregleda. Pre uključivanja potvrditi cenu modela i probati ga sa pravim pozivom (G3).
-
-Proveriti i `OPENAI_SCORING_REASONING_EFFORT`: treba da bude bez vrednosti ili `low`. Vrednost `default` poskupljuje ocenjivanje objava za oko 70% (mereno na 40 objava, po 3 prolaza).
-
-Takođe po odluci vlasnika: `INSTAGRAM_WAITLIST_ENABLED` (Day 77, pitanje na početnoj da li bi neko koristio Scout za Instagram; broji klikove). Podrazumevano je isključena, čita se pri buildu. `NEXT_PUBLIC_REGISTRATION_OPEN` se uključuje samo pri javnom lansiranju, po `docs/launch-checklist.md`.
-
-Posebna odluka: `X_COMPLIANCE_JOBS_ENABLED`. Uključuje se tek kada su potvrđeni pristup i cena.
-
-Provera (fajl van repozitorijuma, obrisati ga posle):
+**5. Provera** (fajl van repozitorijuma, obrisati ga posle):
 
 ```powershell
 npx tsx scripts/ops/check-deploy-config.ts --from "D:/secure/prod.env"
 ```
 
+Redovi `FAIL` zaustavljaju deploy. Redovi `note` pokazuju stanje svakog prekidača i preporuku; pročitaj ih sve. „neither "true" nor "false"“ znači da je vrednost pogrešno upisana, pa se računa kao isključena.
+
 ## 4. Objavljivanje
 
 Komande su za PowerShell. Posle svakog koraka: ako rezultat nije očekivan, stani.
 
-**4.1 Poslednja lokalna provera.** `npm test`, `npx tsc --noEmit`, `npx eslint .`, `npx drizzle-kit check`, `npx next build`. Radno stablo čisto, commit zapisan.
+**4.1 Spajanje i poslednja lokalna provera.** Spoji `autopilot` u lokalni `master` po `docs/merge-plan.md`, bez push-a. Na `master`: `npm test`, `npx tsc --noEmit`, `npx eslint .`, `npx drizzle-kit check`, `npx tsx scripts/autopilot/guard.ts build`. Radno stablo čisto, commit zapisan.
+
+Običan `npx next build` ovde ne koristi: `.env` pokazuje na produkciju, pa Scout odbija bazu.
 
 **4.2 [PROD] Rezervna kopija.** Potreban je `BACKUP_ENCRYPTION_KEY` iz menadžera lozinki.
 
@@ -124,14 +156,18 @@ Remove-Item Env:SCOUT_DB_TARGET
 
 Vlasnikov nalog ide prvi. Nalozi koji ne treba da uđu ostaju na spisku namerno.
 
-**4.5 [PROD] Kod.** Push na `master` (ili ručni deploy istog commita). Build mora proći bez greške.
+**4.5 [PROD] Kod.** Pre toga: promenljive iz odeljka 3 su upisane i provera konfiguracije ne prijavljuje `FAIL`. Zatim push na `master` (ili ručni deploy istog commita). Build mora proći bez greške.
 
 **4.6 Provera uživo, sa vlasnikovim nalogom:**
 
 - [ ] `/api/health` daje 200 najkasnije 10 minuta posle deploya (dokazuje i bazu i scheduler)
 - [ ] prijava radi; `/auth/sign-up` je zatvoren
 - [ ] `/dashboard`, `/opportunities`, `/studio`, `/account/settings` se otvaraju
-- [ ] `/competitors` daje „page not found“
+- [ ] `/competitors`, `/leads` i `/crm` daju „page not found“; u meniju nema Lead Scouta
+- [ ] `/review` se otvara ako je `WEEKLY_REVIEW_ENABLED` uključen, inače „page not found“
+- [ ] svaki prekidač uključen u odeljku 3 zaista se vidi na svojoj stranici
+- [ ] `/` i `/pricing` prikazuju novi tekst; kupovina nije moguća
+- [ ] prijava i Settings rade sa otvorenom konzolom pregledača; zapiši poruke „Content Security Policy“ (samo prijavljuju, ništa ne blokiraju)
 - [ ] `/dev/runs` prikazuje Private beta pregled samo internom nalogu
 - [ ] nalog bez pozivnice završava na `/no-access`
 - [ ] u Vercel logu nema `[ops-alert]` poruka
@@ -144,6 +180,7 @@ Redosled: **prvo kod, baza samo ako mora**.
 
 1. **Kod:** u Vercelu vrati prethodni deploy (Instant Rollback). Baza sa 55 migracija mu ne smeta.
    Pazi: verzija pre Day 65 ne zna za pozivnice i opozive. Registracija ostaje zatvorena, ali opozvan korisnik bi opet mogao da uđe. Takav nalog prvo blokiraj u Neon Auth.
+   Ista verzija ne zna ni za `LEAD_SCOUT_ENABLED` i `COMPETITOR_INTELLIGENCE_ENABLED`: Lead Scout i poređenje naloga ponovo rade, a skeniranja mogu da troše na proveru kupaca. Zato je to rešenje za kratko vreme. Ako je problem u jednoj novoj funkciji, bolje je isključiti njen prekidač i ponovo objaviti isti kod.
 2. **Baza, samo uz odobrenje:** skripte su u `drizzle/rollbacks/`, pokreću se od 55 unazad. One **brišu tabele sa podacima** (pozivnice, zadaci, planovi), zato prvo nova rezervna kopija. Pre toga mora da radi kod koji te tabele ne koristi.
 3. **Oštećeni podaci:** Neon oporavak na vreme zabeleženo u 4.2, ili `backup.ts restore` pa `load` u praznu bazu sa primenjenim migracijama. Ne učitavaj preko postojećih podataka.
 

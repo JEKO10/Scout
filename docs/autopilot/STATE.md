@@ -1,6 +1,6 @@
 STATUS: CONTINUE
-CURRENT: Day 83
-LAST_CYCLE: 2026-12-26, Day 82 done (bd81927 on autopilot; report docs/reports/day-82.md)
+CURRENT: none (next: Day 84)
+LAST_CYCLE: 2026-12-26, Day 83 done (bac311e on autopilot; report docs/reports/day-83.md)
 
 ## Waiting on owner
 Every open question, with a recommended answer and what happens without one, is in **docs/owner-decisions.md** (IDs like A1, AP1). Accept them all in one line under "Owner notes". Top 5:
@@ -9,15 +9,15 @@ Every open question, with a recommended answer and what happens without one, is 
 2. **AP2, today:** run `npx tsx scripts/scan-secrets.ts` (never run; the history is already on GitHub). Unblocks: the merge.
 3. **G1:** legal details (A8–A11), a look at the consoles (AP6, and AP10 for X compliance, a release blocker) and a Neon Auth dev branch (AP8). Unblocks: Day 66c, Day 66d, the browser review and the deploy.
 4. **A1 and A2:** the landing headline and the flags for the first testers. Unblocks: the deploy (G2).
-5. **B1 and B2:** the budget for real calls (G3; also needed for most of the browser review) and the first 2–3 testers (G4). Unblocks: the beta.
+5. **B1 and B2:** the budget for real calls (G3; since Day 83 the browser review doesn't need it) and the first 2–3 testers (G4). Unblocks: the beta.
 
 ## Owner notes
-- 2026-12-26: Owner added Track D (Day 83–86): QA and demo data kit, beta tester kit, accessibility and performance passes. No new features, no flags on. Continue with Day 83.
+- 2026-12-26: Owner added Track D (Day 83–86): QA and demo data kit, beta tester kit, accessibility and performance passes. No new features, no flags on. Continue with Day 83. (Day 83 done; Day 84–86 remain.)
 - 2026-12-26: Owner added Track C (Day 79–82) to the roadmap: pre-beta hardening and owner prep, no new features. Continue with Day 79. (Handled: Day 79–82 done.)
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
-- Uncommitted changes to docs/roadmap.md and docs/autopilot/STATE.md at the start of the next cycle are the owner's (Track D, 2026-12-26). Commit them with the guard first ("Owner: add Track D to roadmap"), then start Day 83.
+- Day 83: demo accounts are pure in scripts/qa/demo.ts (words in demo-content.ts, targets and the QA server's environment in target.ts). A new env setting the app reads must be emptied or set in target.ts, and a new switch added to SWITCHES there, or tests/day83.test.ts fails. seed-demo.ts and dev.ts were never run against the real scout_qa (rule 5): the owner's first run is the first. Day 86 can seed scout_test with seedDemo, then resetDemo. A changed screen text or route may need a change in docs/qa-session.md; Day 84 can reuse its list of what testers see.
 - Day 82: new owner questions go into docs/owner-decisions.md (next free ID in their group, with a recommendation and a default); only the top 5 stay in STATE.md. An owner note accepting recommendations approves the decisions and the small code changes named there, never a gate. Accepted answers that need code: A1 (HERO.title, tests day48 and day75), A5 (docs/cost-model.md section 6, points 3–5), B3 (docs/reports/day-66b2.md, proposals 1 and 4), C4 (draft text only), D4 (only once testers make plans), and after the owner's console check BP1 (docs/cost-model.md section 6, point 2). D8 is an evaluation, only under G3. Add each as a roadmap item first, then do it. Part of Day 66c, beyond its placeholders: A8's public address (CONTACT_EMAIL in lib/site/contact.ts; tests/registration.test.ts expects null today), A12 (Lead Scout in the Terms and the Privacy Policy), A13 (the learning sentence) and A14 (typed text goes to OpenAI).
 - Day 81: a new switch (`=== "true"`) must be added to docs/flags.md and scripts/ops/check-deploy-config.ts, and a new migration to the table in docs/release-runbook.md, or tests/day81.test.ts fails. In flags.md only switches may start a table row with a name in backticks. Commit counts in docs/merge-plan.md are from f1da939 on purpose, with commands for fresh ones.
 - Day 80: tests/zLeftovers.test.ts runs last and fails if any table holds a row outside tests/tools/local-canary.sql (those are deliberate: never delete them). If it fails, fix the file that leaks, or, after a run stopped halfway, delete exactly those rows (tests/README.md). A test file that calls newProfile needs rememberXUsage in before, and grants in tests use grantedBy "tests". SCOUT_TEST_ROW_ORDER and SCOUT_TEST_CLOCK are for tests only: leave them out of docs/flags.md and the deploy config (Day 81). An inline variable before `npm test` needs approval in headless runs.

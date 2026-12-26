@@ -110,7 +110,7 @@ No new product features. Same hard rules. If a part needs a dynamic route (`[` `
 
 No new product features, no flags turned on, same hard rules. These make the owner's browser review, beta launch and build-in-public videos faster.
 
-- [ ] **Day 83: QA and demo data kit**
+- [x] **Day 83: QA and demo data kit** (done 2026-12-26; never run against the real scout_qa: owner, by docs/qa-session.md, needs AP8)
   - `scripts/qa/seed-demo.ts`: fills the local `scout_qa` database (refuses any other target, same checks as the guard) with one or two realistic synthetic accounts: Brain, watchlist, opportunities, drafts in several states, a week of activity, trends, billing on a beta grant. Invented handles and text only; no real people, no real X content.
   - Deterministic (same data every run), idempotent (re-run replaces only its own rows), with a `--reset` option.
   - Tests that the seed refuses non-local targets and creates the expected rows (run against scout_test via the test suite).

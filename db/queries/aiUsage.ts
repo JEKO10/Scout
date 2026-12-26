@@ -173,6 +173,8 @@ export async function getRunsAiCost(
 /**
  * Average scoring cost per candidate in the profile's recent runs, from the
  * runs' scored counts and their recorded scoring cost. Null without data.
+ * Day 86: only this profile's usage is added up (it was everyone's), from the
+ * same moment on: a run's calls are recorded after the run started.
  */
 export async function getScoringCostPerCandidate(
   profileId: string,
@@ -186,7 +188,8 @@ export async function getScoringCostPerCandidate(
     join (
       select "scoutRunId", sum("costUsd") as cost
       from ${aiUsageTable}
-      where "operation" = 'opportunity_scoring' and "costUsd" is not null
+      where "profileId" = ${profileId}::uuid and "createdAt" >= ${since.toISOString()}::timestamptz
+        and "operation" = 'opportunity_scoring' and "costUsd" is not null
       group by "scoutRunId"
     ) u on u."scoutRunId" = r."id"
     where r."profileId" = ${profileId}::uuid and r."createdAt" >= ${since.toISOString()}::timestamptz

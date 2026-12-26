@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, count, desc, eq, gte, inArray, isNull } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 
 import db from "@/db";
 import { type ScoutCandidate, scoutCandidatesTable } from "@/db/schema";
@@ -134,28 +134,23 @@ export async function getUnscoredCandidates(
     .limit(limit);
 }
 
-export async function saveCandidateScore(
-  profileId: string,
-  candidateId: string,
-  score: Pick<
-    ScoutCandidate,
-    | "score"
-    | "scoreBreakdown"
-    | "shouldEngage"
-    | "reason"
-    | "suggestedAngle"
-    | "topic"
-  >,
-): Promise<void> {
-  await db
-    .update(scoutCandidatesTable)
-    .set({ ...score, scoredAt: new Date() })
-    .where(
-      and(
-        eq(scoutCandidatesTable.id, candidateId),
-        eq(scoutCandidatesTable.profileId, profileId),
-      ),
-    );
+export type CandidateScore = Pick<
+  ScoutCandidate,
+  "id" | "score" | "scoreBreakdown" | "shouldEngage" | "reason" | "suggestedAngle" | "topic"
+>;
+
+/** Day 86: a run's scores in one statement (it was one round trip per post, up to 60 a scan) */
+export async function saveCandidateScores(profileId: string, scores: CandidateScore[]): Promise<void> {
+  if (scores.length === 0) return;
+  await db.execute(sql`
+    update ${scoutCandidatesTable} c
+    set "score" = v."score", "scoreBreakdown" = v."scoreBreakdown", "shouldEngage" = v."shouldEngage",
+        "reason" = v."reason", "suggestedAngle" = v."suggestedAngle", "topic" = v."topic",
+        "scoredAt" = now(), "updatedAt" = now()
+    from jsonb_to_recordset(${JSON.stringify(scores)}::jsonb)
+      as v("id" uuid, "score" integer, "scoreBreakdown" jsonb, "shouldEngage" boolean, "reason" text, "suggestedAngle" text, "topic" text)
+    where c."id" = v."id" and c."profileId" = ${profileId}::uuid
+  `);
 }
 
 /**

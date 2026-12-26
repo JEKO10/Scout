@@ -4,10 +4,11 @@ import { saveOpportunities } from "@/db/queries/opportunities";
 import { getRecentPostsForProfile } from "@/db/queries/posts";
 import { getProfileById } from "@/db/queries/profiles";
 import {
+  type CandidateScore,
   countUnscoredCandidates,
   getUnscoredCandidates,
   rejectCandidates,
-  saveCandidateScore,
+  saveCandidateScores,
 } from "@/db/queries/scoutCandidates";
 import { getVoiceSamples } from "@/db/queries/voiceSamples";
 import type { ScoutCandidate, VoiceSample } from "@/db/schema";
@@ -151,11 +152,12 @@ export async function rankCandidates(
     await rejectCandidates(profileId, items.map((item) => item.id), reason);
   }
 
-  let scored = 0;
+  const scores: CandidateScore[] = [];
   const opportunities = [];
   for (const candidate of candidates) {
-    const judgment = result.judgments.get(candidate.id);
-    if (!judgment) continue; // left unscored; the next run retries it
+    const answer = result.judgments.get(candidate.id);
+    if (!answer) continue; // left unscored; the next run retries it
+    const judgment = { ...answer, topic: storable(answer.topic), reason: storable(answer.reason), suggestedAngle: storable(answer.suggestedAngle) };
 
     const topic = judgment.topic.trim() || null;
     const adjustment = learningAdjustment(
@@ -169,7 +171,8 @@ export async function rankCandidates(
       learningNotes: adjustment.notes,
     };
     const score = totalScore(breakdown);
-    await saveCandidateScore(profileId, candidate.id, {
+    scores.push({
+      id: candidate.id,
       score,
       scoreBreakdown: breakdown,
       shouldEngage: judgment.shouldEngage,
@@ -177,7 +180,6 @@ export async function rankCandidates(
       suggestedAngle: judgment.suggestedAngle || null,
       topic,
     });
-    scored++;
 
     if (shouldSurface(score, judgment.shouldEngage, threshold)) {
       opportunities.push({
@@ -199,6 +201,8 @@ export async function rankCandidates(
     }
   }
 
+  await saveCandidateScores(profileId, scores);
+  const scored = scores.length;
   const surfaced = await saveOpportunities(scoutRunId, profileId, opportunities);
   // Everything still waiting, including candidates beyond this run's cap
   const unscored = await countUnscoredCandidates(profileId);
@@ -221,6 +225,12 @@ export async function rankCandidates(
     ...(scored === 0 && result.capRefusal && { skippedReason: result.capRefusal }),
   };
 }
+
+/**
+ * Day 86: without what Postgres refuses to store (a NUL, half an emoji). The
+ * run's scores are saved together, so one such answer would lose all of them.
+ */
+const storable = (text: string) => text.replaceAll("\u0000", "").toWellFormed();
 
 /** The author's words and, for a quote, the quoted post apart from them. */
 function quoteParts(content: string): { content: string; quotedPost?: string } {

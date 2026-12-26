@@ -10,6 +10,7 @@ import {
   postsTable,
   repliesTable,
   scoutCandidatesTable,
+  type ScoutRun,
   scoutRunsTable,
   socialAccountsTable,
   watchlistAccountsTable,
@@ -76,6 +77,29 @@ export async function getWorkspaceData(profileId: string) {
 }
 
 export type WorkspaceData = Awaited<ReturnType<typeof getWorkspaceData>>;
+
+/**
+ * Day 86: what the Overview shows, and no more: it used to load every
+ * opportunity, run and reply (getWorkspaceData) to show five, one and none.
+ */
+export async function getOverviewData(profileId: string) {
+  const isNew = and(eq(opportunitiesTable.profileId, profileId), eq(opportunitiesTable.status, "new"));
+  const [posts, watchlist, [latestRun], topOpportunities, [{ value: newOpportunities }]] = await Promise.all([
+    db
+      .select({ post: postsTable, account: socialAccountsTable })
+      .from(postsTable)
+      .innerJoin(socialAccountsTable, eq(postsTable.socialAccountId, socialAccountsTable.id))
+      .where(eq(socialAccountsTable.profileId, profileId))
+      .orderBy(desc(postsTable.publishedAt)),
+    db.select().from(watchlistAccountsTable).where(eq(watchlistAccountsTable.profileId, profileId)).orderBy(desc(watchlistAccountsTable.createdAt)),
+    db.select().from(scoutRunsTable).where(eq(scoutRunsTable.profileId, profileId)).orderBy(desc(scoutRunsTable.createdAt)).limit(1),
+    db.select().from(opportunitiesTable).where(isNew).orderBy(desc(opportunitiesTable.score), desc(opportunitiesTable.createdAt)).limit(5),
+    db.select({ value: count() }).from(opportunitiesTable).where(isNew),
+  ]);
+  return { posts, watchlist, latestRun: latestRun as ScoutRun | undefined, topOpportunities, newOpportunities };
+}
+
+export type OverviewData = Awaited<ReturnType<typeof getOverviewData>>;
 
 export type NewOpportunity = Omit<
   typeof opportunitiesTable.$inferInsert,
@@ -175,10 +199,12 @@ export async function getRadarContext(
           .where(and(eq(leadsTable.profileId, profileId), inArray(leadsTable.platformPostId, postIds)))
       : [],
   ]);
+  const key = (runId: string, platformPostId: string) => `${runId}:${platformPostId}`;
+  const metricsOf = new Map(candidates.map((c) => [key(c.runId, c.platformPostId), c.metrics]));
   const engagement = new Map<string, Engagement>();
   for (const o of opportunities) {
-    const candidate = candidates.find((c) => c.runId === o.scoutRunId && c.platformPostId === o.platformPostId);
-    if (candidate?.metrics) engagement.set(o.id, candidate.metrics);
+    const metrics = metricsOf.get(key(o.scoutRunId, o.platformPostId));
+    if (metrics) engagement.set(o.id, metrics);
   }
   const leadPosts = new Set(leadRows.map((l) => l.platformPostId));
   const leads = new Set(opportunities.filter((o) => leadPosts.has(o.platformPostId)).map((o) => o.id));

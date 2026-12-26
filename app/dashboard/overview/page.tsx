@@ -12,7 +12,7 @@ import { ScoutBrainPanel } from "@/components/ScoutBrainPanel";
 import { RunScoutButton } from "@/components/watchlist/RunScoutButton";
 import { XAccountCard } from "@/components/XAccountCard";
 import { XTestingPanel } from "@/components/XTestingPanel";
-import { getWorkspaceData } from "@/db/queries/opportunities";
+import { getOverviewData, type OverviewData } from "@/db/queries/opportunities";
 import { countPostsBySocialAccount } from "@/db/queries/posts";
 import { getPostedReplies } from "@/db/queries/replies";
 import { getSocialAccountByHandle } from "@/db/queries/socialAccounts";
@@ -55,20 +55,17 @@ async function Dashboard() {
   if (!profile.onboardingCompleted) redirect("/onboarding");
 
   const [data, xAccount] = await Promise.all([
-    getWorkspaceData(profile.id),
+    getOverviewData(profile.id),
     profile.xHandle
       ? getSocialAccountByHandle(profile.id, "x", profile.xHandle)
       : undefined,
   ]);
   const xPostCount = xAccount ? await countPostsBySocialAccount(xAccount.id) : 0;
-  const newOpportunities = data.opportunities.filter(
-    (opportunity) => opportunity.status === "new",
-  ).length;
+  const { latestRun, newOpportunities, topOpportunities } = data;
   const totalImpressions = data.posts.reduce(
     (sum, { post }) => sum + (post.metrics?.impressions ?? 0),
     0,
   );
-  const latestRun = data.scoutRuns[0];
   // X testing limits and AI costs are developer panels: internal accounts only
   const internal = profile.plan === "internal";
   const [voiceSamples, memory, testStatus, aiCost, postedReplies] = await Promise.all([
@@ -81,10 +78,6 @@ async function Dashboard() {
   const calibration = voiceSamples.filter((sample) => sample.source === "onboarding");
   const opinions = voiceSamples.filter((sample) => sample.source === "opinion");
   const brain = resolveScoutBrain(profile);
-  // getWorkspaceData sorts by score, so these are the best open ones
-  const topOpportunities = data.opportunities
-    .filter((opportunity) => opportunity.status === "new")
-    .slice(0, 5);
   const activeAccounts = data.watchlist.filter((account) => account.isActive).length;
   const firstName = (profile.displayName ?? user.name ?? "there").split(" ")[0];
 
@@ -285,7 +278,7 @@ async function Dashboard() {
   );
 }
 
-function PostList({ posts }: { posts: Awaited<ReturnType<typeof getWorkspaceData>>["posts"] }) {
+function PostList({ posts }: { posts: OverviewData["posts"] }) {
   return (
     <div className="post-list">
       {posts.map(({ post, account }) => (

@@ -6,8 +6,6 @@ import { Geist_Mono, Inter } from "next/font/google";
 import { appUrl } from "@/lib/appUrl";
 import { SITE_DESCRIPTION, SITE_TITLE } from "@/lib/site/landing";
 
-import { Providers } from "./providers";
-
 const inter = Inter({
   variable: "--font-inter",
   subsets: ["latin"],
@@ -51,7 +49,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      // next-themes (via NeonAuthUIProvider) sets the theme class/style before hydration
+      // next-themes (via NeonAuthUIProvider, on the pages that have it) sets the theme class/style before hydration
       suppressHydrationWarning
       // globals.css sets smooth scrolling; this lets Next turn it off during
       // route changes so navigation doesn't animate-scroll
@@ -59,7 +57,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${inter.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <Providers>{children}</Providers>
+        {/* One block inside the flex column, so a page's own width and margins behave as in normal flow.
+            Day 86: the sign-in library's provider was here; it's now only where it's used (./providers) */}
+        <div>{children}</div>
       </body>
     </html>
   );

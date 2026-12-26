@@ -3,7 +3,7 @@
 // and nobody is approved automatically: a request is a row an operator reads.
 import { z } from "zod";
 
-export const USE_CASE_MAX = 500;
+import { USE_CASE_MAX } from "./limits";
 
 /** Characters that never belong in a short free-text field (newlines and tabs stay) */
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;

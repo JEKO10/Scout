@@ -1,0 +1,2 @@
+CREATE INDEX "leads_candidateId_index" ON "leads" ("candidateId");--> statement-breakpoint
+CREATE INDEX "scout_candidates_rejected_posted_at_index" ON "scout_candidates" ("postedAt") WHERE "rejectedReason" is not null;

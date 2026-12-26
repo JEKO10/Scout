@@ -12,7 +12,7 @@ Uz ovaj dokument idu `docs/merge-plan.md` (kako `autopilot` ulazi u `master`) i 
 | `origin/master` | `da58ab2` (Day 50) |
 | Lokalni `master` | `895d5eb` (Day 66 i podešavanje autopilota), 24 commita ispred `origin/master` |
 | Grana `autopilot` | Day 66b1–81, direktno nastavlja `master`. Ovo se objavljuje, posle spajanja |
-| Migracije u repozitorijumu | 55 |
+| Migracije u repozitorijumu | 56 |
 
 ### Migracije koje čekaju (ovim redom)
 
@@ -27,10 +27,11 @@ Uz ovaj dokument idu `docs/merge-plan.md` (kako `autopilot` ulazi u `master`) i 
 | 53 | `20261218104839_trend_snapshots` | nova tabela, 2 kolone koje mogu biti prazne |
 | 54 | `20261219171016_beta_grants` | nova tabela |
 | 55 | `20261225121454_x_handle_cache` | nova tabela (Day 72); kod radi i bez nje dok je `SHARED_HANDLE_CACHE_ENABLED` isključen |
+| 56 | `20261226232430_performance_indexes` | 2 nova indeksa, na `scout_candidates` i `leads` (Day 86); kod radi i bez njih. Dok se prave, upis u te dve tabele čeka |
 
 Sve migracije samo dodaju: ništa se ne briše, ne preimenuje i ne menja tip. Zato **stari kod radi sa novom bazom**, ali novi kod ne radi sa starom. Redosled je uvek: migracije, pa pozivnice, pa kod.
 
-Od Day 66 dodata je samo migracija 55. Ostale (47–54) čekaju od ranije.
+Od Day 66 dodate su samo migracije 55 i 56. Ostale (47–54) čekaju od ranije.
 
 ### Šta važi čim se kod objavi, bez prekidača
 
@@ -142,7 +143,7 @@ npx drizzle-kit migrate
 Remove-Item Env:SCOUT_DB_TARGET
 ```
 
-Posle: 55 redova u `drizzle.__drizzle_migrations`; stara verzija aplikacije i dalje radi. Ako je primenjenih bilo koji drugi broj osim 46, stani i uporedi imena.
+Posle: 56 redova u `drizzle.__drizzle_migrations`; stara verzija aplikacije i dalje radi. Ako je primenjenih bilo koji drugi broj osim 46, stani i uporedi imena.
 
 **4.4 [PROD] Pristup za postojeće naloge.** Komande sa `--confirm` pišu u bazu; bez njega samo kažu šta bi uradile.
 
@@ -178,10 +179,10 @@ Prvo skeniranje i prvi odgovor troše pravi novac: tek uz posebno odobrenje.
 
 Redosled: **prvo kod, baza samo ako mora**.
 
-1. **Kod:** u Vercelu vrati prethodni deploy (Instant Rollback). Baza sa 55 migracija mu ne smeta.
+1. **Kod:** u Vercelu vrati prethodni deploy (Instant Rollback). Baza sa 56 migracija mu ne smeta.
    Pazi: verzija pre Day 65 ne zna za pozivnice i opozive. Registracija ostaje zatvorena, ali opozvan korisnik bi opet mogao da uđe. Takav nalog prvo blokiraj u Neon Auth.
    Ista verzija ne zna ni za `LEAD_SCOUT_ENABLED` i `COMPETITOR_INTELLIGENCE_ENABLED`: Lead Scout i poređenje naloga ponovo rade, a skeniranja mogu da troše na proveru kupaca. Zato je to rešenje za kratko vreme. Ako je problem u jednoj novoj funkciji, bolje je isključiti njen prekidač i ponovo objaviti isti kod.
-2. **Baza, samo uz odobrenje:** skripte su u `drizzle/rollbacks/`, pokreću se od 55 unazad. One **brišu tabele sa podacima** (pozivnice, zadaci, planovi), zato prvo nova rezervna kopija. Pre toga mora da radi kod koji te tabele ne koristi.
+2. **Baza, samo uz odobrenje:** skripte su u `drizzle/rollbacks/`, pokreću se od 56 unazad. One **brišu tabele sa podacima** (pozivnice, zadaci, planovi), zato prvo nova rezervna kopija. Pre toga mora da radi kod koji te tabele ne koristi.
 3. **Oštećeni podaci:** Neon oporavak na vreme zabeleženo u 4.2, ili `backup.ts restore` pa `load` u praznu bazu sa primenjenim migracijama. Ne učitavaj preko postojećih podataka.
 
 **Hitno zaustavljanje bez deploya:** `beta-grants.ts revoke` zatvara jednog korisnika. Za sve odjednom: limit potrošnje na nuli u OpenAI i X konzoli. Promene `OPENAI_DAILY_USD_LIMIT` i `AUTOMATIONS_KILL_SWITCH` u Vercelu važe tek od sledećeg deploya.

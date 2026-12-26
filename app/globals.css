@@ -4281,6 +4281,19 @@ textarea {
   gap: 10px;
 }
 
+/* Day 86: holds the account menu's place until its code has loaded */
+.account-menu-placeholder {
+  display: inline-block;
+  width: 160px;
+  height: 52px;
+}
+
+@media (max-width: 700px) {
+  .account-menu-placeholder {
+    width: 48px;
+  }
+}
+
 .notification-menu {
   position: relative;
 }

@@ -1,5 +1,5 @@
 STATUS: CONTINUE
-CURRENT: none (next: Day 86)
+CURRENT: Day 86
 LAST_CYCLE: 2026-12-27, Day 85 done (6832e7b on autopilot; report docs/reports/day-85.md)
 
 ## Waiting on owner
@@ -17,6 +17,7 @@ Every open question, with a recommended answer and what happens without one, is 
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
+- In progress: Day 86, started 2026-12-27 00:18.
 - Day 85: a message that appears after a click goes inside `<LiveRegion>` (components/ui/LiveRegion.tsx), which is always rendered; never `{x && <p role="status">}`. Coloured text uses --green-text, --red-text, --blue-text or --muted-ink; --green, --red and --blue are for dots, bars and borders. tests/day85.test.ts checks both, plus field labels in the core components (add a new core component to CORE there). When a clicked control goes away, move focus to something harmless, never to a button that starts a paid AI call. Left: Home cards replaced whole get focus only with INBOX_SPEED_ENABLED on, and pages outside the core flow still use late status messages. The guard can't commit paths with brackets (app/studio/[id] and similar).
 - Day 84: docs/beta/ is what testers read. In guide.md everything in bold is a screen label and must exist in the code, and the numbers are the Starter plan's (tests/day84.test.ts): if you rename a button, change the guide too. docs/beta/README.md lists which text depends on which switch. Still left: two app texts suggest 10 to 20 accounts while Starter scans 8 (lib/onboarding/firstRun.ts, components/watchlist/WatchlistList.tsx). SCOUT_TEST_MODE's "one scan at a time" holds only automatic scans back. The onboarding pages have no Feedback button.
 - Day 83: demo accounts are pure in scripts/qa/demo.ts (words in demo-content.ts, targets and the QA server's environment in target.ts). A new env setting the app reads must be emptied or set in target.ts, and a new switch added to SWITCHES there, or tests/day83.test.ts fails. seed-demo.ts and dev.ts were never run against the real scout_qa (rule 5): the owner's first run is the first. Day 86 can seed scout_test with seedDemo, then resetDemo. A changed screen text or route may need a change in docs/qa-session.md; Day 84 can reuse its list of what testers see.

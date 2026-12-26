@@ -551,6 +551,10 @@ export const scoutCandidatesTable = pgTable(
     unique().on(t.profileId, t.platform, t.platformPostId),
     index().on(t.runId),
     index().on(t.profileId, t.scoredAt),
+    // Day 86: the cleanup on every scheduler tick looks for old filtered-out posts only
+    index("scout_candidates_rejected_posted_at_index")
+      .on(t.postedAt)
+      .where(sql`${t.rejectedReason} is not null`),
   ],
 );
 
@@ -1192,6 +1196,8 @@ export const leadsTable = pgTable(
     index().on(t.profileId, t.score.desc()),
     index().on(t.profileId, t.saved, t.status),
     index().on(t.profileId, t.authorPlatformUserId),
+    // Day 86: every candidate the cleanup deletes looks its lead up (on delete set null)
+    index().on(t.candidateId),
   ],
 );
 

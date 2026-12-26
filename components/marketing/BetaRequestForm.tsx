@@ -5,7 +5,8 @@ import { useActionState } from "react";
 
 import { requestBetaAccessAction } from "@/actions/beta";
 import { sendEvent } from "@/components/analytics/Track";
-import { type BetaRequestResult, USE_CASE_MAX } from "@/lib/beta/request";
+import { USE_CASE_MAX } from "@/lib/beta/limits";
+import type { BetaRequestResult } from "@/lib/beta/request";
 
 const IDLE: BetaRequestResult = { status: "idle" };
 

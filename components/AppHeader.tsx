@@ -1,10 +1,10 @@
-import { UserButton } from "@neondatabase/auth-ui";
 import { Suspense } from "react";
 
 import { requireProfile } from "@/lib/auth/session";
 import { effectiveLimits } from "@/lib/billing/plans";
 import { competitorIntelligenceEnabled, contentQualityAiCheckEnabled, contentQualityGateEnabled, leadScoutEnabled, weeklyReviewEnabled } from "@/lib/features";
 
+import { AccountMenu } from "./account/AccountMenu";
 import { AppNav, NavLinks } from "./AppNav";
 import { LocalBackupOwner } from "./drafts/LocalBackupOwner";
 import { FeedbackButton } from "./feedback/FeedbackButton";
@@ -58,15 +58,7 @@ export function AppHeader() {
             <Suspense fallback={<span className="notification-bell-placeholder" aria-hidden="true" />}>
               <NotificationBell />
             </Suspense>
-            <UserButton
-              // Explicit: the default changed upstream; this keeps avatar + name + email
-              size="default"
-              align="end"
-              additionalLinks={[
-                { href: "/dashboard", label: "Dashboard" },
-                { href: "/account/settings", label: "Scout settings" },
-              ]}
-            />
+            <AccountMenu />
           </div>
         </div>
       </header>

@@ -126,6 +126,16 @@ export function hookGeneratorEnabled(): boolean {
   return process.env.HOOK_GENERATOR_ENABLED === "true";
 }
 
+/**
+ * P2 prototype: turning the user's own writing into X drafts or an Instagram
+ * caption, in Content Studio (services/content/repurpose.ts). One paid call
+ * per click, from the writing budget; no X or Instagram calls. Off, the panel
+ * isn't shown and the action refuses.
+ */
+export function contentRepurposingEnabled(): boolean {
+  return process.env.CONTENT_REPURPOSING_ENABLED === "true";
+}
+
 /** Day 69: "Check with AI" on a draft: a paid call on the user's click. Never without the gate itself. */
 export function contentQualityAiCheckEnabled(): boolean {
   return contentQualityGateEnabled() && process.env.CONTENT_QUALITY_AI_CHECK_ENABLED === "true";

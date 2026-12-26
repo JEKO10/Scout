@@ -29,6 +29,11 @@ export async function insertDraft(profileId: string, values: DraftValues): Promi
   return row;
 }
 
+/** All or none, in the order given */
+export async function insertDrafts(profileId: string, values: DraftValues[]): Promise<ContentDraft[]> {
+  return db.insert(contentDraftsTable).values(values.map((value) => ({ ...value, profileId }))).returning();
+}
+
 export async function getDraft(profileId: string, id: string): Promise<ContentDraft | undefined> {
   const [row] = await db
     .select()

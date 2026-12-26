@@ -5796,6 +5796,31 @@ textarea {
   font-size: 12px;
 }
 
+/* P2: reusing the user's own writing (CONTENT_REPURPOSING_ENABLED) */
+.studio-repurpose {
+  overflow-wrap: anywhere;
+}
+
+/* One under another: a draft's title is too long for a column, and a select grows with its longest option */
+.studio-repurpose .studio-options {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.studio-repurpose .studio-options select {
+  width: 100%;
+  min-width: 0;
+}
+
+.studio-repurpose .topic-card .memory-note {
+  margin-top: 0;
+  font-size: 12px;
+}
+
+.studio-repurpose .studio-caption {
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+
 .studio-editor {
   display: grid;
   gap: 14px;

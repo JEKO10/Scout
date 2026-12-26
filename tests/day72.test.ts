@@ -24,10 +24,12 @@ import { pricingFor } from "@/lib/ai/pricing";
 import { PLANS } from "@/lib/billing/plans";
 import { monthKey, spendAs, SpendCapError, toMicros } from "@/lib/billing/spend";
 import { HANDLE_CACHE_HOURS } from "@/lib/compliance/retention";
+import { MAX_SOURCE_CHARS } from "@/lib/content/repurpose";
 import { lightModelEnabled, sharedHandleCacheEnabled } from "@/lib/features";
 import { xReadCeilingUsd } from "@/lib/x/client";
 import { X_PRICING } from "@/lib/x/pricing";
 import { generateHooks } from "@/services/content/hooks";
+import { repurpose } from "@/services/content/repurpose";
 import { CONTENT_USD, createDraft, generateIdeas, reviewDraft } from "@/services/content/studio";
 import { suggestKeywords } from "@/services/discovery/suggest";
 import { reviseText,REVISION_USD } from "@/services/inbox/inbox";
@@ -48,7 +50,7 @@ import { cleanup, getProfile, newProfile, rememberXUsage, watch } from "./helper
 import { RETENTION_EPOCH } from "./helpers/fixtures";
 import { ai, installMocks, MOCK_BRAIN, nextId, x } from "./helpers/mocks";
 
-const FLAGS = ["SHARED_HANDLE_CACHE_ENABLED", "LIGHT_MODEL_ENABLED", "OPENAI_LIGHT_MODEL", "CONTENT_QUALITY_GATE_ENABLED", "CONTENT_QUALITY_AI_CHECK_ENABLED", "HOOK_GENERATOR_ENABLED"];
+const FLAGS = ["SHARED_HANDLE_CACHE_ENABLED", "LIGHT_MODEL_ENABLED", "OPENAI_LIGHT_MODEL", "CONTENT_QUALITY_GATE_ENABLED", "CONTENT_QUALITY_AI_CHECK_ENABLED", "HOOK_GENERATOR_ENABLED", "CONTENT_REPURPOSING_ENABLED"];
 const clearFlags = () => FLAGS.forEach((name) => delete process.env[name]);
 /** Handles this file made X answer about: their cache rows are deleted at the end */
 const handles: string[] = [];
@@ -144,6 +146,7 @@ const EXPECTED_OUTPUT: Record<string, number> = {
   strategy: 1_500,
   ideas: 700,
   hooks: 450,
+  repurpose: 700,
   draft: 300,
   review: 600,
   self_check: 400,
@@ -156,6 +159,7 @@ test("every AI request is bounded, priced and unstored; planning estimates stay 
   process.env.CONTENT_QUALITY_GATE_ENABLED = "true";
   process.env.CONTENT_QUALITY_AI_CHECK_ENABLED = "true";
   process.env.HOOK_GENERATOR_ENABLED = "true";
+  process.env.CONTENT_REPURPOSING_ENABLED = "true";
   const shapes: Shape[] = [];
   /** Runs an operation and measures the one request it sent */
   const measure = async (operation: string, planUsd: number | null, run: () => Promise<unknown>) => {
@@ -224,6 +228,11 @@ test("every AI request is bounded, priced and unstored; planning estimates stay 
   await measure("ideas", CONTENT_USD, async () => assert.ok((await generateIdeas(me, { goal: "educate", topic: "first customers" })).ok));
   await unpaced(p.id);
   await measure("hooks", CONTENT_USD, async () => assert.ok((await generateHooks(me, { goal: "educate", topic: "first customers", trendId: trend.id })).ok));
+  await unpaced(p.id);
+  // The caption writes no draft, and its request is the same size: the longest text a user may paste
+  await measure("repurpose", CONTENT_USD, async () =>
+    assert.ok((await repurpose(me, { target: "caption", goal: "educate", text: Array.from({ length: 60 }, (_, i) => longPost(i)).join("\n").slice(0, MAX_SOURCE_CHARS) })).ok),
+  );
   await unpaced(p.id);
   let draftId = "";
   await measure("draft", CONTENT_USD, async () => {

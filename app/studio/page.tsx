@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { AppHeader } from "@/components/AppHeader";
 import { CreateContent } from "@/components/content/CreateContent";
+import { RepurposeContent } from "@/components/content/RepurposeContent";
 import { EmptyState } from "@/components/EmptyState";
 import { TitleWithHint } from "@/components/InfoHint";
 import { InfoHint } from "@/components/InfoHint";
@@ -19,7 +20,7 @@ import { CONTENT_REPLY_GENERATIONS_HINT } from "@/lib/content/hints";
 import { trendCaution } from "@/lib/content/hooks";
 import { evidenceText, FIT_LABEL, isPatternKey, patternBrief, SAMPLE_NOTE, STRENGTH_LABEL } from "@/lib/content/patterns";
 import { type ContentGoal, DRAFT_STATUSES,type DraftStatus } from "@/lib/content/types";
-import { competitorIntelligenceEnabled, hookGeneratorEnabled } from "@/lib/features";
+import { competitorIntelligenceEnabled, contentRepurposingEnabled, hookGeneratorEnabled } from "@/lib/features";
 import { formatRelative } from "@/lib/format";
 import { LIFECYCLE_LABEL } from "@/lib/trends/lifecycle";
 import { loadContentPatterns } from "@/services/content/patterns";
@@ -27,6 +28,9 @@ import { explicitPreferences } from "@/services/personalization/personalization"
 import { userTopics } from "@/services/strategy/peers";
 
 export const metadata: Metadata = { title: "Content Studio" };
+
+/** P2: how many recent drafts can be picked for reuse */
+const REUSABLE_DRAFTS = 20;
 
 /** A sensible default goal from what the user told Scout in onboarding */
 function defaultGoal(profile: Profile): ContentGoal {
@@ -72,7 +76,13 @@ async function Studio({ searchParams }: { searchParams: PageProps<"/studio">["se
   const brief = comparing && isPatternKey(patternParam) ? patternBrief(patternParam) : null;
   const pattern = brief ? { key: patternParam, label: brief.name, approach: brief.principle } : null;
 
-  const [drafts, trends] = await Promise.all([getDrafts(profile.id, { q: q || undefined, status }), getTrendsForContent(profile.id)]);
+  const repurposing = contentRepurposingEnabled();
+  const [drafts, trends, reusable] = await Promise.all([
+    getDrafts(profile.id, { q: q || undefined, status }),
+    getTrendsForContent(profile.id),
+    // P2: the newest drafts whatever the list's filter
+    repurposing ? getDrafts(profile.id, {}, REUSABLE_DRAFTS) : [],
+  ]);
   const filtered = Boolean(q || status);
   const hooks = hookGeneratorEnabled();
 
@@ -95,6 +105,7 @@ async function Studio({ searchParams }: { searchParams: PageProps<"/studio">["se
       <div className="discovery-layout">
         <div>
           <CreateContent defaultGoal={defaultGoal(profile)} trend={trend ? { id: trend.id, label: trend.label, caution: hooks ? trendCaution(trend, new Date()) : null, emptied: trend.postCount === 0 } : null} plan={plan} initialTopic={initialTopic} fromCompetitors={fromCompetitors} pattern={pattern} hooksEnabled={hooks} />
+          {repurposing && <RepurposeContent defaultGoal={defaultGoal(profile)} drafts={reusable.map(({ id, title }) => ({ id, title }))} />}
           <InfoHint text="About costs">{CONTENT_REPLY_GENERATIONS_HINT}</InfoHint>
 
           {/* Day 60.1: streamed separately, so the pattern read never holds up the editor and drafts */}

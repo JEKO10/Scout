@@ -9,6 +9,7 @@ import { safeErrorMessage } from "@/lib/logging/safeError";
 import { track } from "@/services/analytics/track";
 import { planDraft, savePublishedUrl, setArchived, unplanDraft } from "@/services/content/calendar";
 import { generateHooks, type hooksInputSchema } from "@/services/content/hooks";
+import { repurpose, type repurposeInputSchema } from "@/services/content/repurpose";
 import {
   confirmPublished,
   createDraft,
@@ -50,6 +51,15 @@ export async function generateIdeasAction(input: z.input<typeof ideasInputSchema
 export async function generateHooksAction(input: z.input<typeof hooksInputSchema>) {
   const { profile } = await requireProfile();
   return safely(() => generateHooks(profile, input));
+}
+
+/** P2: the user's own text or draft as X drafts or a caption (off unless CONTENT_REPURPOSING_ENABLED) */
+export async function repurposeAction(input: z.input<typeof repurposeInputSchema>) {
+  const { profile } = await requireProfile();
+  const result = await safely(() => repurpose(profile, input));
+  // The new drafts appear in the list beside the form
+  if (result.ok && result.target !== "caption") refresh();
+  return result;
 }
 
 export async function createDraftAction(input: z.input<typeof writeInputSchema>) {

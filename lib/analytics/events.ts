@@ -87,6 +87,8 @@ export const SERVER_EVENTS = [
   "weekly_review_viewed",
   // Day 78: openings suggested in Content Studio (from a topic or a trend; never the words)
   "content_hooks_generated",
+  // P2: the user's own writing reworked (into what, and from a paste or a draft; never the words)
+  "content_repurposed",
 ] as const;
 
 export type ClientEvent = (typeof CLIENT_EVENTS)[number];
@@ -136,6 +138,7 @@ export const FUNNEL: AnalyticsEvent[] = [
   "trend_insight_generated",
   "content_ideas_generated",
   "content_hooks_generated",
+  "content_repurposed",
   "content_draft_created",
   "content_reviewed",
   "content_opened_on_x",

@@ -34,6 +34,7 @@ All use gpt-5.5 by default. "Planned" is the constant the code compares with the
 | Inbox edit | 3,803 | 1,200 | 250 (estimate) | $0.010 | $0.012 | $0.055 |
 | Content ideas | 3,909 | 1,800 | 700 (estimate) | $0.010 | $0.026 | $0.074 |
 | Suggested openings (Day 78, off) | 5,646 | 1,800 | 450 (estimate) | $0.010 | $0.021 | $0.082 |
+| Reusing own writing (P2, off), longest English text allowed | 14,351 | 1,800 | 700 (estimate) | $0.010 | $0.039 | $0.126 |
 | Content draft | 3,754 | 1,800 | 300 (estimate) | $0.010 | $0.014 | $0.073 |
 | Content review | 3,456 | 1,800 | 600 (estimate) | $0.010 | $0.022 | $0.071 |
 | Draft self-check | 4,077 | 1,800 | 400 (estimate) | $0.010 | $0.017 | $0.074 |
@@ -53,7 +54,7 @@ Earlier production measurements in `lib/billing/simulation.ts` agree with the es
 
 ### What doesn't match
 
-1. **Writing estimates are too low.** `CONTENT_USD` and `REVISION_USD` ($0.01) are below every expected cost they stand for, up to 2.6 times for ideas. Effect: with a cent left, one more call is allowed and the writing budget is passed by up to about 2 cents. The monthly cap still holds, because the real worst case is reserved separately.
+1. **Writing estimates are too low.** `CONTENT_USD` and `REVISION_USD` ($0.01) are below every expected cost they stand for, up to 2.6 times for ideas (3.9 times for reusing a long text, P2, off). Effect: with a cent left, one more call is allowed and the writing budget is passed by up to about 2 cents (3 with P2 on). The monthly cap still holds, because the real worst case is reserved separately.
 2. **`INSIGHT_USD` is too low** ($0.02, expected $0.035). Same effect.
 3. **`STRATEGY_USD` is too high** ($0.12, measured $0.056). Effect: with 6 to 12 cents of scoring budget left, a plan that would fit is refused.
 4. **`LEAD_CHECK_USD` is about right**: $0.015 per post planned, $0.017 expected. Its output is the least certain number here, because reasoning was never measured. Recalibrate from the first real usage.

@@ -138,6 +138,12 @@ export const ai = {
     { style: "question", hook: "Where did you find your first ten customers?", angle: "Ask, then share where to look.", format: "post" },
     { style: "problem", hook: "Your pricing page answers questions nobody asked.", angle: "What a visitor wants to know first.", format: "thread" },
   ] as { style: string; hook: string; angle: string; format: string }[],
+  /** P2: what reworking the user's own writing answers */
+  pieces: [
+    { title: "Pricing page", point: "Show the price first.", posts: ["Put the price at the top of the pricing page."] },
+    { title: "First calls", point: "Call people who left.", posts: ["Call the people who left. They know what was missing."] },
+  ] as { title: string; point: string; posts: string[] }[],
+  caption: "Put the price first.\n\nPeople look for it anyway.",
   /** Day 38: formats whose next call fails with HTTP 500 */
   failFormats: [] as string[],
   /** Day 43: formats whose next call stops at its output cap ("incomplete", half-written JSON) */
@@ -460,6 +466,9 @@ export function installMocks() {
       }
       // Day 78: opening lines
       if (format === "content_hooks") return aiResponse({ hooks: ai.hooks });
+      // P2: the user's own writing reworked
+      if (format === "content_repurpose") return aiResponse({ pieces: ai.pieces });
+      if (format === "content_caption") return aiResponse({ caption: ai.caption });
       if (format === "content_draft") {
         const { idea } = JSON.parse(String(body.input)) as { idea: { format?: string } | null };
         const thread = String(body.instructions).includes("an X thread") || idea?.format === "thread";

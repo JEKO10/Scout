@@ -115,7 +115,7 @@ No new product features, no flags turned on, same hard rules. These make the own
   - Deterministic (same data every run), idempotent (re-run replaces only its own rows), with a `--reset` option.
   - Tests that the seed refuses non-local targets and creates the expected rows (run against scout_test via the test suite).
   - `docs/qa-session.md`: a step-by-step browser review script for the owner: how to start the dev server on scout_qa with real OpenAI and X calls off, which flags to turn on in which order, the URLs to open at desktop and 375px, what to look for on each screen, and where each check maps to a question in docs/owner-decisions.md. Target: the whole review in under 90 minutes.
-- [ ] **Day 84: Beta tester kit** (docs only)
+- [x] **Day 84: Beta tester kit** (docs only; done 2026-12-26; owner: fill in the brackets, try a tester's first sign-in, BP4)
   - `docs/beta/`: invitation message (short, personal, for X DM and email), a one-page "how to get value in 10 minutes" guide matching the current onboarding, a known-limitations list (what is off in the beta and why, in plain words), a feedback form with 5–7 questions (what they would pay, what they'd miss, what confused them), and a day 1 / day 3 / day 7 check-in message.
   - Only describe what is actually on for testers per docs/flags.md recommendations. No promises about features that are off.
 - [ ] **Day 85: Accessibility pass**

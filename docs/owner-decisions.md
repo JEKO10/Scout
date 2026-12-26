@@ -133,6 +133,7 @@ Ništa odavde ne zadržava betu.
 | D10 | Evidencija neizvesnih OpenAI troškova i ručno usklađivanje (Day 66b2, predlozi 2 i 3)? | Ne sada. Ima smisla tek ako OpenAI bude često padao; traži migraciju, odnosno admin ključ | Ne pravi se |
 | D11 | Dozvoliti guardu fajlove sa `[` i `]` u putanji? | Da, samo ako tačno takav fajl postoji. Menjaš ti (`scripts/autopilot/rules.ts`), autopilot ne sme | Autopilot ne može da menja dinamičke stranice |
 | D12 | Dodati `LEAD_SCOUT_ENABLED=false` u `.env.example`? | Da, sitnica; autopilot ne sme da dira `.env*` | Ništa, i bez toga je isključen |
+| D13 | Ograničiti listu prilika na strani Opportunities? Sada učitava sve nove (Day 86) | Ne pre bete: upit je brz, a ne zna se koliko će ih testeri skupljati. Ako se lista oduži, najbolje prvo, uz „Show more“ | Učitavaju se sve; strana je sporija kod korisnika koji ih ne obrađuju |
 
 ## 5. Spisak za pregled u pregledaču
 

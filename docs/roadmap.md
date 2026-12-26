@@ -121,7 +121,7 @@ No new product features, no flags turned on, same hard rules. These make the own
 - [x] **Day 85: Accessibility pass** (done 2026-12-27; never tried in a browser or with a screen reader: owner, 4 checks in docs/reports/day-85.md)
   - Audit the core flow (onboarding, Home, Opportunities, Watchlist, Studio, settings, pricing): form labels, button names, focus order and visible focus, keyboard use, colour contrast of text tokens, `aria-live` for async results, reduced motion.
   - Fix what is code-fixable without changing the design direction. Report a table: issue, screen, fixed / skipped (why).
-- [ ] **Day 86: Performance pass**
+- [x] **Day 86: Performance pass** (done 2026-12-27; migration 56 waits for production; sign-in, sign-out, account settings and the account menu never tried in a browser: owner, 5 checks in docs/reports/day-86.md)
   - Find N+1 queries and missing indexes on the hottest paths (Home, Opportunities, scheduler tick, scans) using the query layer and EXPLAIN on scout_test with seeded data.
   - Additive index migrations only, each with a rollback, validated with migrate-test and rollback-check, added to the runbook table.
   - Check client bundle weight of the core pages from the build output; remove obvious waste. Report before/after numbers that were actually measured.

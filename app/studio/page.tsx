@@ -16,9 +16,10 @@ import { requireProfile } from "@/lib/auth/session";
 import { handoffTopic } from "@/lib/competitors/handoff";
 import { isValidTimeZone } from "@/lib/content/calendar";
 import { CONTENT_REPLY_GENERATIONS_HINT } from "@/lib/content/hints";
+import { trendCaution } from "@/lib/content/hooks";
 import { evidenceText, FIT_LABEL, isPatternKey, patternBrief, SAMPLE_NOTE, STRENGTH_LABEL } from "@/lib/content/patterns";
 import { type ContentGoal, DRAFT_STATUSES,type DraftStatus } from "@/lib/content/types";
-import { competitorIntelligenceEnabled } from "@/lib/features";
+import { competitorIntelligenceEnabled, hookGeneratorEnabled } from "@/lib/features";
 import { formatRelative } from "@/lib/format";
 import { LIFECYCLE_LABEL } from "@/lib/trends/lifecycle";
 import { loadContentPatterns } from "@/services/content/patterns";
@@ -73,6 +74,7 @@ async function Studio({ searchParams }: { searchParams: PageProps<"/studio">["se
 
   const [drafts, trends] = await Promise.all([getDrafts(profile.id, { q: q || undefined, status }), getTrendsForContent(profile.id)]);
   const filtered = Boolean(q || status);
+  const hooks = hookGeneratorEnabled();
 
   return (
     <main className="workspace shell enter-content">
@@ -92,7 +94,7 @@ async function Studio({ searchParams }: { searchParams: PageProps<"/studio">["se
 
       <div className="discovery-layout">
         <div>
-          <CreateContent defaultGoal={defaultGoal(profile)} trend={trend ? { id: trend.id, label: trend.label } : null} plan={plan} initialTopic={initialTopic} fromCompetitors={fromCompetitors} pattern={pattern} />
+          <CreateContent defaultGoal={defaultGoal(profile)} trend={trend ? { id: trend.id, label: trend.label, caution: hooks ? trendCaution(trend, new Date()) : null, emptied: trend.postCount === 0 } : null} plan={plan} initialTopic={initialTopic} fromCompetitors={fromCompetitors} pattern={pattern} hooksEnabled={hooks} />
           <InfoHint text="About costs">{CONTENT_REPLY_GENERATIONS_HINT}</InfoHint>
 
           {/* Day 60.1: streamed separately, so the pattern read never holds up the editor and drafts */}

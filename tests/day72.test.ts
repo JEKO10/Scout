@@ -27,6 +27,7 @@ import { HANDLE_CACHE_HOURS } from "@/lib/compliance/retention";
 import { lightModelEnabled, sharedHandleCacheEnabled } from "@/lib/features";
 import { xReadCeilingUsd } from "@/lib/x/client";
 import { X_PRICING } from "@/lib/x/pricing";
+import { generateHooks } from "@/services/content/hooks";
 import { CONTENT_USD, createDraft, generateIdeas, reviewDraft } from "@/services/content/studio";
 import { suggestKeywords } from "@/services/discovery/suggest";
 import { reviseText,REVISION_USD } from "@/services/inbox/inbox";
@@ -47,7 +48,7 @@ import { cleanup, getProfile, newProfile, rememberXUsage, watch } from "./helper
 import { RETENTION_EPOCH } from "./helpers/fixtures";
 import { ai, installMocks, MOCK_BRAIN, nextId, x } from "./helpers/mocks";
 
-const FLAGS = ["SHARED_HANDLE_CACHE_ENABLED", "LIGHT_MODEL_ENABLED", "OPENAI_LIGHT_MODEL", "CONTENT_QUALITY_GATE_ENABLED", "CONTENT_QUALITY_AI_CHECK_ENABLED"];
+const FLAGS = ["SHARED_HANDLE_CACHE_ENABLED", "LIGHT_MODEL_ENABLED", "OPENAI_LIGHT_MODEL", "CONTENT_QUALITY_GATE_ENABLED", "CONTENT_QUALITY_AI_CHECK_ENABLED", "HOOK_GENERATOR_ENABLED"];
 const clearFlags = () => FLAGS.forEach((name) => delete process.env[name]);
 /** Handles this file made X answer about: their cache rows are deleted at the end */
 const handles: string[] = [];
@@ -142,6 +143,7 @@ const EXPECTED_OUTPUT: Record<string, number> = {
   insight: 900,
   strategy: 1_500,
   ideas: 700,
+  hooks: 450,
   draft: 300,
   review: 600,
   self_check: 400,
@@ -153,6 +155,7 @@ const EXPECTED_OUTPUT: Record<string, number> = {
 test("every AI request is bounded, priced and unstored; planning estimates stay under the reserved worst case", async (t) => {
   process.env.CONTENT_QUALITY_GATE_ENABLED = "true";
   process.env.CONTENT_QUALITY_AI_CHECK_ENABLED = "true";
+  process.env.HOOK_GENERATOR_ENABLED = "true";
   const shapes: Shape[] = [];
   /** Runs an operation and measures the one request it sent */
   const measure = async (operation: string, planUsd: number | null, run: () => Promise<unknown>) => {
@@ -219,6 +222,8 @@ test("every AI request is bounded, priced and unstored; planning estimates stay 
 
   await unpaced(p.id);
   await measure("ideas", CONTENT_USD, async () => assert.ok((await generateIdeas(me, { goal: "educate", topic: "first customers" })).ok));
+  await unpaced(p.id);
+  await measure("hooks", CONTENT_USD, async () => assert.ok((await generateHooks(me, { goal: "educate", topic: "first customers", trendId: trend.id })).ok));
   await unpaced(p.id);
   let draftId = "";
   await measure("draft", CONTENT_USD, async () => {

@@ -49,6 +49,8 @@ export type IdeaSuggestion = {
   format: ContentFormat;
   audience: string;
   why: string;
+  /** Day 78: the user picked this hook as the opening: drafts start with it as written */
+  keepHook?: boolean;
 };
 
 export type ContentReview = {

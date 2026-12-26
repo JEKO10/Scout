@@ -65,6 +65,9 @@ for (const name of ["X_PUBLISHING_ENABLED", "INBOX_AUTO_PREPARE_ENABLED", "PEER_
   line(env[name] !== "true", `${name} is not "true"`);
 }
 
+// Day 78: allowed, but it spends
+if (env.HOOK_GENERATOR_ENABLED === "true") console.log("note  HOOK_GENERATOR_ENABLED is on: each click on \"Suggest openings\" is a paid OpenAI call from the user's writing budget");
+
 // Day 75: only words on the landing page, nothing for sale
 if (env.FOUNDING_SECTION_ENABLED === "true") console.log("note  FOUNDING_SECTION_ENABLED is on: the landing page shows the founding offer (with a placeholder until lib/billing/founding.ts has a price)");
 

@@ -8,6 +8,7 @@ import { requireProfile } from "@/lib/auth/session";
 import { safeErrorMessage } from "@/lib/logging/safeError";
 import { track } from "@/services/analytics/track";
 import { planDraft, savePublishedUrl, setArchived, unplanDraft } from "@/services/content/calendar";
+import { generateHooks, type hooksInputSchema } from "@/services/content/hooks";
 import {
   confirmPublished,
   createDraft,
@@ -43,6 +44,12 @@ async function safely<T>(run: () => Promise<T>): Promise<T | typeof failed> {
 export async function generateIdeasAction(input: z.input<typeof ideasInputSchema>) {
   const { profile } = await requireProfile();
   return safely(() => generateIdeas(profile, input));
+}
+
+/** Day 78: opening lines for a topic or a trend (off unless HOOK_GENERATOR_ENABLED) */
+export async function generateHooksAction(input: z.input<typeof hooksInputSchema>) {
+  const { profile } = await requireProfile();
+  return safely(() => generateHooks(profile, input));
 }
 
 export async function createDraftAction(input: z.input<typeof writeInputSchema>) {

@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
-import { createDraftAction, generateIdeasAction, planDraftAction } from "@/actions/content";
+import { createDraftAction, generateHooksAction, generateIdeasAction, planDraftAction } from "@/actions/content";
+import { HOOK_STYLE_LABEL, type HookSuggestion } from "@/lib/content/hooks";
 import {
   CONTENT_GOALS,
   CONTENT_LENGTHS,
@@ -29,9 +30,11 @@ export function CreateContent({
   initialTopic = "",
   fromCompetitors = false,
   pattern = null,
+  hooksEnabled = false,
 }: {
   defaultGoal: ContentGoal;
-  trend: { id: string; label: string } | null;
+  /** caution: why it's a weak basis now (cooling, too little data); emptied: its posts were removed, only the name is left */
+  trend: { id: string; label: string; caution: string | null; emptied: boolean } | null;
   /** Started from a calendar day: the new draft goes on that day (09:00) */
   plan?: { date: string; timeZone: string } | null;
   /** Day 51: a topic carried over from Competitor Intelligence (the topic only, never a competitor's post) */
@@ -39,6 +42,8 @@ export function CreateContent({
   fromCompetitors?: boolean;
   /** Day 60: a hook or format the user picked from their content patterns (a principle, never anyone's wording) */
   pattern?: { key: string; label: string; approach: string } | null;
+  /** Day 78: the Hook Generator is on */
+  hooksEnabled?: boolean;
 }) {
   const router = useRouter();
   const [goal, setGoal] = useState<ContentGoal>(defaultGoal);
@@ -49,32 +54,49 @@ export function CreateContent({
   const [ideas, setIdeas] = useState<IdeaSuggestion[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const [working, setWorking] = useState<"ideas" | "write" | null>(null);
+  const [working, setWorking] = useState<"ideas" | "hooks" | "write" | null>(null);
+  /** With the topic, goal and trend they were written for: the fields can change before one is picked */
+  const [openings, setOpenings] = useState<{ hooks: HookSuggestion[]; goal: ContentGoal; topic: string; trendId: string | undefined } | null>(null);
+  const shownOpenings = openings && openings.trendId === trend?.id ? openings : null;
 
-  function write(idea?: IdeaSuggestion) {
+  function findOpenings() {
+    setMessage(null);
+    setWorking("hooks");
+    const basis = { goal, topic: topic.trim(), trendId: trend?.id };
+    startTransition(async () => {
+      const result = await generateHooksAction({ ...basis, topic: basis.topic || undefined });
+      setWorking(null);
+      if (result.ok && "hooks" in result) setOpenings({ hooks: result.hooks, ...basis });
+      else setMessage(result.ok ? "Something went wrong." : result.message);
+    });
+  }
+
+  function write(idea?: IdeaSuggestion, basis: { goal: ContentGoal; topic: string } = { goal, topic: topic.trim() }) {
+    // A chosen opening is the structure: no other one on top of it
+    const structure = idea?.keepHook ? null : pattern;
     setMessage(null);
     setWorking("write");
     startTransition(async () => {
       const result = await createDraftAction({
-        goal,
+        goal: basis.goal,
         format: idea?.format ?? format,
         tone,
         length,
-        topic: topic.trim() || undefined,
+        topic: basis.topic || undefined,
         idea,
         trendId: trend?.id,
-        pattern: pattern?.key,
+        pattern: structure?.key,
       });
       if (result.ok && "draftId" in result && plan) {
         // The draft exists either way; a failed plan just leaves it unplanned
-        await planDraftAction(result.draftId, { date: plan.date, time: "09:00", timeZone: plan.timeZone, goal });
+        await planDraftAction(result.draftId, { date: plan.date, time: "09:00", timeZone: plan.timeZone, goal: basis.goal });
       }
       setWorking(null);
       if (result.ok && "draftId" in result) {
         // Day 60.1: a chosen structure stays with the draft's page, so Regenerate keeps it
         const next = new URLSearchParams();
         if (plan) next.set("from", "calendar");
-        if (pattern) next.set("pattern", pattern.key);
+        if (structure) next.set("pattern", structure.key);
         router.push(`/studio/${result.draftId}${next.size ? `?${next}` : ""}`);
       }
       else setMessage(result.ok ? "Something went wrong." : result.message);
@@ -105,6 +127,7 @@ export function CreateContent({
       {trend && (
         <p className="memory-note">
           From the trend <strong>{trend.label}</strong>: ideas and drafts use only what Scout observed about it.
+          {trend.caution && <> {trend.caution}{!trend.emptied && " You can still write about it."}</>}
         </p>
       )}
       <div className="studio-options">
@@ -174,6 +197,11 @@ export function CreateContent({
         >
           {working === "ideas" ? "Thinking…" : "Generate ideas"}
         </button>
+        {hooksEnabled && (
+          <button type="button" className="secondary-button" disabled={pending || trend?.emptied || (!topic.trim() && !trend)} onClick={findOpenings}>
+            {working === "hooks" ? "Finding openings…" : "Suggest openings"}
+          </button>
+        )}
         <button type="button" className="primary-button" disabled={pending || (!topic.trim() && !trend)} onClick={() => write()}>
           {working === "write" ? "Writing…" : "Write it"}
         </button>
@@ -182,6 +210,41 @@ export function CreateContent({
         <p className="form-message" data-status="error" role="status">
           {message}
         </p>
+      )}
+
+      {shownOpenings && (
+        <div className="studio-ideas studio-openings" role="group" aria-label="Suggested openings">
+          <p className="memory-note">
+            Openings for <strong>{shownOpenings.topic || trend?.label}</strong>, goal: {GOAL_LABEL[shownOpenings.goal]}. Pick one and Scout writes the rest. Fill in anything in [brackets]
+            yourself.
+          </p>
+          {shownOpenings.hooks.map((item) => (
+            <article key={item.style} className="topic-card">
+              <p className="memory-note">{HOOK_STYLE_LABEL[item.style]}</p>
+              <h3>{item.hook}</h3>
+              <p>{item.angle}</p>
+              {item.notes.map((note) => (
+                <p key={note} className="memory-note">
+                  Check first: {note}
+                </p>
+              ))}
+              <div className="topic-actions">
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() =>
+                    write(
+                      { hook: item.hook, description: item.angle, format: item.format, audience: "", why: `Opening: ${HOOK_STYLE_LABEL[item.style]}`, keepHook: true },
+                      shownOpenings,
+                    )
+                  }
+                >
+                  Write a {item.format} with this →
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
       )}
 
       {ideas.length > 0 && (

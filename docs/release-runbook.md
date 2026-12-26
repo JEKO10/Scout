@@ -64,6 +64,8 @@ Takođe po odluci vlasnika: `INBOX_SPEED_ENABLED` (Day 71, prečice na tastaturi
 
 Takođe po odluci vlasnika: `WEEKLY_REVIEW_ENABLED` (Day 73, stranica `/review` sa nedeljnim pregledom i linkovi ka njoj). Podrazumevano je isključena. Koristi samo sačuvane podatke, bez poziva ka X-u ili OpenAI-ju, i ne šalje email, pa sme da bude `true` u beti posle pregleda u pregledaču.
 
+Takođe po odluci vlasnika: `HOOK_GENERATOR_ENABLED` (Day 78, predlozi prvih rečenica u Content Studiju, za temu ili za trend). Podrazumevano je isključena. Svaki klik je jedan plaćen poziv ka OpenAI-ju iz budžeta za pisanje, a kvalitet sa pravim modelom nije proveren (G3). Ne poziva X i ne koristi istoriju trendova.
+
 Takođe po odluci vlasnika, obe iz Day 72 i podrazumevano isključene (detalji u `docs/cost-model.md`):
 
 - `SHARED_HANDLE_CACHE_ENABLED`: odgovor X-a na proveru naloga čuva se 24 sata u bazi, pa se isti nalog u tom roku ne plaća ponovo. Traži migraciju 55.

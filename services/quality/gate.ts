@@ -49,7 +49,7 @@ function textsIn(value: unknown): string[] {
 }
 
 /** Who the user is, without their rules and voice: "never write 'studies show'" supports nothing */
-function aboutUser(profile: Profile): string[] {
+export function aboutUser(profile: Profile): string[] {
   const { occupation, knownFor, audience, topics, expertise, offers } = userContext(profile);
   return textsIn([occupation, knownFor, audience, topics, expertise, offers]);
 }

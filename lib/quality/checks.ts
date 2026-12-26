@@ -66,7 +66,7 @@ function similarity(a: string[], b: string[]): number {
   return shared / (left.size + right.size - shared || 1);
 }
 
-function nearlySame(a: string, b: string): boolean {
+export function nearlySame(a: string, b: string): boolean {
   const left = wordsOf(a);
   const right = wordsOf(b);
   // Before any word count: a Chinese or Japanese sentence is one "word" here

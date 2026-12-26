@@ -39,7 +39,7 @@ import {
   MAX_THREAD_POSTS,
   SECTION_ACTIONS,
 } from "@/lib/content/types";
-import { competitorIntelligenceEnabled, styleLearningEnabled } from "@/lib/features";
+import { competitorIntelligenceEnabled, hookGeneratorEnabled, styleLearningEnabled } from "@/lib/features";
 import { safeErrorMessage } from "@/lib/logging/safeError";
 import { currentStatus, isPromotable } from "@/lib/trends/lifecycle";
 import { acquireLease, assertStillHeld, BUSY_MESSAGE, type GenerationLease, LEASE_SECONDS } from "@/services/ai/lease";
@@ -68,7 +68,7 @@ No AI or marketing phrasing: "game-changer", "delve", "unlock", "landscape", "In
 voiceExamples (when given) are their real posts: match their rhythm, length and wording habits; never copy them.
 Vary sentence structure. Every single post must be at most 280 characters.`;
 
-const GOAL_GUIDE: Record<ContentGoal, string> = {
+export const GOAL_GUIDE: Record<ContentGoal, string> = {
   grow_audience: "Useful or interesting enough that the right people would follow them for more. No follower promises.",
   build_authority: "Show real understanding of their field: a clear point of view, specific and correct.",
   generate_leads: "Speak to a problem their ideal customers have; helpful first. Mention what they offer only if it fits, once, plainly.",
@@ -171,7 +171,7 @@ export function userContext(profile: Profile) {
 }
 
 /** A trend as stored: what Scout observed and, if written, its AI insight. Nothing added. */
-function trendContext(trend: Trend) {
+export function trendContext(trend: Trend) {
   return {
     title: trend.label,
     // Day 59.1: the status as of now, never a stored "rising" the lifecycle no longer supports
@@ -193,6 +193,10 @@ function trendContext(trend: Trend) {
 
 /** Day 65: the chosen structure, as the AI gets it; none while comparing accounts is off, whatever the request says */
 const structureFor = (pattern: string | undefined) => (pattern && competitorIntelligenceEnabled() ? patternBrief(pattern as PatternKey) : null);
+
+/** Day 78: the opening the user picked from the Hook Generator */
+const KEEP_HOOK_RULE =
+  "The user chose idea.hook as the opening: start the first post with it, word for word, [placeholders] included, then deliver on it. If the length is too short for both, go over it, never over 280 characters a post. idea.description is the angle to take.";
 
 /** Day 60: a structure the user chose comes from other accounts' patterns: the principle only */
 const STRUCTURE_RULE =
@@ -280,7 +284,7 @@ export const writeInputSchema = z.object({
   length: z.enum(CONTENT_LENGTHS),
   topic: z.string().trim().max(300).optional(),
   idea: z
-    .object({ hook: z.string().max(280), description: z.string().max(400), format: z.enum(CONTENT_FORMATS), audience: z.string().max(200), why: z.string().max(400) })
+    .object({ hook: z.string().max(280), description: z.string().max(400), format: z.enum(CONTENT_FORMATS), audience: z.string().max(200), why: z.string().max(400), keepHook: z.boolean().optional() })
     .optional(),
   trendId: z.uuid().optional(),
   pattern: z.string().refine(isPatternKey).optional(),
@@ -292,7 +296,10 @@ function cleanPosts(posts: string[], format: ContentFormat): string[] {
 }
 
 async function writePosts(profile: Profile, input: z.infer<typeof writeInputSchema>, trend: Trend | undefined, guidance: string[] = [], auto?: AutoCallLimits) {
-  const structure = structureFor(input.pattern);
+  const { keepHook: picked, ...idea } = input.idea ?? {};
+  const keepHook = Boolean(picked) && hookGeneratorEnabled();
+  // A picked opening is the structure: never a second one on top of it
+  const structure = keepHook ? null : structureFor(input.pattern);
   return callAi(
     profile,
     "content_generation",
@@ -302,13 +309,13 @@ async function writePosts(profile: Profile, input: z.infer<typeof writeInputSche
 Write ${input.format === "post" ? "one X post" : "an X thread"} for this person.
 ${input.format === "thread" ? "A thread: a first post that makes people want to read on, a logical progression with one point per post, and a clear ending. Don't number posts unless it helps." : ""}
 Length: ${LENGTH_GUIDE[input.format][input.length]}. Tone: ${input.tone}, but still in their own voice.
-title: a short internal name for the draft.${structure ? `\n${STRUCTURE_RULE}` : ""}${guidance.length ? `\nLearned from this user's own choices:\n${guidance.map((line) => `- ${line}`).join("\n")}` : ""}`,
+title: a short internal name for the draft.${structure ? `\n${STRUCTURE_RULE}` : ""}${keepHook ?`\n${KEEP_HOOK_RULE}` : ""}${guidance.length ? `\nLearned from this user's own choices:\n${guidance.map((line) => `- ${line}`).join("\n")}` : ""}`,
     {
       user: userContext(profile),
       goal: { label: GOAL_LABEL[input.goal], guide: GOAL_GUIDE[input.goal] },
       topic: input.topic ?? null,
       // Scout names the structure it used in a prepared post's reason: gone with the structure itself
-      idea: input.idea ? { ...input.idea, why: competitorIntelligenceEnabled() ? input.idea.why : input.idea.why.replace(/\s*Structure: [^.]*\.\s*$/, "") } : null,
+      idea: input.idea ? { ...idea, why: competitorIntelligenceEnabled() ? input.idea.why : input.idea.why.replace(/\s*Structure: [^.]*\.\s*$/, "") } : null,
       trend: trend ? trendContext(trend) : null,
       structure,
       voiceExamples: await voiceExamples(profile, [input.topic, input.idea?.hook, trend?.label].filter(Boolean).join(" ")),
@@ -325,7 +332,7 @@ const VOICE_EXAMPLES = 3;
  * evaluation holdout are never used). Original posts first, replies if
  * that's all they have.
  */
-async function voiceExamples(profile: Profile, about: string): Promise<string[]> {
+export async function voiceExamples(profile: Profile, about: string): Promise<string[]> {
   const holdout = new Set(resolveScoutBrain(profile)?.holdoutPostIds ?? []);
   const pool = (await getRecentPostsForProfile(profile.id, 100)).filter(
     (post) => !holdout.has(post.platformPostId) && hasTextBeyondLinks(post.content),

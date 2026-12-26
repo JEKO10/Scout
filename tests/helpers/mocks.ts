@@ -133,6 +133,11 @@ export const ai = {
   revision: null as null | ((current: string, instructions: string) => string),
   /** Day 69: what the draft self-check answers (default: nothing found) */
   selfCheck: [] as { quote: string; note: string }[],
+  /** Day 78: what the Hook Generator answers */
+  hooks: [
+    { style: "question", hook: "Where did you find your first ten customers?", angle: "Ask, then share where to look.", format: "post" },
+    { style: "problem", hook: "Your pricing page answers questions nobody asked.", angle: "What a visitor wants to know first.", format: "thread" },
+  ] as { style: string; hook: string; angle: string; format: string }[],
   /** Day 38: formats whose next call fails with HTTP 500 */
   failFormats: [] as string[],
   /** Day 43: formats whose next call stops at its output cap ("incomplete", half-written JSON) */
@@ -453,6 +458,8 @@ export function installMocks() {
           })),
         });
       }
+      // Day 78: opening lines
+      if (format === "content_hooks") return aiResponse({ hooks: ai.hooks });
       if (format === "content_draft") {
         const { idea } = JSON.parse(String(body.input)) as { idea: { format?: string } | null };
         const thread = String(body.instructions).includes("an X thread") || idea?.format === "thread";

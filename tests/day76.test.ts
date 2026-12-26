@@ -34,7 +34,7 @@ import { outcomeOf, sentVerifications, signInAs, userOf } from "./helpers/sessio
 const HOUR = 3_600_000;
 const tomorrow = () => new Date(Date.now() + 24 * HOUR).toISOString().slice(0, 10);
 
-const FLAGS = ["INBOX_SPEED_ENABLED", "CONTENT_QUALITY_GATE_ENABLED", "CONTENT_QUALITY_AI_CHECK_ENABLED", "X_PUBLISHING_ENABLED", "PEER_REFRESH_ENABLED"];
+const FLAGS = ["INBOX_SPEED_ENABLED", "CONTENT_QUALITY_GATE_ENABLED", "CONTENT_QUALITY_AI_CHECK_ENABLED", "X_PUBLISHING_ENABLED", "PEER_REFRESH_ENABLED", "HOOK_GENERATOR_ENABLED"];
 
 before(async () => {
   installMocks();
@@ -234,6 +234,7 @@ const ACTIONS: Record<string, Action> = {
   rebuildBrainAction: plain(),
   setCandidateLabelAction: own(({ ids }) => [[ids.candidate, "yes"]]),
   generateIdeasAction: own(({ ids }) => [[{ goal: "build_authority", trendId: ids.trend }]]),
+  generateHooksAction: own(({ ids }) => [[{ goal: "build_authority", trendId: ids.trend }]]),
   createDraftAction: own(({ ids }) => [[{ ...write, trendId: ids.trend }]]),
   regenerateDraftAction: own(({ ids }) => [[ids.post]]),
   rewritePostAction: own(({ ids }) => [[ids.post, 0, "shorten"]]),

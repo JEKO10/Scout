@@ -33,6 +33,7 @@ All use gpt-5.5 by default. "Planned" is the constant the code compares with the
 | Reply, one draft (Home) | 13,568 | 4,000 | 350 (estimate) | none | $0.028 | $0.188 |
 | Inbox edit | 3,803 | 1,200 | 250 (estimate) | $0.010 | $0.012 | $0.055 |
 | Content ideas | 3,909 | 1,800 | 700 (estimate) | $0.010 | $0.026 | $0.074 |
+| Suggested openings (Day 78, off) | 5,646 | 1,800 | 450 (estimate) | $0.010 | $0.021 | $0.082 |
 | Content draft | 3,754 | 1,800 | 300 (estimate) | $0.010 | $0.014 | $0.073 |
 | Content review | 3,456 | 1,800 | 600 (estimate) | $0.010 | $0.022 | $0.071 |
 | Draft self-check | 4,077 | 1,800 | 400 (estimate) | $0.010 | $0.017 | $0.074 |

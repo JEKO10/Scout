@@ -116,6 +116,16 @@ export function weeklyReviewEnabled(): boolean {
   return process.env.WEEKLY_REVIEW_ENABLED === "true";
 }
 
+/**
+ * Day 78: the Hook Generator in Content Studio, for a topic or a trend Scout
+ * already found (services/content/hooks.ts). One paid call per click, from the
+ * writing budget; no X calls and no trend history. Off, the button isn't shown
+ * and the action refuses.
+ */
+export function hookGeneratorEnabled(): boolean {
+  return process.env.HOOK_GENERATOR_ENABLED === "true";
+}
+
 /** Day 69: "Check with AI" on a draft: a paid call on the user's click. Never without the gate itself. */
 export function contentQualityAiCheckEnabled(): boolean {
   return contentQualityGateEnabled() && process.env.CONTENT_QUALITY_AI_CHECK_ENABLED === "true";

@@ -5786,6 +5786,16 @@ textarea {
   margin-top: 6px;
 }
 
+/* Day 78: suggested openings (HOOK_GENERATOR_ENABLED) */
+.studio-openings {
+  overflow-wrap: anywhere;
+}
+
+.studio-openings .topic-card .memory-note {
+  margin-top: 0;
+  font-size: 12px;
+}
+
 .studio-editor {
   display: grid;
   gap: 14px;

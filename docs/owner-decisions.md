@@ -10,7 +10,7 @@ Napisano na Day 82 (26. 12. 2026), iz `docs/autopilot/STATE.md` i svih izveštaj
 - U 20 minuta ne staju provere (oznake AP, BP, CP) i podaci A8–A11: upiši ih kad ih budeš imao u rukama.
 - Lozinke, ključeve i adrese baza ne upisuj nigde u repozitorijum. Lične podatke za pravne stranice upiši samo ako pristaješ da ostanu u git istoriji.
 
-**Stanje 27. 12. 2026:** prihvaćene su A1–A7, A12–A14, B3, B5–B7, C3–C5, C7, C8 i D1–D13, a provere AP2 (za trenutni kod) i AP4 su urađene. Ažuriranje ranjivih paketa iz AP4 još čeka vlasnika. U kodu su od Day 87b: A1, A5 i B3. Nacrt teksta za C4 je u `docs/legal/open-registration-draft.md`. Novo pitanje je **B8**.
+**Stanje 27. 12. 2026:** prihvaćene su A1–A7, A12–A14, B3, B5–B7, C3–C5, C7, C8 i D1–D13, a provere AP2 (za trenutni kod) i AP4 su urađene. Ažuriranje ranjivih paketa iz AP4 još čeka vlasnika. U kodu su od Day 87b: A1, A5 i B3. Nacrt teksta za C4 je u `docs/legal/open-registration-draft.md`. Nova pitanja su **A15–A18** i **B8**.
 
 ## 1. Pre deploya
 
@@ -52,6 +52,15 @@ Bez ovih podataka stranice ostaju nacrti sa prazninama, a deploy čeka.
 | A12 | Napisati u Uslovima i Privacy Policy da je Lead Scout u beti isključen? | Da: sada opisuju funkciju koju testeri nemaju | Tekst ostaje netačan |
 | A13 | Odgovara li ti rečenica o učenju iz odluka, dopunjena na Day 70 (Privacy Policy)? | Da, ali je pročitaj: opisuje i funkciju koja je još isključena | Izlazi ovakva čim se kod objavi |
 | A14 | Dodati da se tekst unet u preradu i video scenario šalje OpenAI-ju? | Da: na samom panelu za preradu to već piše, a na stranici ne | Ta dva prekidača ostaju isključena |
+| A15 | Dodati u Privacy Policy da nedeljni plan (`/strategy`) šalje OpenAI-ju i brojke naloga? (Day 89) Šalje broj pratilaca, preglede i procenat reakcija, naloge koje pratiš u Scoutu i, ako je X povezan, klikove na profil i linkove, koje X pokazuje samo vlasniku naloga. Deo „AI processing“ to ne pominje | Da, uz Day 66c: strana je uključena za testere, a tekst je nepotpun | Politika ostaje nepotpuna |
+
+### Brisanje podataka u kodu
+
+| # | Pitanje | Preporuka i razlog | Ako ne odgovoriš |
+|---|---|---|---|
+| A16 | Brisati i zajedničku kopiju tuđe objave (`x_posts`) kad istekne 30 dana? (Day 89) Čišćenje preskače kopiju dok na nju pokazuje neka prilika (one se ne brišu dok postoji nalog) i dok neka objava nije ocenjena ni odbijena, makar joj rok istekao. Taj tekst ostaje u bazi bez roka, iako se u Scoutu više ne vidi. Politika pominje izuzetak za prilike, ali rečenica iznad spiska kaže da posle roka ostaju samo ID i link | Da, pre deploya: mala izmena upita (`deleteExpiredCachedPosts` u `db/queries/cleanup.ts`), za oba izuzetka, i test, bez migracije | Politika protivreči sama sebi, a tekst objava obrisanih na X-u može da ostane kod nas |
+| A17 | Kad neko traži da uklonimo njegovu objavu, ukloniti je i tamo gde ju je citirao neko drugi? (Day 89) Sada `removeXContent` traži samo ID i autora same objave. Tekst citirane objave stoji uz objavu koja je citira i ostaje. Isto tako, uklanjanje po autoru ne nalazi objave uvezene iz CSV fajla: one nestaju tek 30 dana od objavljivanja | Da, pre prvih testera. Autopilot prvo proverava može li se citirana objava pouzdano pronaći u onome što već čuvamo | Na zahtev brišeš samo objavu, ne i citate; odgovor 22 u `docs/content/faq.md` to kaže |
+| A18 | Brisanje naloga da obriše i zahtev za pristup beti sa istim emailom? (Day 89) Sada zahtev (email, X nalog, poruka) ostaje do 12 meseci od slanja | Da, pre prvih testera: ko briše nalog, očekuje da ode sve. Mala izmena, verovatno bez migracije | Ostaje do 12 meseci, kako u politici i piše |
 
 ### Provere
 

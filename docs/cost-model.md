@@ -72,6 +72,8 @@ Just over half of the reservation is the 5,000-token output cap. The largest mea
 
 A request with an unknown outcome (timeout, dropped connection, 5xx) keeps its whole reservation. Since Day 87b the SDK tries a failed request once more instead of twice (`OPENAI_MAX_RETRIES`, `lib/ai/client.ts`). Together with the smaller cap, one scoring batch that fails every attempt holds up to $0.54; before it was $1.09. Automatic drafts don't retry at all.
 
+Since Day 91 one attempt may take 80 seconds, and 140 for a Brain build, instead of the SDK's 10 minutes (`OPENAI_TIMEOUT_MS`, `OPENAI_BRAIN_TIMEOUT_MS`). A shorter wait has a cost: an answer that would have arrived later is given up, stays counted in full, and is asked for once more. Scoring took 15 to 35 seconds a call, so it has room. Nothing else was ever timed: check it on the first real calls (B1). Lead checks (off in the beta) and the weekly plan come first, because their answers may be the longest (6,000 tokens), then Brain builds. Raise the number if `openai_unavailable` alerts say `reason timeout` while OpenAI is up.
+
 ## 3. X reads
 
 | Read | Shared between users | Price counted in the plan | Reserved |

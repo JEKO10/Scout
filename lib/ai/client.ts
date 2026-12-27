@@ -65,14 +65,29 @@ function withoutStorage(openai: OpenAI): OpenAI {
  */
 export const OPENAI_MAX_RETRIES = 1;
 
+/**
+ * Day 91 (approved, docs/owner-decisions.md B8): how long one attempt may
+ * take, the whole answer included. The SDK's default is 10 minutes, longer
+ * than Vercel lets a request run. Two attempts fit in the 3 minutes an
+ * Autopilot task and a generation lease last. Scoring took 15 to 35 seconds a
+ * call; writing was never measured, so confirm the number after the first
+ * real calls. An attempt that times out keeps its whole reservation.
+ */
+export const OPENAI_TIMEOUT_MS = 80_000;
+
+/**
+ * Day 91: building the Scout Brain is the longest answer (up to 10,000 output
+ * tokens, never measured). Two attempts fit in the 5 minutes set as
+ * maxDuration on the pages that build one (app/onboarding, app/dashboard/overview).
+ */
+export const OPENAI_BRAIN_TIMEOUT_MS = 140_000;
+
 /** Day 87b: the signal the caller passed in (null: none), to tell its cancellation from the SDK's timeout */
 const callerSignals = new AsyncLocalStorage<{ signal: AbortSignal | null }>();
 
 /**
  * Whether the SDK gave up waiting. Both abort the same signal; a request
- * outside getOpenAI can't be told apart, so it isn't one. The SDK's default
- * timeout is 10 minutes, longer than Vercel lets a request run: until it is
- * shortened (docs/owner-decisions.md, B8) this rarely happens in production.
+ * outside getOpenAI can't be told apart, so it isn't one.
  */
 function sdkTimedOut(init?: RequestInit): boolean {
   const caller = callerSignals.getStore();
@@ -174,7 +189,7 @@ export function getOpenAI(spender: string | { shared: string } | { offlineEval: 
   if (!process.env.OPENAI_API_KEY) {
     throw new Error("OPENAI_API_KEY is not set.");
   }
-  client ??= withoutStorage(new OpenAI({ apiKey: process.env.OPENAI_API_KEY, fetch: guardedFetch, maxRetries: OPENAI_MAX_RETRIES }));
+  client ??= withoutStorage(new OpenAI({ apiKey: process.env.OPENAI_API_KEY, fetch: guardedFetch, maxRetries: OPENAI_MAX_RETRIES, timeout: OPENAI_TIMEOUT_MS }));
   const base = client;
   const charged = <T>(signal: AbortSignal | null | undefined, call: () => Promise<T>): Promise<T> => {
     const run = async () => {

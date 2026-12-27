@@ -47,6 +47,10 @@ import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
 import { isUnverified, WATCHLIST_LIMIT } from "@/services/watchlist/addAccount";
 import { getXConnectionOverview } from "@/services/x/oauthConnection";
 
+// Day 91: building the Brain may take two attempts of OPENAI_BRAIN_TIMEOUT_MS
+// (lib/ai/client.ts). A literal, because Next reads it statically.
+export const maxDuration = 300;
+
 const headings: Record<OnboardingStep, { title: string; lede: string }> = {
   welcome: { title: "Scout does the work. You make the decisions.", lede: "" },
   connect: {

@@ -4,7 +4,7 @@ import { zodTextFormat } from "openai/helpers/zod";
 
 import { getRecentPostsForProfile } from "@/db/queries/posts";
 import { getProfileById, updateProfileBrain } from "@/db/queries/profiles";
-import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
+import { AI_MODELS, getOpenAI, OPENAI_BRAIN_TIMEOUT_MS } from "@/lib/ai/client";
 import { MAX_OUTPUT_TOKENS } from "@/lib/ai/limits";
 import {
   type ScoutBrainAnalysis,
@@ -70,7 +70,7 @@ export async function analyzeUser(
         input,
         max_output_tokens: MAX_OUTPUT_TOKENS.brain,
         text: { format: zodTextFormat(scoutBrainAnalysisSchema, "scout_brain") },
-      }),
+      }, { timeout: OPENAI_BRAIN_TIMEOUT_MS }),
     async (analysis, model) => {
       // The model picks the phrases; code counts how often they're really used
       analysis.voice.signaturePhrases = analysis.voice.signaturePhrases.map(

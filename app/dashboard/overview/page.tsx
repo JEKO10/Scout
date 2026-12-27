@@ -38,6 +38,10 @@ const dateFormat = new Intl.DateTimeFormat("en", {
 
 export const metadata: Metadata = { title: "Overview" };
 
+// Day 91: rebuilding the Brain may take two attempts of OPENAI_BRAIN_TIMEOUT_MS
+// (lib/ai/client.ts). A literal, because Next reads it statically.
+export const maxDuration = 300;
+
 /** Day 38: the former Home, kept for everything that isn't daily work (stats, watchlist, Scout Brain) */
 export default function OverviewPage() {
   return (

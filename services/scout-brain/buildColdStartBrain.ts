@@ -6,7 +6,7 @@ import { getProfileById, updateProfileBrain } from "@/db/queries/profiles";
 import { getPostedReplies } from "@/db/queries/replies";
 import { getVoiceSamples } from "@/db/queries/voiceSamples";
 import type { Profile, VoiceSample } from "@/db/schema";
-import { AI_MODELS, getOpenAI } from "@/lib/ai/client";
+import { AI_MODELS, getOpenAI, OPENAI_BRAIN_TIMEOUT_MS } from "@/lib/ai/client";
 import { MAX_OUTPUT_TOKENS } from "@/lib/ai/limits";
 import { scoutBrainAnalysisSchema } from "@/lib/ai/schemas/scoutBrain";
 import { untrustedText, withUntrustedRule } from "@/lib/ai/untrusted";
@@ -125,7 +125,7 @@ export async function buildColdStartBrain(
         input,
         max_output_tokens: MAX_OUTPUT_TOKENS.coldStartBrain,
         text: { format: zodTextFormat(scoutBrainAnalysisSchema, "scout_brain") },
-      }),
+      }, { timeout: OPENAI_BRAIN_TIMEOUT_MS }),
     async (analysis, model) => {
       // Counted in code from what they actually wrote, never estimated
       const writing = [

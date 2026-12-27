@@ -14,13 +14,16 @@ import { safeErrorMessage } from "@/lib/logging/safeError";
 
 /**
  * How long a lease lasts: longer than the slowest call it covers (the
- * OpenAI SDK's retries included), short enough that a crash doesn't block
- * the user for long.
+ * OpenAI SDK's retries included: OPENAI_TIMEOUT_MS and OPENAI_MAX_RETRIES in
+ * lib/ai/client.ts), short enough that a crash doesn't block the user for long.
  */
 export const LEASE_SECONDS = {
   reply: 180,
   content: 180,
-  revision: 120,
+  // Day 91: was 120, less than two attempts of 80 seconds
+  revision: 180,
+  // Held on the trend's own row (lockTrendInsight), not as a lease. Day 91: was 90
+  insight: 180,
   brain: 600,
 } as const;
 

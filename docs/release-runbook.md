@@ -48,6 +48,7 @@ Posle Day 66:
 - Nesačuvan tekst nacrta čuva se u pregledaču do 7 dana (Day 66b3).
 - Rezervisan OpenAI trošak se vraća kad je sigurno da ništa nije naplaćeno (Day 66b2).
 - OpenAI poziv koji ne uspe ponavlja se jednom umesto dva puta, odgovor pri ocenjivanju ima najviše 5.000 tokena, a procene troška su ispravljene (Day 87b).
+- Scout čeka OpenAI najviše 80 sekundi po pokušaju, a 140 kad pravi Brain, umesto 10 minuta (Day 91). Zato onboarding i `/dashboard/overview` traže od Vercela do 300 sekundi po zahtevu.
 - Zajednička kopija tuđih objava briše se najkasnije 30 dana od objavljivanja. Prvo čišćenje posle deploya zato briše i stare kopije, do 1.000 po prolazu. Uklanjanje objave uklanja i njene citate, a brisanje naloga i zahtev za betu (Day 90).
 - Dopunjena Politika privatnosti (Day 70 i 72).
 
@@ -67,6 +68,7 @@ Posle Day 66:
 Vlasnik proverava u konzolama:
 
 - [ ] **Vercel**: koji commit je trenutno u produkciji; da li push na `master` sam pokreće deploy; plan i cron; uključen „Automatically expose System Environment Variables“
+- [ ] **Vercel, trajanje zahteva** (Function Max Duration): podrazumevana vrednost projekta bar 180 sekundi, a plan mora da dozvoli 300. Podrazumevanu vrednost koriste sve strane osim onboardinga, `/dashboard/overview` i `/autopilot`; ako je kraća, Vercel prekida poziv pre nego što Scout stigne da pokuša ponovo (Day 91). Celo skeniranje dok OpenAI ne odgovara može da traje i duže od toga, pa ga Vercel tada i dalje može prekinuti
 - [ ] **Vercel, Preview okruženje**: da li postoje deployi grane `autopilot`; `DATABASE_URL` za Preview ne sme da bude produkcioni. Najsigurnije je da ga Preview uopšte nema
 - [ ] **Neon**: broj redova u `drizzle.__drizzle_migrations` (očekuje se 46); dužina istorije za oporavak (point-in-time restore)
 - [ ] **Neon Auth**: verzija; registracija zatvorena; potvrda emaila obavezna; produkcioni domen i callback adrese; da li korisnik može sam da obriše prijavu (`deleteUser`); kako administrator pravi korisnika

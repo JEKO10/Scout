@@ -18,6 +18,7 @@ import { withUntrustedRule } from "@/lib/ai/untrusted";
 import { effectiveLimits } from "@/lib/billing/plans";
 import { currentStatus } from "@/lib/trends/lifecycle";
 import type { TrendInsight } from "@/lib/trends/types";
+import { LEASE_SECONDS } from "@/services/ai/lease";
 import { recordAiUsage } from "@/services/ai/usage";
 import { track } from "@/services/analytics/track";
 import { getUsageBudget } from "@/services/billing/budget";
@@ -89,7 +90,7 @@ export async function generateTrendInsight(profile: Profile, trendId: string): P
   if ((await getUsageBudget(profile)).remaining.scoringUsd < INSIGHT_USD) {
     return { ok: false, message: "Today's AI budget is used up. More becomes available tomorrow." };
   }
-  if (!(await lockTrendInsight(profile.id, trend.id, 90))) {
+  if (!(await lockTrendInsight(profile.id, trend.id, LEASE_SECONDS.insight))) {
     return { ok: false, message: "This insight is already being written. Refresh in a moment." };
   }
 

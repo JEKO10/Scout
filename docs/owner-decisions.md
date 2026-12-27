@@ -10,7 +10,7 @@ Napisano na Day 82 (26. 12. 2026), iz `docs/autopilot/STATE.md` i svih izveštaj
 - U 20 minuta ne staju provere (oznake AP, BP, CP) i podaci A8–A11: upiši ih kad ih budeš imao u rukama.
 - Lozinke, ključeve i adrese baza ne upisuj nigde u repozitorijum. Lične podatke za pravne stranice upiši samo ako pristaješ da ostanu u git istoriji.
 
-**Stanje 27. 12. 2026:** prihvaćene su A1–A7, A12–A14, B3, B5–B7, C3–C5, C7, C8 i D1–D13, a provere AP2 (za trenutni kod) i AP4 su urađene. Ažuriranje ranjivih paketa iz AP4 još čeka vlasnika. U kodu su od Day 87b: A1, A5 i B3. Nacrt teksta za C4 je u `docs/legal/open-registration-draft.md`. Prihvaćene su i **A15–A18** i **B8**: A16–A18 su u kodu od Day 90, B8 je Day 91, a A15 čeka Day 66c. Novo pitanje je **A19**.
+**Stanje 27. 12. 2026:** prihvaćene su A1–A7, A12–A14, B3, B5–B7, C3–C5, C7, C8 i D1–D13, a provere AP2 (za trenutni kod) i AP4 su urađene. Ažuriranje ranjivih paketa iz AP4 još čeka vlasnika. U kodu su od Day 87b: A1, A5 i B3. Nacrt teksta za C4 je u `docs/legal/open-registration-draft.md`. Prihvaćene su i **A15–A18** i **B8**: A16–A18 su u kodu od Day 90, B8 od Day 91 (80 sekundi po pokušaju, 140 za Brain; broj potvrdi posle probe iz B1), a A15 čeka Day 66c. Novo pitanje je **A19**.
 
 ## 1. Pre deploya
 

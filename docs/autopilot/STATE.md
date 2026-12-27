@@ -1,24 +1,26 @@
 STATUS: CONTINUE
-CURRENT: Day 87
-LAST_CYCLE: 2026-12-27, Day 86 done (8b49cf8 on autopilot; report docs/reports/day-86.md)
+CURRENT: Day 87b
+LAST_CYCLE: 2026-12-27, Day 87 done (aad55b7 on autopilot; report docs/reports/day-87.md)
 
 ## Waiting on owner
 Every open question, with a recommended answer and what happens without one, is in **docs/owner-decisions.md** (IDs like A1, AP1). Accept them all in one line under "Owner notes". Top 5:
 
 1. **AP1, today:** does Vercel's Preview of the `autopilot` branch have production's DATABASE_URL? If so, remove it from Preview. Unblocks: a safe backup push.
-2. **AP2, today:** run `npx tsx scripts/scan-secrets.ts` (never run; the history is already on GitHub). Unblocks: the merge.
+2. **AP2 and AP4:** finish the history part of the secret scan, and update the vulnerable packages (your note of 2026-12-27; owner-only). Unblocks: the merge.
 3. **G1:** legal details (A8–A11), a look at the consoles (AP6, and AP10 for X compliance, a release blocker) and a Neon Auth dev branch (AP8). Unblocks: Day 66c, Day 66d, the browser review and the deploy.
-4. **A1 and A2:** the landing headline and the flags for the first testers. Unblocks: the deploy (G2).
+4. **AP5:** the small redirect patch in the sign-in page, by hand. Unblocks: the merge, and talking about sign-in security in videos.
 5. **B1 and B2:** the budget for real calls (G3; since Day 83 the browser review doesn't need it) and the first 2–3 testers (G4). What to send them is in docs/beta/; first try how a tester signs in the first time (BP4). Unblocks: the beta.
 
 ## Owner notes
-- 2026-12-27: Owner added Track E (Day 87–89): build-in-public content, docs only, no code. Continue with Day 87.
+- 2026-12-27: Day 82: prihvatam sve preporuke iz docs/owner-decisions.md (A1–A7, A12–A14, B3, B5–B7, C3–C5, C7, C8, D1–D13 as recommended). This approves those decisions and the small code changes named there, never a gate. Per the Day 82 note: add each accepted answer that needs code as a roadmap item, then do it (A1 headline, A5 cost-model points 3–5, B3 proposals 1 and 4, C4 draft text only; A12–A14 belong to Day 66c, which still needs G1 data A8–A11). D11 (guard brackets) and D12 (.env.example) are owner-only: leave them. (Autopilot: the code changes are roadmap item Day 87b, not done yet.)
+- 2026-12-27: AP2 done: secret scan of the current commit found only deliberate fake values in tests (checked line by line); the history part is being re-run. AP4 done: npm audit shows better-auth (high, phone-number claim; fix needs the better-auth override in package.json raised past 1.7.15), domutils (high, DoS in email HTML rendering) and semver (moderate, build-time). Dependency changes are owner-only, in an interactive session: autopilot must not touch package.json or package-lock.json.
+- 2026-12-27: Owner added Track E (Day 87–89): build-in-public content, docs only, no code. Continue with Day 87. (Day 87 done; 88 and 89 follow 87b.)
 - 2026-12-26: Owner added Track D (Day 83–86): QA and demo data kit, beta tester kit, accessibility and performance passes. No new features, no flags on. Continue with Day 83. (Handled: Day 83–86 done.)
 - 2026-12-26: Owner added Track C (Day 79–82) to the roadmap: pre-beta hardening and owner prep, no new features. Continue with Day 79. (Handled: Day 79–82 done.)
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
-- Uncommitted changes to docs/roadmap.md and docs/autopilot/STATE.md at the start of the next cycle are the owner's (Track E, 2026-12-27). Commit them with the guard first ("Owner: add Track E to roadmap"), then start Day 87.
+- Day 87: do Day 87b next (accepted decisions in code), before 88 and 89, which quote the headline. docs/content/episodes.md opens with rules that hold for all public content: nothing is launched or deployed, "Day N" is not a calendar day, no public word about undeployed security fixes (redirects, headers, limits per person, vulnerable packages), learning notes hold no text but drafts are stored, demo replies aren't Scout's AI output. Day 88 and 89 should follow them. After 87b, check episode 16 against the new headline and FAQ. The owner may edit STATE.md during a cycle: read it again before writing to it.
 - Day 86: the Neon Auth UI library (about 0.9 MB) loads at once only under app/auth and app/account, whose layouts add `<Providers>`; the header gets it later through components/account/AccountMenu.tsx. Never import it, or anything that pulls in zod, into the root layout or a public client component (tests/day86.test.ts checks). A scan's scores are saved in one statement (saveCandidateScores), so any new model text saved there must go through `storable` in rankCandidates.ts. Page sizes: .next/diagnostics/route-bundle-stats.json after a build. Left: Home repeats 5 of its 45 statements, and the Opportunities feed has no limit (D13).
 - Day 85: a message that appears after a click goes inside `<LiveRegion>` (components/ui/LiveRegion.tsx), which is always rendered; never `{x && <p role="status">}`. Coloured text uses --green-text, --red-text, --blue-text or --muted-ink; --green, --red and --blue are for dots, bars and borders. tests/day85.test.ts checks both, plus field labels in the core components (add a new core component to CORE there). When a clicked control goes away, move focus to something harmless, never to a button that starts a paid AI call. Left: Home cards replaced whole get focus only with INBOX_SPEED_ENABLED on, and pages outside the core flow still use late status messages. The guard can't commit paths with brackets (app/studio/[id] and similar).
 - Day 84: docs/beta/ is what testers read. In guide.md everything in bold is a screen label and must exist in the code, and the numbers are the Starter plan's (tests/day84.test.ts): if you rename a button, change the guide too. docs/beta/README.md lists which text depends on which switch. Still left: two app texts suggest 10 to 20 accounts while Starter scans 8 (lib/onboarding/firstRun.ts, components/watchlist/WatchlistList.tsx). SCOUT_TEST_MODE's "one scan at a time" holds only automatic scans back. The onboarding pages have no Feedback button.

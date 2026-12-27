@@ -435,7 +435,7 @@ test("a smaller batch is planned only when a full one doesn't fit, and its worst
   assert.equal(affordableBatch(stage, brain, stage.batchSize, 0.001), null);
 });
 
-test("scan on a tight month: X leaves room for scoring, the batch shrinks, and the cap holds", async () => {
+test("scan on a tight month: X leaves room for scoring, and the cap holds", async () => {
   const { me } = await watching({}, 10);
   const stage = getScoringStrategy().primary;
   const brain = brainForRanking(resolveScoutBrain(await getProfile(me.id))!);
@@ -450,7 +450,34 @@ test("scan on a tight month: X leaves room for scoring, the batch shrinks, and t
 
   const result = await runScout(me.id);
   assert.ok(result.status === "completed" && result.stats.scoring!.scored > 0, "what was read was scored");
-  assert.ok(scoringRequests().length > 0 && scoringRequests().every((r) => Number(r.max_output_tokens) < MAX_OUTPUT_TOKENS.scoring));
+  assert.ok(scoringRequests().length > 0 && x.calls.length > 0);
+  assert.ok((await userSpendMicros(me.id, month())) <= toMicros(cap));
+});
+
+// Day 87b: split from the test above. The scoring cap is smaller now, so after a read that cost less than
+// it reserved the usual one can fit again; here only the smaller one does
+test("scan on a tight month: posts already waiting are scored with a smaller output cap when the usual one doesn't fit", async () => {
+  const { me, userId } = await watching({ maxCandidatesPerRun: 4 }, 10);
+  ai.failures.push("error");
+  const first = await runScout(me.id);
+  ai.failures.length = 0;
+  assert.ok(first.status === "completed" && first.stats.scoring?.scored === 0, "read, not scored");
+  await nextDay(me.id, userId);
+
+  const stage = getScoringStrategy().primary;
+  const brain = brainForRanking(resolveScoutBrain(await getProfile(me.id))!);
+  const usual = affordableBatch(stage, brain, 4, 1_000)!;
+  const small = affordableBatch(stage, brain, 4, usual.ceilingUsd - 0.001)!;
+  assert.ok(small.size === 4 && small.maxOutputTokens < MAX_OUTPUT_TOKENS.scoring, "the case this test is about");
+  const cap = (await userSpendMicros(me.id, month())) / 1_000_000 + small.ceilingUsd + 0.001;
+  await setOverrides(me.id, { monthlyApiCapUsd: cap, maxCandidatesPerRun: 4 });
+  ai.requests.length = 0;
+  x.calls.length = 0;
+
+  const second = await runScout(me.id);
+  assert.ok(second.status === "completed" && second.stats.scoring!.scored === 4, "every waiting post is scored");
+  assert.deepEqual(x.calls, [], "nothing is left for X");
+  assert.deepEqual(scoringRequests().map((r) => r.max_output_tokens), [small.maxOutputTokens]);
   assert.ok((await userSpendMicros(me.id, month())) <= toMicros(cap));
 });
 

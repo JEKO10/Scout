@@ -56,8 +56,8 @@ import { isPeerRefreshEnabled, loadPeers, strategyPeerEvidence, userTopics } fro
 // saving. Generated only when the user asks, cached until the evidence or
 // their settings change, capped per month, paid from the scoring budget.
 
-/** Conservative estimate per generation (gpt-5.5, ~4k tokens in, ~3k out with reasoning) */
-export const STRATEGY_USD = 0.12;
+/** Estimate per generation: measured $0.056, expected $0.064 with a full account's data (docs/cost-model.md) */
+export const STRATEGY_USD = 0.07;
 const MAX_OUTPUT_TOKENS = 6_000;
 
 export type StrategyPreferences = { objective: StrategyObjective; weeklyMinutes: number; peerMode?: PeerMode };

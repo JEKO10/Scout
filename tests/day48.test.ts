@@ -63,8 +63,8 @@ after(async () => {
 // ---- Landing page ----------------------------------------------------------------------------
 
 test("landing: the approved hero, brand line and final call to action", () => {
-  // Day 75: the roadmap's one outcome, word for word
-  assert.equal(HERO.title, "Every morning, the X conversations worth joining, with replies already written in your voice.");
+  // Day 87b: the owner's accepted headline (docs/owner-decisions.md, A1), word for word
+  assert.equal(HERO.title, "The X conversations worth joining, with replies in your voice one tap away.");
   assert.equal(HERO.brand, "Scout does the work. You make the decisions.");
   assert.match(HERO.lede, /shortlists the posts worth your time/);
   assert.equal(FINAL_CTA.title, "Join the private beta waitlist");

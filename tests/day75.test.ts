@@ -37,9 +37,9 @@ test("the headline's promise is explained where it's made: replies are written o
   const scans = landing.FAQ.find((item) => item.q === "When does Scout scan?")?.a ?? "";
   assert.match(scans, /once you turn on automatic scans/, "scanning on its own is a setting, not the default");
   assert.match(scans, /count from the moment you turn them on/, "no set hour: \"morning\" is up to the user");
-  const { title, ...rest } = landing.HERO;
-  assert.match(title, /^Every morning/);
-  assert.doesNotMatch(JSON.stringify([rest, landing.STEPS, landing.FEATURES, landing.WHY, landing.SITE_TITLE, landing.SITE_DESCRIPTION]), /morning/i, "only the owner's headline says it");
+  // Day 87b: the headline itself promises a tap, not a finished reply or an hour
+  assert.match(landing.HERO.title, /one tap away/);
+  assert.doesNotMatch(JSON.stringify([landing.HERO, landing.STEPS, landing.FEATURES, landing.WHY, landing.SITE_TITLE, landing.SITE_DESCRIPTION]), /morning|already written/i, "nothing outside the FAQ says it");
   assert.ok((["free", "starter", "pro"] as const).every((id) => Math.max(...PLANS[id].autoScan.intervalsMinutes) <= 1440), "at least once a day on every plan");
   // Still true of the product: the deploy check keeps automatic preparation off
   assert.match(read("scripts/ops/check-deploy-config.ts"), /"INBOX_AUTO_PREPARE_ENABLED"/);

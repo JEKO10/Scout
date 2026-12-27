@@ -20,7 +20,7 @@ export const UNIT_COSTS = {
   reply: 0.028,
   /** Measured: Content Studio calls (generation $0.011, review ~$0.02, ideas ~$0.024): an average */
   studioAction: 0.018,
-  /** Estimate: a Brain build from posts (~13k input, ~4k output tokens); its cap is $0.375 */
+  /** Estimate: a Brain build from posts (~13k input, ~4k output tokens); its worst case is $0.515 (./economics) */
   brainFromPosts: 0.185,
   /** Estimate: a cold-start Brain (~3k input, ~2.5k output tokens); its cap is $0.20 */
   brainColdStart: 0.09,

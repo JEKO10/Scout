@@ -10,6 +10,8 @@ Napisano na Day 82 (26. 12. 2026), iz `docs/autopilot/STATE.md` i svih izveštaj
 - U 20 minuta ne staju provere (oznake AP, BP, CP) i podaci A8–A11: upiši ih kad ih budeš imao u rukama.
 - Lozinke, ključeve i adrese baza ne upisuj nigde u repozitorijum. Lične podatke za pravne stranice upiši samo ako pristaješ da ostanu u git istoriji.
 
+**Stanje 27. 12. 2026:** prihvaćene su A1–A7, A12–A14, B3, B5–B7, C3–C5, C7, C8 i D1–D13, a provere AP2 (za trenutni kod) i AP4 su urađene. Ažuriranje ranjivih paketa iz AP4 još čeka vlasnika. U kodu su od Day 87b: A1, A5 i B3. Nacrt teksta za C4 je u `docs/legal/open-registration-draft.md`. Novo pitanje je **B8**.
+
 ## 1. Pre deploya
 
 ### Prvo ovo, danas
@@ -78,6 +80,7 @@ Bez ovih podataka stranice ostaju nacrti sa prazninama, a deploy čeka.
 | B5 | X Premium nalozi: dozvoliti objave preko 280 znakova na Home? | Ne u beti. Jedno pravilo za sve je jasnije, a niko to još nije tražio | Granica od 280 važi za sve |
 | B6 | Nesačuvan tekst ostaje u pregledaču do 7 dana i posle odjave. U redu? | Da za betu, uz savet testerima da ne koriste deljene računare | Ostaje 7 dana |
 | B7 | Instagram dugme na početnoj već u beti? | Ne. Prvo da se vidi da li Scout za X vredi | Ostaje isključeno |
+| B8 | Koliko dugo Scout čeka na OpenAI pre nego što odustane? (Day 87b) Sada 10 minuta, a Vercel prekida posao ranije: Autopilot posle 3, raspored posle 5 minuta. I sam Node, koliko znamo, odustaje posle oko 5 minuta bez odgovora | Skratiti na 80 sekundi po pokušaju, a za Brain ostaviti duže: tada i drugi pokušaj staje u 3 minuta. Ocenjivanje je u merenjima trajalo 15 do 35 sekundi po pozivu; pisanje i Brain nisu mereni, pa broj potvrdi posle probe (B1) | Upozorenje na istek vremena iz B3 se u produkciji verovatno nikad ne šalje, a tester kod zastoja čeka dok ga Vercel ne prekine |
 
 ### Provere
 

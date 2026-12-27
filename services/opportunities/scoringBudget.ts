@@ -12,6 +12,7 @@ import { MAX_OUTPUT_TOKENS } from "@/lib/ai/limits";
 import { effectiveLimits } from "@/lib/billing/plans";
 import { dailyAiCapMicros, dayKey, fromMicros, monthKey } from "@/lib/billing/spend";
 import type { BudgetExhausted } from "@/lib/scout/types";
+import { X_PRICING } from "@/lib/x/pricing";
 import { scanBlockedBy, scoringAllowance, type UsageBudget } from "@/services/billing/budget";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
 
@@ -25,6 +26,9 @@ import { getScoringStrategy } from "./scoringStrategy";
  * refused when it is sent, and waits for the next scan.
  */
 const CANDIDATE_BYTES = 3_000;
+
+/** The least a watched account's page can reserve: X's minimum of 5 posts, each possibly with the post it quotes */
+const SMALLEST_X_READ_USD = 5 * 2 * X_PRICING.postRead;
 
 /**
  * A smaller batch's output cap, used only when a full batch doesn't fit what
@@ -94,7 +98,11 @@ export async function planScan(profile: Profile, budget: UsageBudget, now = new 
   if (!affordableBatch(stage, ranking, candidates, dailyUsd)) return { ok: false, reason: "ai_today" };
   const batch = affordableBatch(stage, ranking, candidates, userUsd);
   if (!batch) return { ok: false, reason: "api_cap" };
-  return { ok: true, candidates, xUsd: userUsd - batch.ceilingUsd };
+  // Day 87b: the usual output cap would leave X less than one page, so the scan would read nothing.
+  // The smaller cap (outputCapFor) is kept free instead, if every post wanted still fits in one batch
+  const tight = userUsd - batch.ceilingUsd < SMALLEST_X_READ_USD ? affordableBatch(stage, ranking, candidates, userUsd - SMALLEST_X_READ_USD) : null;
+  const kept = tight && tight.size >= Math.min(candidates, stage.batchSize) ? tight : batch;
+  return { ok: true, candidates, xUsd: userUsd - kept.ceilingUsd };
 }
 
 /** Why a scan can't start now, for the pages that say so; null when it can */

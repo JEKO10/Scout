@@ -19,7 +19,7 @@ Every script is a draft in your voice. Change anything you wouldn't say.
 |---|---|
 | 1 | "22 modules" is your count. The repo doesn't define a module; the app menu has 18 pages plus Settings, some hidden by switches. Also confirm that nobody outside has been invited |
 | 4 | The point about X's rules comes from our Day 66 notes. Read X's current developer policy before you quote it |
-| 16 | You accepted the smaller headline (A1), but the code may still show the old one. Beat 3 quotes the new line: check it matches what goes live |
+| 16 | The smaller headline (A1) is in the code since Day 87b, but not deployed. Beat 3 quotes it: check it still matches what goes live |
 | 18 | The Instagram facts were never checked against Meta's pages. Keep "as far as we can tell" |
 
 **What to film**
@@ -331,21 +331,21 @@ Every script is a draft in your voice. Change anything you wouldn't say.
 
 ### 16. The headline
 
-**Covers:** Day 75 · **Tester status:** new pages, no switch
+**Covers:** Day 75 and 87b · **Tester status:** new pages, no switch
 
 **Hook:** My headline promised too much.
 
 **Script:**
 
-1. It says: every morning, the X conversations worth joining, with replies already written in your voice. I liked it. Then it was checked against what the product does.
+1. The draft said: every morning, the X conversations worth joining, with replies already written in your voice. I liked it. Then it was checked against what the product does.
 2. In the beta, a reply is written when you ask for it, not before. And automatic scans count from the moment you turn them on. There's no setting for morning.
-3. So the line below it now explains that, and the FAQ covers both. And the headline is changing: the X conversations worth joining, with replies in your voice one tap away. It's a smaller promise, and a true one.
+3. So the headline changed. Now it says: the X conversations worth joining, with replies in your voice one tap away. The line below and the FAQ say the same. It's a smaller promise, and a true one.
 
 **On-screen text:** "already written" → "one tap away"
 
 **Show:** the old headline as on-screen text. Then `/` on the demo server, signed out: the headline and the line under it, and the FAQ question "Are the replies already written when I open Scout?"
 
-**Caption:** I checked my landing page against my own product. The headline said replies are "already written". In the beta they're written when you ask. So the headline changes. Read your own homepage like a stranger would.
+**Caption:** I checked my landing page against my own product. The headline said replies are "already written". In the beta they're written when you ask. So I changed the headline. Read your own homepage like a stranger would.
 
 ---
 

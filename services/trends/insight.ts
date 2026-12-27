@@ -23,8 +23,8 @@ import { track } from "@/services/analytics/track";
 import { getUsageBudget } from "@/services/billing/budget";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
 
-/** A conservative estimate per insight, to keep generation inside the scoring budget */
-export const INSIGHT_USD = 0.02;
+/** An estimate per insight (docs/cost-model.md), to keep generation inside the scoring budget */
+export const INSIGHT_USD = 0.035;
 const MAX_POSTS = 8;
 
 // Plain strings for the AI's JSON schema; lengths are capped after parsing

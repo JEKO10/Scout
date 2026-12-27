@@ -2,7 +2,7 @@
 
 Day 72 audit, 2026-12-25. What each paid operation sends, what the code assumes it costs, and what should change.
 
-Nothing in production config was changed: limits, prices and models are the same. The proposals in section 6 need the owner's decision.
+Day 72 changed no limits, prices or models. On Day 87b (2026-12-27) the accepted proposals 3 to 5 of section 6 went into the code, and the numbers below follow it. The other proposals are not applied. Nothing here is deployed yet.
 
 ## 1. How to read the numbers
 
@@ -28,19 +28,19 @@ All use gpt-5.5 by default. "Planned" is the constant the code compares with the
 
 | Operation | Request bytes | Output cap | Expected output tokens | Planned | Expected | Reserved |
 |---|---:|---:|---|---:|---:|---:|
-| Scoring, batch of 10 | 24,300 | 8,000 | 1,100 (estimate, checked against measured cost) | $0.100 | $0.063 | $0.362 |
+| Scoring, batch of 10 | 24,300 | 5,000 | 1,100 (estimate, checked against measured cost) | $0.100 | $0.063 | $0.272 |
 | Reply, two drafts | 13,914 | 4,000 | 551 (measured maximum, n=2) | none | $0.034 | $0.190 |
 | Reply, one draft (Home) | 13,568 | 4,000 | 350 (estimate) | none | $0.028 | $0.188 |
-| Inbox edit | 3,803 | 1,200 | 250 (estimate) | $0.010 | $0.012 | $0.055 |
-| Content ideas | 3,909 | 1,800 | 700 (estimate) | $0.010 | $0.026 | $0.074 |
-| Suggested openings (Day 78, off) | 5,646 | 1,800 | 450 (estimate) | $0.010 | $0.021 | $0.082 |
-| Reusing own writing (P2, off), longest English text allowed | 14,351 | 1,800 | 700 (estimate) | $0.010 | $0.039 | $0.126 |
-| Video script (P3, off), 90 seconds from the longest English text allowed | 15,278 | 1,800 | 900 (estimate) | $0.010 | $0.046 | $0.130 |
-| Content draft | 3,754 | 1,800 | 300 (estimate) | $0.010 | $0.014 | $0.073 |
-| Content review | 3,456 | 1,800 | 600 (estimate) | $0.010 | $0.022 | $0.071 |
-| Draft self-check | 4,077 | 1,800 | 400 (estimate) | $0.010 | $0.017 | $0.074 |
-| Trend insight | 6,351 | 4,000 | 900 (estimate) | $0.020 | $0.035 | $0.152 |
-| Growth strategy | 14,883 | 6,000 | 1,500 (estimate) | $0.120 | $0.064 | $0.254 |
+| Inbox edit | 3,803 | 1,200 | 250 (estimate) | $0.015 | $0.012 | $0.055 |
+| Content ideas | 3,909 | 1,800 | 700 (estimate) | $0.025 | $0.026 | $0.074 |
+| Suggested openings (Day 78, off) | 5,646 | 1,800 | 450 (estimate) | $0.025 | $0.021 | $0.082 |
+| Reusing own writing (P2, off), longest English text allowed | 14,351 | 1,800 | 700 (estimate) | $0.025 | $0.039 | $0.126 |
+| Video script (P3, off), 90 seconds from the longest English text allowed | 15,278 | 1,800 | 900 (estimate) | $0.025 | $0.046 | $0.130 |
+| Content draft | 3,754 | 1,800 | 300 (estimate) | $0.025 | $0.014 | $0.073 |
+| Content review | 3,456 | 1,800 | 600 (estimate) | $0.025 | $0.022 | $0.071 |
+| Draft self-check | 4,077 | 1,800 | 400 (estimate) | $0.025 | $0.017 | $0.074 |
+| Trend insight | 6,351 | 4,000 | 900 (estimate) | $0.035 | $0.035 | $0.152 |
+| Growth strategy | 14,883 | 6,000 | 1,500 (estimate) | $0.070 | $0.064 | $0.254 |
 | Lead checks, 5 posts | 8,187 | 6,000 | 2,500 (estimate) | $0.075 | $0.085 | $0.221 |
 | Customer profile | 1,797 | 2,000 | 232 (measured, n=1) | none | $0.009 | $0.069 |
 | Discovery search terms | 1,913 | 2,000 | 300 (estimate) | none | $0.011 | $0.070 |
@@ -55,18 +55,22 @@ Earlier production measurements in `lib/billing/simulation.ts` agree with the es
 
 ### What doesn't match
 
-1. **Writing estimates are too low.** `CONTENT_USD` and `REVISION_USD` ($0.01) are below every expected cost they stand for, up to 2.6 times for ideas (3.9 times for reusing a long text, P2, and 4.6 for a video script from one, P3, both off). Effect: with a cent left, one more call is allowed and the writing budget is passed by up to about 2 cents (3 with P2 on, 4 with P3). The monthly cap still holds, because the real worst case is reserved separately.
-2. **`INSIGHT_USD` is too low** ($0.02, expected $0.035). Same effect.
-3. **`STRATEGY_USD` is too high** ($0.12, measured $0.056). Effect: with 6 to 12 cents of scoring budget left, a plan that would fit is refused.
+1. **Writing estimates were too low; corrected on Day 87b.** `CONTENT_USD` went from $0.01 to $0.025 and `REVISION_USD` from $0.01 to $0.015. Of the calls that are on, only ideas are expected to cost more, by about a tenth of a cent. Two that are off can cost more: reusing a long text (P2, $0.039) and a video script from one (P3, $0.046). Started with 2.5 cents left, they would pass the writing budget by up to about 2 cents. The monthly cap holds either way, because the real worst case is reserved separately. The other side: the last 2.5 cents of a writing budget no longer start a Studio call.
+2. **`INSIGHT_USD` was too low; corrected on Day 87b** from $0.02 to $0.035, the expected cost.
+3. **`STRATEGY_USD` was too high; corrected on Day 87b** from $0.12 to $0.07 (measured $0.056). A plan is no longer refused with 7 to 12 cents of scoring budget left.
 4. **`LEAD_CHECK_USD` is about right**: $0.015 per post planned, $0.017 expected. Its output is the least certain number here, because reasoning was never measured. Recalibrate from the first real usage.
 5. **The default scoring estimate is conservative**: $0.010 per post, used only while an account has no scored run in the last 30 days. After its first scored run the account's own average replaces it. Measured with low reasoning effort: $0.0050 to $0.0066 (40 posts, 3 runs). Measured with the model's default effort: $0.0090 (160 posts). Effect: only the first scan, or one after 30 idle days, may score fewer posts than the account could afford.
-6. **A Brain build reserves more than the economics code says.** `BRAIN_BUILD_WORST_USD` is $0.375 (15,000 input tokens assumed). A build from 100 posts of 240 characters reserves $0.51. A Starter tester with less than that left can't rebuild, although the build costs about $0.17.
+6. **A Brain build reserved more than the economics code said; corrected on Day 87b.** `BRAIN_BUILD_WORST_USD` is $0.515 (43,000 input tokens), was $0.375. This is reporting only: a build from 100 posts of 240 characters still reserves $0.51. A Starter tester with less than that left can't rebuild, although the build costs about $0.17.
 
 ### Scoring reservations
 
-A batch reserves $0.36 and costs about $0.06, so roughly six times more is held than spent, for the seconds the call takes. Two batches run at once, so a scan holds up to $0.72 of a tester's $4. When less than two reservations is left, batches run one at a time; when less than one is left, batches get smaller (`affordableBatch`). Near the end of the month scans get slower and smaller before the money is really gone.
+A batch reserves $0.27 ($0.36 before Day 87b) and costs about $0.06, so roughly four times more is held than spent, for the seconds the call takes. Two batches run at once, so a scan holds up to $0.54 of a tester's $4. When less than two reservations is left, batches run one at a time; when less than one is left, batches get smaller (`affordableBatch`). Near the end of the month scans get slower and smaller before the money is really gone. When scoring leaves less than one page of X reads ($0.05), a scan of up to four posts keeps a smaller answer cap free instead, so it can still read (Day 87b); with more posts wanted there is no smaller cap to use, and such a scan reads nothing new. The page is priced as a watched account's. A discovery search of 10 posts can take up to $0.15 of the month (section 3), so near the end of a month it can still use up what was kept for scoring; the cap holds, and the posts wait. Point 2 of section 6 settles that.
 
-Two thirds of the reservation is the 8,000-token output cap. The largest measured output for a batch of 10 is 2,953 tokens.
+Just over half of the reservation is the 5,000-token output cap. The largest measured output for a batch of 10 is 2,953 tokens (37 calls). A longer answer than the cap is cut off: it is paid for, saves nothing, and its posts are scored again in the next scan. If batches start failing with "No candidate judgments returned", raise `MAX_OUTPUT_TOKENS.scoring` (`lib/ai/limits.ts`).
+
+### Failed requests
+
+A request with an unknown outcome (timeout, dropped connection, 5xx) keeps its whole reservation. Since Day 87b the SDK tries a failed request once more instead of twice (`OPENAI_MAX_RETRIES`, `lib/ai/client.ts`). Together with the smaller cap, one scoring batch that fails every attempt holds up to $0.54; before it was $1.09. Automatic drafts don't retry at all.
 
 ## 3. X reads
 
@@ -118,14 +122,14 @@ Writing has not been evaluated on a smaller model. That needs real calls (G3).
 
 ## 6. Proposals for the owner
 
-Ordered by value. None is applied.
+Ordered by value. Points 3 to 5 were applied on Day 87b; the others are not.
 
 1. **Check `OPENAI_SCORING_REASONING_EFFORT` in Vercel.** The local environment overrides the code's `low` with `default`. If production does too, every scored post costs about 70% more (40 posts, 3 runs each) and scoring takes twice as long, with no consistent benefit in a small sample (section 5). Fix: remove the variable or set it to `low`.
 2. **Check in the X console whether searches bill for authors.** Discovery already uses up a tester's $4 up to three times faster than the plan reads show, so one side needs fixing either way:
    - If X bills them: count a discovery post as 3 plan reads, or lower the number of topics.
    - If it doesn't: stop charging search authors in `lib/x/client.ts` (`xReadCeilingUsd` and `xReadCostUsd`). The plan reads are then right.
-3. **Lower the scoring output cap from 8,000 to 5,000 tokens.** Still 1.7 times the largest measured output. A batch would reserve $0.27 instead of $0.36, so scans keep their full size longer. Risk: a longer answer is cut off, paid for and scored again.
-4. **Correct the planning estimates**: `CONTENT_USD` $0.025, `REVISION_USD` $0.015, `INSIGHT_USD` $0.035, `STRATEGY_USD` $0.07. More accurate refusals; the caps don't change.
-5. **Raise `BRAIN_INPUT_TOKENS` in the economics code** to about 43,000 so the worst case ($0.51) matches the real reservation. Reporting only.
+3. **(Applied) Lower the scoring output cap from 8,000 to 5,000 tokens.** Still 1.7 times the largest measured output. A batch reserves $0.27 instead of $0.36, so scans keep their full size longer. Risk: a longer answer is cut off, paid for and scored again.
+4. **(Applied) Correct the planning estimates**: `CONTENT_USD` $0.025, `REVISION_USD` $0.015, `INSIGHT_USD` $0.035, `STRATEGY_USD` $0.07. More accurate refusals; the caps don't change.
+5. **(Applied) Raise `BRAIN_INPUT_TOKENS` in the economics code** to about 43,000 so the worst case ($0.51) matches the real reservation. Reporting only.
 6. **Try low reasoning effort for replies and Studio** in an evaluation with real calls (G3). Automatic drafts already use it; drafts written on a click use the model's default.
 7. **Confirm the `gpt-5.4-mini` price** before turning on `LIGHT_MODEL_ENABLED`.

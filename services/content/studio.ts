@@ -52,8 +52,8 @@ import { hasTextBeyondLinks } from "@/services/scout-brain/prompt";
 import { resolveScoutBrain } from "@/services/scout-brain/resolveBrain";
 import { pickRelevantPosts } from "@/services/scout-brain/retrieval";
 
-/** A conservative per-call estimate, to keep Content Studio inside the writing budget */
-export const CONTENT_USD = 0.01;
+/** An estimate per call (docs/cost-model.md), to keep Content Studio inside the writing budget */
+export const CONTENT_USD = 0.025;
 /** One AI request at a time: the next waits this long after the previous */
 export const MIN_SECONDS_BETWEEN_CALLS = 4;
 const MAX_OUTPUT_TOKENS = 1800;

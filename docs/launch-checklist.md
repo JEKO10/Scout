@@ -25,10 +25,11 @@ Kad se ponovo zatvori, novi ljudi ne mogu da uđu, a postojeći zadržavaju pris
 
 ### Odluke i pravni tekst
 - [ ] G1: podaci za pravne stranice upisani (Day 66c); nema više teksta u uglastim zagradama
-- [ ] **Uslovi (odeljak 3) i Politika privatnosti kažu da je Scout samo po pozivnici.** Izmeniti pre otvaranja: ko dobija nalog, da se uz pristup čuva email i datum, i koliko dugo
+- [ ] **Uslovi (odeljak 3) i Politika privatnosti kažu da je Scout samo po pozivnici.** Uneti nacrt iz `docs/legal/open-registration-draft.md` (Day 87b) u istom deployu koji otvara registraciju, posle pregleda pravnika
+- [ ] Tester koji se vrati više od 90 dana posle isteka pozivnice ne može sam da nastavi na Free, a nacrt Uslova to obećava. Ispraviti kod ili tekst (`docs/legal/open-registration-draft.md`, odeljak 1)
 - [ ] Politika privatnosti: Lead Scout je u beti isključen, a tekst ga još opisuje (Day 75)
 - [ ] Javna kontakt adresa u `lib/site/contact.ts` (sada je prazna, pa stranica Contact nema nijedan kanal)
-- [ ] Naslov na početnoj (Day 75, pitanje 1)
+- [ ] Naslov na početnoj: prihvaćen je i u kodu od Day 87b; pogledati ga u pregledaču, i na 375px
 
 ### Beta je pokazala da vredi
 - [ ] Prvi testeri (G4) su prošli ceo put: prijava, prvo skeniranje, prvi odgovor. Brojevi su na `/dev/runs`, „Private beta“

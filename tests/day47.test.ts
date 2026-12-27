@@ -100,7 +100,7 @@ test("every AI operation Scout records is under a monthly budget or a monthly ca
 });
 
 test("economics: worst case per user is the overall cap (Day 47.1); contribution after fees meets the targets", () => {
-  assert.ok(Math.abs(BRAIN_BUILD_WORST_USD - 0.375) < 1e-9, "15k input + 10k output tokens");
+  assert.ok(Math.abs(BRAIN_BUILD_WORST_USD - 0.515) < 1e-9, "43k input + 10k output tokens (Day 87b: what a build really reserves)");
   const caps = { free: 0.5, starter: 4, pro: 10 } as const;
   for (const plan of ["free", "starter", "pro"] as const) {
     const worst = worstCaseMonthly(PLANS[plan].limits);

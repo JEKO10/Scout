@@ -16,8 +16,12 @@ import { type PlanId, PLANS, type UsageLimits } from "./plans";
 const INPUT_USD = 5 / 1_000_000;
 const OUTPUT_USD = 30 / 1_000_000;
 
-/** Assumed input sizes for the two workflows priced here (not measured in production) */
-const BRAIN_INPUT_TOKENS = 15_000;
+/**
+ * Input sizes for the workflows priced here (not measured in production). A
+ * Brain build from 100 posts of 240 characters sends 42,561 bytes, and a
+ * reservation counts one byte as one token (Day 72, docs/cost-model.md).
+ */
+const BRAIN_INPUT_TOKENS = 43_000;
 /** Cold start: onboarding answers and writing samples, no posts */
 const COLD_START_INPUT_TOKENS = 4_000;
 const EVAL_INPUT_TOKENS = 3_000;

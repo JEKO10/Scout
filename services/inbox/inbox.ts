@@ -110,8 +110,8 @@ import { approveForPublishing, getPublishingState, publishingAvailable, toPublic
 const HOUR = 3_600_000;
 /** Most experiments running at once (the same limit as Growth Strategy) */
 const MAX_ACTIVE_EXPERIMENTS = 3;
-/** A revision's conservative cost estimate, to keep inside the writing budget */
-export const REVISION_USD = 0.01;
+/** A revision's cost estimate (docs/cost-model.md), to keep inside the writing budget */
+export const REVISION_USD = 0.015;
 
 export type InboxResult<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 

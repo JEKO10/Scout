@@ -23,8 +23,12 @@ export const MAX_OUTPUT_TOKENS = {
    * the stored production one is 5.2 KB (≈1,500 tokens). Worst case $0.18.
    */
   coldStartBrain: 6_000,
-  /** Scoring a batch of 10: measured p95 2,917 / max 2,953 (n=37) */
-  scoring: 8_000,
+  /**
+   * Scoring a batch of 10: measured p95 2,917 / max 2,953 (n=37).
+   * Day 87b (approved, docs/cost-model.md): was 8,000. A longer answer is cut
+   * off, paid for and scored again in the next scan.
+   */
+  scoring: 5_000,
   /** Two reply drafts, default reasoning: measured max 551 (n=2) */
   reply: 4_000,
   /** Lead ICP: measured 232 (n=1) */

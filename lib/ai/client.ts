@@ -1,5 +1,7 @@
 import "server-only";
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import OpenAI from "openai";
 
 import { lastRefusal, type Reservation, reserveSpend, settleSpend, spendAs, SpendCapError, spendOffline, spendShared } from "@/lib/billing/spend";
@@ -56,6 +58,28 @@ function withoutStorage(openai: OpenAI): OpenAI {
 }
 
 /**
+ * Day 87b (approved, docs/owner-decisions.md B3): the SDK tries a failed
+ * request once more, not twice (its default). Each attempt with an unknown
+ * outcome keeps its whole reservation, so during an OpenAI outage this is what
+ * a user's month pays for nothing. Automatic drafts pass 0.
+ */
+export const OPENAI_MAX_RETRIES = 1;
+
+/** Day 87b: the signal the caller passed in (null: none), to tell its cancellation from the SDK's timeout */
+const callerSignals = new AsyncLocalStorage<{ signal: AbortSignal | null }>();
+
+/**
+ * Whether the SDK gave up waiting. Both abort the same signal; a request
+ * outside getOpenAI can't be told apart, so it isn't one. The SDK's default
+ * timeout is 10 minutes, longer than Vercel lets a request run: until it is
+ * shortened (docs/owner-decisions.md, B8) this rarely happens in production.
+ */
+function sdkTimedOut(init?: RequestInit): boolean {
+  const caller = callerSignals.getStore();
+  return Boolean(init?.signal?.aborted && caller && !caller.signal?.aborted);
+}
+
+/**
  * Day 47.1: every request to OpenAI goes through here. Its worst case
  * (prompt bytes at the input price + max_output_tokens at the output price,
  * see ./ceiling) is reserved against the user's monthly cap and Scout's
@@ -101,14 +125,15 @@ export async function guardedFetch(input: string | URL | Request, init?: Request
   try {
     response = await globalThis.fetch(input, init);
   } catch (error) {
-    // A request the caller cancelled isn't OpenAI's failure
-    if (!init?.signal?.aborted) await reportFailure(null);
+    await reportNoAnswer(init);
     await settle(reservation, outcomeOfNetworkError(error, init?.signal));
     throw error;
   }
   if (!response.ok) await reportFailure(response);
   // Unreadable body: undefined (an answer without usage is then uncertain)
   const json: unknown = await response.clone().json().catch(() => undefined);
+  // The answer started and never finished, or can't be read
+  if (response.ok && json === undefined) await reportNoAnswer(init);
   await settle(reservation, outcomeOfResponse(response.status, json, model));
   return response;
 }
@@ -119,14 +144,20 @@ async function settle(reservation: Reservation, outcome: OpenAIOutcome): Promise
   if (usd !== null) await settleSpend(reservation, usd);
 }
 
+/** No usable answer: the SDK's timeout or the network. A request the caller cancelled isn't OpenAI's failure */
+async function reportNoAnswer(init?: RequestInit): Promise<void> {
+  if (sdkTimedOut(init)) await reportFailure(null, "timeout");
+  else if (!init?.signal?.aborted) await reportFailure(null);
+}
+
 /** Day 66: OpenAI failures a person has to fix or know about; the status and OpenAI's own code only, never its message */
-async function reportFailure(response: Response | null): Promise<void> {
+async function reportFailure(response: Response | null, reason?: "timeout"): Promise<void> {
   const status = response?.status ?? 0;
   if (status === 401 || status === 403) await opsAlert("openai_auth", { status });
   else if (status === 429) {
     const body = (await response!.clone().json().catch(() => null)) as { error?: { code?: unknown } } | null;
     await opsAlert(body?.error?.code === "insufficient_quota" ? "openai_quota" : "openai_rate_limited", { status });
-  } else if (status === 0 || status >= 500) await opsAlert("openai_unavailable", { status });
+  } else if (status === 0 || status >= 500) await opsAlert("openai_unavailable", { status, reason });
 }
 
 type Responses = OpenAI["responses"];
@@ -143,12 +174,12 @@ export function getOpenAI(spender: string | { shared: string } | { offlineEval: 
   if (!process.env.OPENAI_API_KEY) {
     throw new Error("OPENAI_API_KEY is not set.");
   }
-  client ??= withoutStorage(new OpenAI({ apiKey: process.env.OPENAI_API_KEY, fetch: guardedFetch }));
+  client ??= withoutStorage(new OpenAI({ apiKey: process.env.OPENAI_API_KEY, fetch: guardedFetch, maxRetries: OPENAI_MAX_RETRIES }));
   const base = client;
-  const charged = <T>(call: () => Promise<T>): Promise<T> => {
+  const charged = <T>(signal: AbortSignal | null | undefined, call: () => Promise<T>): Promise<T> => {
     const run = async () => {
       try {
-        return await call();
+        return await callerSignals.run({ signal: signal ?? null }, async () => await call());
       } catch (error) {
         throw lastRefusal() ?? error;
       }
@@ -160,9 +191,9 @@ export function getOpenAI(spender: string | { shared: string } | { offlineEval: 
   return {
     responses: {
       parse: ((body: Parameters<Responses["parse"]>[0], options?: Parameters<Responses["parse"]>[1]) =>
-        charged(() => base.responses.parse(body, options))) as Responses["parse"],
+        charged(options?.signal, () => base.responses.parse(body, options))) as Responses["parse"],
       create: ((body: Parameters<Responses["create"]>[0], options?: Parameters<Responses["create"]>[1]) =>
-        charged(() => base.responses.create(body as never, options) as Promise<unknown>)) as unknown as Responses["create"],
+        charged(options?.signal, () => base.responses.create(body as never, options) as Promise<unknown>)) as unknown as Responses["create"],
     },
   };
 }

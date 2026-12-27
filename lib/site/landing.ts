@@ -23,14 +23,15 @@ export const SITE_TITLE = "Scout — The X conversations worth joining, with rep
 export const SITE_DESCRIPTION = `Scout reads the X accounts and topics you choose, picks the conversations worth joining and drafts replies in your voice. You review every draft and post it yourself. Now in ${betaStage()}.`;
 
 /**
- * The title is the owner's line (docs/roadmap.md, Day 75). While automatic
- * preparation is off (INBOX_AUTO_PREPARE_ENABLED), a reply is written when the
- * user asks for it, so the line under the title says exactly that. Scans run
- * at a fixed interval from when they were turned on, not at a set hour: the FAQ
- * says so, and nothing but the title says "morning".
+ * The title is the owner's line (docs/owner-decisions.md, A1; it replaced the
+ * Day 75 one on Day 87b). While automatic preparation is off
+ * (INBOX_AUTO_PREPARE_ENABLED), a reply is written when the user asks for it,
+ * so the title and the line under it say exactly that. Scans run at a fixed
+ * interval from when they were turned on, not at a set hour: the FAQ says so,
+ * and no headline says "morning".
  */
 export const HERO = {
-  title: "Every morning, the X conversations worth joining, with replies already written in your voice.",
+  title: "The X conversations worth joining, with replies in your voice one tap away.",
   lede: "Scout scans the accounts and topics you choose and shortlists the posts worth your time. In the beta, you tap once and Scout writes the reply. You edit it and post it yourself.",
   brand: "Scout does the work. You make the decisions.",
 } as const;

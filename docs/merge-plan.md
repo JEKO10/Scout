@@ -55,6 +55,7 @@ git diff --shortstat master..autopilot
 | 80 | Samo testovi | – |
 | 81 | Dokumenti za objavu i provera konfiguracije | – |
 | 86 | Brže čitanje baze i manje JavaScript-a po strani. **Migracija 56** | nema |
+| 87b | Prihvaćene odluke: novi naslov, manji najduži odgovor pri ocenjivanju, tačnije procene troška, jedno ponavljanje OpenAI poziva umesto dva | nema |
 
 Svi prekidači su podrazumevano isključeni. Opisi i preporuke su u `docs/flags.md`.
 
@@ -74,7 +75,7 @@ Svi prekidači su podrazumevano isključeni. Opisi i preporuke su u `docs/flags.
 
 **1. Odluke pre spajanja**
 
-- [ ] Naslov na početnoj (Day 75, pitanje 1). Pojavljuje se čim se kod objavi
+- [x] Naslov na početnoj: prihvaćen (A1) i u kodu od Day 87b. Pojavljuje se čim se kod objavi
 - [ ] Zakrpa u `app/auth/[path]/page.tsx` (Day 76, pitanje 2). Autopilot je ne može commit-ovati. Commit-uj je ručno na grani `autopilot`, posle koraka 2 a pre koraka 3, ne na `master`: commit na `master` bi sprečio `--ff-only`
 - [ ] `npx tsx scripts/scan-secrets.ts` i `npm audit --omit=dev` (Day 76, pitanje 1). Skener pokreni odmah: istorija je već na GitHub-u, na grani `autopilot`. Ako nađe pravu tajnu, zameni taj ključ; odlaganje push-a ne pomaže
 - [ ] Pravne stranice (G1, Day 66c)

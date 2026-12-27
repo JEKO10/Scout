@@ -40,12 +40,13 @@ Produkcija je na Day 47.3, pa prvi put izlazi i sve od Day 48 do 66. Bez prekida
 Posle Day 66:
 
 - Jasnije prazne stranice (Day 68) i jedinstveno brojanje znakova za X (Day 69).
-- Novi tekst na početnoj i na `/pricing` (Day 75). Naslov čeka tvoju odluku pre deploya.
+- Novi tekst na početnoj i na `/pricing` (Day 75), sa naslovom koji je vlasnik prihvatio (Day 87b).
 - Bezbednosna zaglavlja (Day 76). HTTPS pravilo pregledači pamte dve godine, i posle vraćanja na staru verziju.
 - Ograničenja broja zahteva po osobi (Day 76). Traže `TOKEN_ENCRYPTION_KEY`; bez njega ograničene akcije odbijaju zahtev.
 - `/dev/runs` vide samo interni nalozi (Day 76).
 - Nesačuvan tekst nacrta čuva se u pregledaču do 7 dana (Day 66b3).
 - Rezervisan OpenAI trošak se vraća kad je sigurno da ništa nije naplaćeno (Day 66b2).
+- OpenAI poziv koji ne uspe ponavlja se jednom umesto dva puta, odgovor pri ocenjivanju ima najviše 5.000 tokena, a procene troška su ispravljene (Day 87b).
 - Dopunjena Politika privatnosti (Day 70 i 72).
 
 ## 2. Zamke

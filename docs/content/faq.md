@@ -19,7 +19,7 @@ Every answer is a draft in your voice. Change anything you wouldn't say, but not
 |---|---|
 | 6 | The founding price (C6 in `docs/owner-decisions.md`). Until then use only the first version |
 | 11 | Read X's current automation rules and developer policy yourself. They weren't checked online for this document |
-| 15, 16, 20, 22 | Whether X can tell Scout about deleted posts (AP10), and three gaps in what gets deleted: the shared copy of posts (A16), quoted posts (A17) and beta requests (A18) |
+| 16 | Whether X can tell Scout about deleted posts (AP10) |
 | 17, 18 | What your OpenAI account says about keeping and training on data (A11), and the missing sentence in the Privacy Policy (A15) |
 | 20 | How long backups are kept (A9) |
 | Any link to `/privacy` or `/terms` | The pages still have empty brackets (Day 66c). Don't send people there before they're finished |
@@ -162,11 +162,11 @@ Every answer is a draft in your voice. Change anything you wouldn't say, but not
 
 ### 15. How long do you keep it?
 
-> Your own data: until you delete it or your account. Other people's posts: Scout stops showing their text 30 days after they were posted.
+> Your own data: until you delete it or your account. Other people's posts: Scout deletes their text about 30 days after they were posted.
 
 **More:** Some things go on their own: usage events after about 13 months, requests for beta access after 12 months, invitations 90 days after they end. If you stop editing a draft halfway, the unsaved text stays in your own browser for up to 7 days.
 
-**Rests on:** `lib/compliance/retention.ts`, `lib/drafts/localBackup.ts`, the Privacy Policy, "Retention and deletion". **Say "stops showing", not "deletes":** a shared copy of some posts stays longer today (A16). A short excerpt in an automation's notification goes 30 days after the notification, so it can outlast the post by a little
+**Rests on:** `lib/compliance/retention.ts`, `lib/drafts/localBackup.ts`, the Privacy Policy, "Retention and deletion". **Keep "about":** the cleanup runs in steps, so it can take a little longer than 30 days. The post's ID and link stay, and so can encrypted backups (A9). With Lead Scout on, posts saved as leads are kept for 90 days. A short excerpt in an automation's notification goes 30 days after the notification, so it can outlast the post by a little
 
 ### 16. What if someone deletes a post on X?
 
@@ -206,9 +206,9 @@ Every answer is a draft in your voice. Change anything you wouldn't say, but not
 
 > In Settings: "Delete my account". It removes the data stored with your account and your login, and ends Scout's access to your X account. It can't be undone. A few records stay for a while; ask me and I'll list them.
 
-**More:** What you've already posted on X stays on X. If you asked for access through the form, that request, with your email, stays for up to 12 months after you sent it. Scout keeps a short record for 30 days that the account was deleted, without any content. Usage events stay, with no link to you. Encrypted backups are kept for [BACKUP PERIOD] and then deleted. If your invitation has ended, you can still delete everything from the page you see when you sign in.
+**More:** What you've already posted on X stays on X. If you asked for access through the form with the same email, that request goes too. Scout keeps a short record for 30 days that the account was deleted, without any content. Usage events stay, with no link to you. Encrypted backups are kept for [BACKUP PERIOD] and then deleted. If your invitation has ended, you can still delete everything from the page you see when you sign in.
 
-**Rests on:** `services/account/deleteAccount.ts`, `components/account/DeleteAccount.tsx`, the Privacy Policy. The request form's data isn't tied to the account, so deleting the account doesn't touch it (A18). Leave the backup sentence out until A9 is answered, unless they ask about backups: then say the period isn't set yet
+**Rests on:** `services/account/deleteAccount.ts`, `components/account/DeleteAccount.tsx`, the Privacy Policy. The request is found by the address on the invitation, and by the sign-in's address if it's verified. One sent from another address stays for up to 12 months, and so does one from someone who never had an account: delete those by hand if they ask. Leave the backup sentence out until A9 is answered, unless they ask about backups: then say the period isn't set yet
 
 ### 21. Is it secure?
 
@@ -220,9 +220,9 @@ Every answer is a draft in your voice. Change anything you wouldn't say, but not
 
 > Possibly. If someone who uses Scout follows your account or your topic in it, Scout may have read some of your public posts. DM me and I'll remove the text of them.
 
-**More:** Scout reads only public posts and doesn't contact anyone. Send me your handle, and links to any posts you care about most. The post's ID, its link and your handle can stay. If someone else quoted your post, your words can still be stored with theirs, so send me that link too.
+**More:** Scout reads only public posts and doesn't contact anyone. Send me your handle, and links to any posts you care about most. The post's ID, its link and your handle can stay. If someone else quoted a post of yours, send me the link to your post, so I can remove your words there too.
 
-**Rests on:** `scripts/ops/remove-x-content.ts`, which needs numeric post or author IDs. A comment in it says X expects a removal within 24 hours of the request, so do it the same day. It doesn't find quotes of the post (A17): remove those by the ID of the post that quotes it, which also clears the quoting person's own words for everyone. Removing by author misses posts imported from a CSV file, so use post IDs for those. It removes what's stored now: a post can be read again while someone still follows that account
+**Rests on:** `scripts/ops/remove-x-content.ts`, which needs numeric post or author IDs. A comment in it says X expects a removal within 24 hours of the request, so do it the same day. With a post ID it also takes the post's words out of other people's quotes, and leaves theirs. With only an author ID it finds quotes of the posts Scout has read from them, but not of posts it never read, so ask for links to posts that were quoted. Posts imported from a CSV file are found by author only if Scout also knows the account from X; otherwise use post IDs. Quotes read before the Day 90 version was deployed are found only while the shared copy exists, usually 14 days. If Lead Scout was ever on, a CRM lead's history can keep a few words of a later post; those aren't removed yet (A19). It removes what's stored now: a post can be read again while someone still follows that account
 
 ---
 

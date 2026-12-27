@@ -506,6 +506,13 @@ export const scoutCandidatesTable = pgTable(
     authorPlatformUserId: text(),
     authorHandle: text().notNull(),
     content: text().notNull(),
+    /**
+     * Day 90: posts this one replies to or quotes, as in x_posts. `content` can
+     * hold a quoted post's words, and this row outlives the shared copy: when
+     * the quoted post is removed, this is how its words are found (here, and in
+     * the opportunity and lead of the same post). Empty before Day 90.
+     */
+    referencedPostIds: text().array().notNull().default(sql`'{}'::text[]`),
     url: text().notNull(),
     kind: postKindEnum().notNull(),
     metrics: jsonb().$type<{

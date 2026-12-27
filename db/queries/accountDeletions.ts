@@ -3,7 +3,7 @@ import "server-only";
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
 
 import db from "@/db";
-import { type AccountDeletion, accountDeletionsTable, automationsTable, betaGrantsTable, profilesTable, scanJobsTable } from "@/db/schema";
+import { type AccountDeletion, accountDeletionsTable, automationsTable, betaGrantsTable, betaRequestsTable, profilesTable, scanJobsTable } from "@/db/schema";
 
 // Day 40.1 account deletion. The record outlives the profile it deletes.
 
@@ -45,7 +45,14 @@ export async function stopProcessing(profileId: string, now: Date): Promise<void
 
 /** Deletes the profile; everything owned by it goes with it (foreign keys cascade) */
 export async function deleteProfileData(profileId: string): Promise<boolean> {
-  const [, rows] = await db.batch([
+  const [, , rows] = await db.batch([
+    // Day 90: their request for beta access, by the address on their invitation (verified when
+    // they claimed it, or typed by the owner in scripts/ops/beta-grants.ts). Before the grants, which hold it
+    db.delete(betaRequestsTable).where(
+      sql`${betaRequestsTable.email} in (
+        select g."email" from "beta_grants" g join "profiles" p on p."userId" = g."userId" where p."id" = ${profileId}
+      )`,
+    ),
     // Day 65: their beta grants hold their email and have no foreign key
     db.delete(betaGrantsTable).where(sql`${betaGrantsTable.userId} = (select p."userId" from "profiles" p where p."id" = ${profileId})`),
     db.delete(profilesTable).where(eq(profilesTable.id, profileId)).returning({ id: profilesTable.id }),

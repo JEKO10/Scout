@@ -298,7 +298,8 @@ export function leadFacts(lead: LeadLike & { evidence: string }, now: Date): str
   if (a?.stated.problem) facts.push(`Problem in their words: "${a.stated.problem}"`);
   if (a?.stated.currentSolution) facts.push(`Mentions what they use now: "${a.stated.currentSolution}"`);
   for (const c of a?.stated.constraints ?? []) facts.push(`Constraint they mention: "${c}"`);
-  if (!a?.stated.request && !a?.stated.problem) facts.push(`In their words: "${lead.evidence}"`);
+  // Empty when the words came from a quoted post that was removed (Day 90)
+  if (!a?.stated.request && !a?.stated.problem && lead.evidence) facts.push(`In their words: "${lead.evidence}"`);
   facts.push(timing === "unknown" ? "When it was posted isn't known." : `Posted ${LEAD_TIMING_LABEL[timing].toLowerCase()} (${timing === "stale" ? "over 7 days ago" : timing === "aging" ? "3–7 days ago" : timing === "recent" ? "1–3 days ago" : "within a day"}).`);
   if (a?.resolved) facts.push("They say it's already solved.");
   return facts;
@@ -356,7 +357,7 @@ export function leadReading(lead: LeadLike & { evidence: string; reason: string 
   const open = isActionable(lead, now);
   const paused = Boolean(ctx.history?.dismissedRecently);
   const actionable = open && !paused && !ctx.exclusion;
-  const read = lead.contentRemovedAt ? [] : [lead.reason];
+  const read = lead.contentRemovedAt || !lead.reason ? [] : [lead.reason];
   if (ctx.exclusion) read.push(`Matches your exclusion "${ctx.exclusion}", so Scout doesn't offer it.`);
   if (paused) read.push(`You dismissed a lead from them on Home in the last ${DISMISSED_AUTHOR_DAYS} days, so Scout doesn't offer them again yet.`);
   if (a?.speaker === "on_behalf") read.push("They ask on someone else's behalf: the person who decides may not be the author.");

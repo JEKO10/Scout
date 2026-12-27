@@ -1,6 +1,11 @@
 // Day 40.1: removes stored X content after a removal request (from X or the
 // account owner; X expects it within 24 hours of the request). Removes the
-// text in every user's data and the shared cache; keeps post IDs.
+// text in every user's data and the shared cache; keeps post IDs. Day 90: also
+// the post's words where someone else quoted it, whose own words stay. By
+// author, only quotes of posts Scout read from them: give the IDs of quoted
+// posts too. Posts from a CSV file are found by author only if Scout also
+// knows the account from X: otherwise give their IDs. Not removed: a few words
+// of a later post in a CRM lead's history (A19 in docs/owner-decisions.md).
 //
 // Usage (prints counts only, never content):
 //   npx tsx --conditions react-server scripts/ops/remove-x-content.ts --posts 123,456 --confirm

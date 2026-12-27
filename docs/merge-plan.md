@@ -19,7 +19,7 @@ Stanje na commitu `f1da939` (Day 80), pre commita za Day 81:
 | Migracije | 1 (55) | 6 (50–55) |
 | Nove npm zavisnosti | nijedna | `pg`, `@types/pg`; `better-auth` i `zod` zaključani na ispravljene verzije |
 
-Produkcija, po poslednjem zabeleženom deployu (`4af8954`, 46 migracija), nema ni Day 48–50, pa tamo čeka 10 migracija (47–56; poslednja je dodata na Day 86, posle ove tabele). Spisak je u runbook-u, odeljak 1.
+Produkcija, po poslednjem zabeleženom deployu (`4af8954`, 46 migracija), nema ni Day 48–50, pa tamo čeka 11 migracija (47–57; poslednje dve su dodate na Day 86 i 90, posle ove tabele). Spisak je u runbook-u, odeljak 1.
 
 Trenutne brojeve daju:
 
@@ -56,6 +56,7 @@ git diff --shortstat master..autopilot
 | 81 | Dokumenti za objavu i provera konfiguracije | – |
 | 86 | Brže čitanje baze i manje JavaScript-a po strani. **Migracija 56** | nema |
 | 87b | Prihvaćene odluke: novi naslov, manji najduži odgovor pri ocenjivanju, tačnije procene troška, jedno ponavljanje OpenAI poziva umesto dva | nema |
+| 90 | Brisanje: rok i za zajedničku kopiju objava, citati i CSV uvoz pri uklanjanju, zahtev za betu pri brisanju naloga. **Migracija 57** | nema |
 
 Svi prekidači su podrazumevano isključeni. Opisi i preporuke su u `docs/flags.md`.
 

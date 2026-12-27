@@ -105,7 +105,7 @@ export async function applyComplianceEvents(type: "tweets" | "users", events: Co
   }
   for (const [reason, ids] of groups) {
     const counts = await removeXContent(type === "tweets" ? { postIds: ids } : { authorIds: ids }, reason, now);
-    results.removedRows += counts.cache + counts.candidates + counts.opportunities + counts.leads + counts.imported;
+    results.removedRows += counts.cache + counts.candidates + counts.opportunities + counts.leads + counts.imported + (counts.quotes ?? 0);
   }
   return results;
 }

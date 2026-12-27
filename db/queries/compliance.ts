@@ -1,6 +1,7 @@
 import "server-only";
 
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, or, type SQL, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 import db from "@/db";
 import {
@@ -15,12 +16,15 @@ import {
   scoutCandidatesTable,
   trendSnapshotsTable,
   trendsTable,
+  watchlistAccountsTable,
+  xAccountsTable,
   type XComplianceJob,
   xComplianceJobsTable,
   xPostsTable,
 } from "@/db/schema";
 import { isMissingSchemaError } from "@/db/schemaErrors";
 import type { THIRD_PARTY_RETENTION_DAYS } from "@/lib/compliance/retention";
+import { QUOTED_POST_MARKER } from "@/lib/posts/quotedPost";
 import { normalizeLabel, OBSERVATION_DAYS, WINDOW_HOURS } from "@/lib/trends/detect";
 import { TREND_HISTORY } from "@/lib/trends/history";
 
@@ -62,6 +66,8 @@ export type RemovalCounts = {
   trendSnapshots?: number;
   /** Day 64: live trends the removed posts were counted in (dropped, or emptied when the user saved them) */
   trends?: number;
+  /** Day 90: other people's posts that quoted a removed one and lost its words (their own stay) */
+  quotes?: number;
 };
 
 const DAY = 86_400_000;
@@ -80,45 +86,53 @@ export async function removeXContent(
   const counts: RemovalCounts = { cache: 0, candidates: 0, opportunities: 0, leads: 0, imported: 0, snippets: 0 };
   if (postIds.length === 0 && authorIds.length === 0) return counts;
 
-  const match = (postCol: typeof xPostsTable.platformPostId, authorCol: typeof xPostsTable.authorPlatformUserId | null) =>
-    sql`(${postIds.length ? inArray(postCol, postIds) : sql`false`} or ${authorCol && authorIds.length ? inArray(authorCol, authorIds) : sql`false`})`;
+  // Day 90: posts from a CSV file, and what a scan made of them, know their author only by handle
+  const handles = authorIds.length ? await handlesOf(authorIds) : [];
+  const byHandle = (handleCol: AnyPgColumn) => (handles.length ? inArray(sql`lower(${handleCol})`, handles) : sql`false`);
+  const match = (t: { platformPostId: AnyPgColumn; authorPlatformUserId: AnyPgColumn; authorHandle: AnyPgColumn }) =>
+    sql`(${postIds.length ? inArray(t.platformPostId, postIds) : sql`false`} or ${
+      authorIds.length ? sql`${inArray(t.authorPlatformUserId, authorIds)} or (${t.authorPlatformUserId} is null and ${byHandle(t.authorHandle)})` : sql`false`
+    })`;
+  const importedMatch = sql`(${postIds.length ? inArray(importedPostsTable.platformPostId, postIds) : sql`false`} or ${byHandle(importedPostsTable.authorHandle)})`;
   const removed = { contentRemovedAt: now, contentRemovedReason: reason };
 
   // Day 62.5.1: first, and found from every matching candidate (already cleared ones too), so a
   // failure anywhere below leaves what a retry needs: the job applies the same IDs again.
   // Retention only expires text Scout kept long enough; the post still exists on X.
   if (reason !== "retention") {
-    const candidateMatch = match(scoutCandidatesTable.platformPostId as never, scoutCandidatesTable.authorPlatformUserId as never);
+    const candidateMatch = match(scoutCandidatesTable);
     counts.trendSnapshots = await removeTrendSnapshotsOf(candidateMatch, now);
     // Day 64: the live trends too, for the same reason and in the same retry-safe place
     counts.trends = await invalidateTrendsOf(candidateMatch);
+    // Day 90: and their words inside other people's quotes, while the rows that name an author's posts are still here
+    const quotable = authorIds.length
+      ? await db
+          .select({ id: xPostsTable.platformPostId })
+          .from(xPostsTable)
+          .where(match(xPostsTable))
+          .union(db.select({ id: scoutCandidatesTable.platformPostId }).from(scoutCandidatesTable).where(candidateMatch))
+          .union(db.select({ id: importedPostsTable.platformPostId }).from(importedPostsTable).where(importedMatch))
+      : [];
+    counts.quotes = await removeQuotesOf([...new Set([...postIds, ...quotable.map((row) => row.id)])]);
   }
 
-  counts.cache = (
-    await db
-      .delete(xPostsTable)
-      .where(match(xPostsTable.platformPostId, xPostsTable.authorPlatformUserId))
-      .returning({ id: xPostsTable.platformPostId })
-  ).length;
-  // Imported posts carry no author ID: by post ID only
-  if (postIds.length) {
-    counts.imported = (await db.delete(importedPostsTable).where(inArray(importedPostsTable.platformPostId, postIds)).returning({ id: importedPostsTable.id })).length;
-  }
+  counts.cache = (await db.delete(xPostsTable).where(match(xPostsTable)).returning({ id: xPostsTable.platformPostId })).length;
+  counts.imported = (await db.delete(importedPostsTable).where(importedMatch).returning({ id: importedPostsTable.id })).length;
   const candidates = await db
     .update(scoutCandidatesTable)
     .set({ content: "", reason: null, suggestedAngle: null, ...removed })
-    .where(and(isNull(scoutCandidatesTable.contentRemovedAt), match(scoutCandidatesTable.platformPostId as never, scoutCandidatesTable.authorPlatformUserId as never)))
+    .where(and(isNull(scoutCandidatesTable.contentRemovedAt), match(scoutCandidatesTable)))
     .returning({ id: scoutCandidatesTable.id });
   counts.candidates = candidates.length;
   const opportunities = await db
     .update(opportunitiesTable)
     .set({ content: "", reason: null, suggestedAngle: null, ...removed })
-    .where(and(isNull(opportunitiesTable.contentRemovedAt), match(opportunitiesTable.platformPostId as never, opportunitiesTable.authorPlatformUserId as never)))
+    .where(and(isNull(opportunitiesTable.contentRemovedAt), match(opportunitiesTable)))
     .returning({ id: opportunitiesTable.id });
   const leads = await db
     .update(leadsTable)
     .set({ content: "", evidence: "", reason: "", scoreBreakdown: withoutStatedQuotes(), ...removed })
-    .where(and(isNull(leadsTable.contentRemovedAt), match(leadsTable.platformPostId as never, leadsTable.authorPlatformUserId as never)))
+    .where(and(isNull(leadsTable.contentRemovedAt), match(leadsTable)))
     .returning({ id: leadsTable.id });
   counts.opportunities = opportunities.length;
   counts.leads = leads.length;
@@ -165,6 +179,90 @@ export async function removeXContent(
     counts.trends = (counts.trends ?? 0) + (await invalidateTrendsOf(inArray(scoutCandidatesTable.id, candidates.map((row) => row.id)), { evenIfNewer: true }));
   }
   return counts;
+}
+
+const textArray = (values: string[]) => sql`array(select jsonb_array_elements_text(${JSON.stringify(values)}::jsonb))`;
+
+/**
+ * Day 90: every handle Scout has stored for these X accounts, lowercased. An
+ * old handle may belong to someone else by now; then their imported posts go
+ * too, which the user can import again. None for an account Scout only knows
+ * from a CSV file: there the post IDs are needed.
+ */
+async function handlesOf(authorIds: string[]): Promise<string[]> {
+  const ids = textArray(authorIds);
+  const { rows } = await db.execute<{ handle: string }>(sql`
+    select lower("handle") as handle from ${xAccountsTable} where "platformUserId" = any(${ids})
+    union select lower("handle") from ${watchlistAccountsTable} where "platformUserId" = any(${ids})
+    union select lower("handle") from ${growthPeersTable} where "platformUserId" = any(${ids})
+    union select lower("authorHandle") from ${scoutCandidatesTable} where "authorPlatformUserId" = any(${ids})
+  `);
+  return rows.map((row) => row.handle);
+}
+
+const holdsQuote = (content: AnyPgColumn) => sql`position(${QUOTED_POST_MARKER} in ${content}) > 0`;
+/** What the post's own author wrote (splitQuotedPost, in SQL) */
+const ownWords = (content: AnyPgColumn) => sql`split_part(${content}, ${QUOTED_POST_MARKER}, 1)`;
+
+/**
+ * Day 90: these posts' words where someone else quoted them, for every user.
+ * The quoting post stays, with its author's own words; the AI text about it
+ * goes, because it was written from both. The shared copy names the quoted
+ * post and so does the candidate, which outlives it and stands for the
+ * opportunity and the lead of the same post. Candidates from before Day 90
+ * don't: those are found only while the shared copy is there.
+ *
+ * The list doesn't say which post is quoted and which replied to, so a reply
+ * that also quotes loses the quote when either is removed: too much rather
+ * than too little.
+ *
+ * The texts go last: after a failure the retry still finds what is left.
+ */
+async function removeQuotesOf(postIds: string[]): Promise<number> {
+  if (postIds.length === 0) return 0;
+  const ids = textArray(postIds);
+  const { rows } = await db.execute<{ id: string }>(sql`
+    select "platformPostId" as id from ${xPostsTable} where "referencedPostIds" && ${ids}
+    union select "platformPostId" from ${scoutCandidatesTable} where "referencedPostIds" && ${ids}
+  `);
+  const quoting = rows.map((row) => row.id);
+  if (quoting.length === 0) return 0;
+
+  // First, so a scan running now doesn't deliver the quote again
+  const cached = await db
+    .update(xPostsTable)
+    .set({ quotedContent: null })
+    .where(and(inArray(xPostsTable.platformPostId, quoting), isNotNull(xPostsTable.quotedContent)))
+    .returning({ id: xPostsTable.platformPostId });
+
+  const c = scoutCandidatesTable;
+  const o = opportunitiesTable;
+  const l = leadsTable;
+  const [candidates, opportunities, leads] = await Promise.all([
+    db.select({ id: c.id, postId: c.platformPostId }).from(c).where(and(inArray(c.platformPostId, quoting), holdsQuote(c.content))),
+    db.select({ id: o.id, postId: o.platformPostId }).from(o).where(and(inArray(o.platformPostId, quoting), holdsQuote(o.content))),
+    db.select({ id: l.id, postId: l.platformPostId }).from(l).where(and(inArray(l.platformPostId, quoting), holdsQuote(l.content))),
+  ]);
+  const idsOf = (found: { id: string }[]) => found.map((row) => row.id);
+  await clearSnippets(idsOf([...opportunities, ...leads]));
+  await clearTrendTexts(idsOf(candidates));
+
+  if (candidates.length) await db.update(c).set({ content: ownWords(c.content), reason: null, suggestedAngle: null }).where(inArray(c.id, idsOf(candidates)));
+  if (opportunities.length) await db.update(o).set({ content: ownWords(o.content), reason: null, suggestedAngle: null }).where(inArray(o.id, idsOf(opportunities)));
+  if (leads.length) {
+    await db
+      .update(l)
+      .set({
+        content: ownWords(l.content),
+        // The words that show the need stay only when the author wrote them
+        evidence: sql`case when position(lower(${l.evidence}) in lower(${ownWords(l.content)})) > 0 then ${l.evidence} else '' end`,
+        reason: "",
+        suggestedAction: "",
+        scoreBreakdown: withoutStatedQuotes(),
+      })
+      .where(inArray(l.id, idsOf(leads)));
+  }
+  return new Set([...cached.map((row) => row.id), ...[...candidates, ...opportunities, ...leads].map((row) => row.postId)]).size;
 }
 
 /**
@@ -457,7 +555,9 @@ export async function deleteOldAnalyticsEvents(days: number, now: Date, batch: n
  * compliance job: text, and (Day 64) numbers derived from a post, which X's
  * terms treat as X content too. That adds competitor post statistics (kept
  * longer than the post), imported posts, and posts whose text expired while
- * a trend's daily history may still count them.
+ * a trend's daily history may still count them. Day 90: also posts whose
+ * words Scout holds only because someone quoted them (their authors' IDs
+ * aren't stored).
  */
 export async function storedXIds(type: "tweets" | "users", limit: number, now = new Date()): Promise<string[]> {
   const historySince = new Date(now.getTime() - (TREND_HISTORY.retentionDays + OBSERVATION_DAYS + 1) * DAY).toISOString();
@@ -473,6 +573,12 @@ export async function storedXIds(type: "tweets" | "users", limit: number, now = 
             union select "platformPostId" from ${postsTable} where "unavailableAt" is null
             union select "platformPostId" from ${peerPostStatsTable}
             union select "platformPostId" from ${importedPostsTable}
+            union select unnest("referencedPostIds") from ${xPostsTable} where "quotedContent" is not null
+            union select unnest("referencedPostIds") from ${scoutCandidatesTable} where ${holdsQuote(scoutCandidatesTable.content)}
+            union select unnest(c."referencedPostIds") from ${scoutCandidatesTable} c join ${leadsTable} l on l."profileId" = c."profileId" and l."platformPostId" = c."platformPostId"
+              where position(${QUOTED_POST_MARKER} in l."content") > 0
+            union select unnest(c."referencedPostIds") from ${scoutCandidatesTable} c join ${opportunitiesTable} o on o."profileId" = c."profileId" and o."platformPostId" = c."platformPostId"
+              where position(${QUOTED_POST_MARKER} in o."content") > 0
           ) ids where id ~ '^[0-9]+$' limit ${limit}
         `)
       : await db.execute<{ id: string }>(sql`

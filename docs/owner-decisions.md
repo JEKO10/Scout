@@ -10,7 +10,7 @@ Napisano na Day 82 (26. 12. 2026), iz `docs/autopilot/STATE.md` i svih izveštaj
 - U 20 minuta ne staju provere (oznake AP, BP, CP) i podaci A8–A11: upiši ih kad ih budeš imao u rukama.
 - Lozinke, ključeve i adrese baza ne upisuj nigde u repozitorijum. Lične podatke za pravne stranice upiši samo ako pristaješ da ostanu u git istoriji.
 
-**Stanje 27. 12. 2026:** prihvaćene su A1–A7, A12–A14, B3, B5–B7, C3–C5, C7, C8 i D1–D13, a provere AP2 (za trenutni kod) i AP4 su urađene. Ažuriranje ranjivih paketa iz AP4 još čeka vlasnika. U kodu su od Day 87b: A1, A5 i B3. Nacrt teksta za C4 je u `docs/legal/open-registration-draft.md`. Nova pitanja su **A15–A18** i **B8**.
+**Stanje 27. 12. 2026:** prihvaćene su A1–A7, A12–A14, B3, B5–B7, C3–C5, C7, C8 i D1–D13, a provere AP2 (za trenutni kod) i AP4 su urađene. Ažuriranje ranjivih paketa iz AP4 još čeka vlasnika. U kodu su od Day 87b: A1, A5 i B3. Nacrt teksta za C4 je u `docs/legal/open-registration-draft.md`. Prihvaćene su i **A15–A18** i **B8**: A16–A18 su u kodu od Day 90, B8 je Day 91, a A15 čeka Day 66c. Novo pitanje je **A19**.
 
 ## 1. Pre deploya
 
@@ -61,6 +61,7 @@ Bez ovih podataka stranice ostaju nacrti sa prazninama, a deploy čeka.
 | A16 | Brisati i zajedničku kopiju tuđe objave (`x_posts`) kad istekne 30 dana? (Day 89) Čišćenje preskače kopiju dok na nju pokazuje neka prilika (one se ne brišu dok postoji nalog) i dok neka objava nije ocenjena ni odbijena, makar joj rok istekao. Taj tekst ostaje u bazi bez roka, iako se u Scoutu više ne vidi. Politika pominje izuzetak za prilike, ali rečenica iznad spiska kaže da posle roka ostaju samo ID i link | Da, pre deploya: mala izmena upita (`deleteExpiredCachedPosts` u `db/queries/cleanup.ts`), za oba izuzetka, i test, bez migracije | Politika protivreči sama sebi, a tekst objava obrisanih na X-u može da ostane kod nas |
 | A17 | Kad neko traži da uklonimo njegovu objavu, ukloniti je i tamo gde ju je citirao neko drugi? (Day 89) Sada `removeXContent` traži samo ID i autora same objave. Tekst citirane objave stoji uz objavu koja je citira i ostaje. Isto tako, uklanjanje po autoru ne nalazi objave uvezene iz CSV fajla: one nestaju tek 30 dana od objavljivanja | Da, pre prvih testera. Autopilot prvo proverava može li se citirana objava pouzdano pronaći u onome što već čuvamo | Na zahtev brišeš samo objavu, ne i citate; odgovor 22 u `docs/content/faq.md` to kaže |
 | A18 | Brisanje naloga da obriše i zahtev za pristup beti sa istim emailom? (Day 89) Sada zahtev (email, X nalog, poruka) ostaje do 12 meseci od slanja | Da, pre prvih testera: ko briše nalog, očekuje da ode sve. Mala izmena, verovatno bez migracije | Ostaje do 12 meseci, kako u politici i piše |
+| A19 | Brisati i kratak citat iz objave u istoriji kupca u CRM-u? (Day 90) Kad neko ko je već u CRM-u ponovo objavi da nešto traži, Scout u istoriju upiše link i nekoliko reči iz te objave (`lead_activities`). Te reči ne briše ni rok od 90 dana ni uklanjanje objave na zahtev. Isto važi za predlog sledećeg koraka, koji AI piše na osnovu objave (`leads.suggestedAction`) | Da, pre uključivanja `LEAD_SCOUT_ENABLED`: reči i predlog obrisati, a link i datum ostaviti. Mala izmena, bez migracije. Dok je Lead Scout isključen, novi takvi zapisi ne nastaju | Stari zapisi, ako ih ima, ostaju dok postoji nalog ili taj kupac u CRM-u |
 
 ### Provere
 

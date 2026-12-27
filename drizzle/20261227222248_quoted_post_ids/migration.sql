@@ -1,0 +1,1 @@
+ALTER TABLE "scout_candidates" ADD COLUMN "referencedPostIds" text[] DEFAULT '{}'::text[] NOT NULL;

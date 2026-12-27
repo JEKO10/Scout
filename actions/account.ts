@@ -33,7 +33,11 @@ export async function deleteAccountAction(confirmation: string): Promise<DeleteA
   const target = profile ?? (await getDeletionByUserId(user.id).then((record) => (record ? { id: record.profileId, userId: user.id } : null)));
   if (!target) return { ok: false, status: "invalid", message: "There's no account to delete.", dataDeleted: false };
   try {
-    const result = await deleteAccount({ id: target.id, userId: user.id }, { deleteLogin: deleteNeonAuthUser });
+    const result = await deleteAccount({ id: target.id, userId: user.id }, {
+      deleteLogin: deleteNeonAuthUser,
+      // Unverified, the address may be someone else's
+      verifiedEmail: user.emailVerified ? user.email : null,
+    });
     // The sign-in is gone: end the session cookie too (best effort; the deletion record blocks access either way)
     if (result.ok) await auth.signOut().catch(() => undefined);
     return result;

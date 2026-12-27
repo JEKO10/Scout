@@ -63,6 +63,7 @@ export async function saveCandidates(
         authorPlatformUserId: candidate.authorPlatformUserId,
         authorHandle: candidate.authorHandle,
         content: candidate.content,
+        referencedPostIds: candidate.referencedPostIds ?? [],
         url: candidate.url,
         kind: candidate.kind,
         metrics: candidate.metrics ?? null,

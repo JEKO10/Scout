@@ -12,7 +12,7 @@ Uz ovaj dokument idu `docs/merge-plan.md` (kako `autopilot` ulazi u `master`) i 
 | `origin/master` | `da58ab2` (Day 50) |
 | Lokalni `master` | `895d5eb` (Day 66 i podešavanje autopilota), 24 commita ispred `origin/master` |
 | Grana `autopilot` | Day 66b1–81, direktno nastavlja `master`. Ovo se objavljuje, posle spajanja |
-| Migracije u repozitorijumu | 56 |
+| Migracije u repozitorijumu | 57 |
 
 ### Migracije koje čekaju (ovim redom)
 
@@ -28,10 +28,11 @@ Uz ovaj dokument idu `docs/merge-plan.md` (kako `autopilot` ulazi u `master`) i 
 | 54 | `20261219171016_beta_grants` | nova tabela |
 | 55 | `20261225121454_x_handle_cache` | nova tabela (Day 72); kod radi i bez nje dok je `SHARED_HANDLE_CACHE_ENABLED` isključen |
 | 56 | `20261226232430_performance_indexes` | 2 nova indeksa, na `scout_candidates` i `leads` (Day 86); kod radi i bez njih. Dok se prave, upis u te dve tabele čeka |
+| 57 | `20261227222248_quoted_post_ids` | 1 kolona u `scout_candidates`, sa podrazumevanom vrednošću (Day 90). **Kod bez nje ne radi:** čita je svako skeniranje |
 
 Sve migracije samo dodaju: ništa se ne briše, ne preimenuje i ne menja tip. Zato **stari kod radi sa novom bazom**, ali novi kod ne radi sa starom. Redosled je uvek: migracije, pa pozivnice, pa kod.
 
-Od Day 66 dodate su samo migracije 55 i 56. Ostale (47–54) čekaju od ranije.
+Od Day 66 dodate su samo migracije 55, 56 i 57. Ostale (47–54) čekaju od ranije.
 
 ### Šta važi čim se kod objavi, bez prekidača
 
@@ -47,6 +48,7 @@ Posle Day 66:
 - Nesačuvan tekst nacrta čuva se u pregledaču do 7 dana (Day 66b3).
 - Rezervisan OpenAI trošak se vraća kad je sigurno da ništa nije naplaćeno (Day 66b2).
 - OpenAI poziv koji ne uspe ponavlja se jednom umesto dva puta, odgovor pri ocenjivanju ima najviše 5.000 tokena, a procene troška su ispravljene (Day 87b).
+- Zajednička kopija tuđih objava briše se najkasnije 30 dana od objavljivanja. Prvo čišćenje posle deploya zato briše i stare kopije, do 1.000 po prolazu. Uklanjanje objave uklanja i njene citate, a brisanje naloga i zahtev za betu (Day 90).
 - Dopunjena Politika privatnosti (Day 70 i 72).
 
 ## 2. Zamke
@@ -144,7 +146,7 @@ npx drizzle-kit migrate
 Remove-Item Env:SCOUT_DB_TARGET
 ```
 
-Posle: 56 redova u `drizzle.__drizzle_migrations`; stara verzija aplikacije i dalje radi. Ako je primenjenih bilo koji drugi broj osim 46, stani i uporedi imena.
+Posle: 57 redova u `drizzle.__drizzle_migrations`; stara verzija aplikacije i dalje radi. Ako je primenjenih bilo koji drugi broj osim 46, stani i uporedi imena.
 
 **4.4 [PROD] Pristup za postojeće naloge.** Komande sa `--confirm` pišu u bazu; bez njega samo kažu šta bi uradile.
 
@@ -180,10 +182,10 @@ Prvo skeniranje i prvi odgovor troše pravi novac: tek uz posebno odobrenje.
 
 Redosled: **prvo kod, baza samo ako mora**.
 
-1. **Kod:** u Vercelu vrati prethodni deploy (Instant Rollback). Baza sa 56 migracija mu ne smeta.
+1. **Kod:** u Vercelu vrati prethodni deploy (Instant Rollback). Baza sa 57 migracija mu ne smeta.
    Pazi: verzija pre Day 65 ne zna za pozivnice i opozive. Registracija ostaje zatvorena, ali opozvan korisnik bi opet mogao da uđe. Takav nalog prvo blokiraj u Neon Auth.
    Ista verzija ne zna ni za `LEAD_SCOUT_ENABLED` i `COMPETITOR_INTELLIGENCE_ENABLED`: Lead Scout i poređenje naloga ponovo rade, a skeniranja mogu da troše na proveru kupaca. Zato je to rešenje za kratko vreme. Ako je problem u jednoj novoj funkciji, bolje je isključiti njen prekidač i ponovo objaviti isti kod.
-2. **Baza, samo uz odobrenje:** skripte su u `drizzle/rollbacks/`, pokreću se od 56 unazad. One **brišu tabele sa podacima** (pozivnice, zadaci, planovi), zato prvo nova rezervna kopija. Pre toga mora da radi kod koji te tabele ne koristi.
+2. **Baza, samo uz odobrenje:** skripte su u `drizzle/rollbacks/`, pokreću se od 57 unazad. One **brišu tabele sa podacima** (pozivnice, zadaci, planovi), zato prvo nova rezervna kopija. Pre toga mora da radi kod koji te tabele ne koristi.
 3. **Oštećeni podaci:** Neon oporavak na vreme zabeleženo u 4.2, ili `backup.ts restore` pa `load` u praznu bazu sa primenjenim migracijama. Ne učitavaj preko postojećih podataka.
 
 **Hitno zaustavljanje bez deploya:** `beta-grants.ts revoke` zatvara jednog korisnika. Za sve odjednom: limit potrošnje na nuli u OpenAI i X konzoli. Promene `OPENAI_DAILY_USD_LIMIT` i `AUTOMATIONS_KILL_SWITCH` u Vercelu važe tek od sledećeg deploya.

@@ -21,6 +21,7 @@ import {
   HANDLE_CACHE_HOURS,
   RATE_LIMIT_RETENTION_HOURS,
   RETENTION_BATCH,
+  THIRD_PARTY_RETENTION_DAYS,
 } from "@/lib/compliance/retention";
 import { sharedHandleCacheEnabled } from "@/lib/features";
 import { TREND_HISTORY } from "@/lib/trends/history";
@@ -31,7 +32,8 @@ import { applyRetention } from "@/services/compliance/xCompliance";
  * Retention policy (Day 18):
  * - Shared X post cache: 14 days after the post was published, twice the
  *   7-day delivery window. Kept longer while an opportunity references the
- *   post or any user still has it waiting to be scored.
+ *   post or any user still has it waiting to be scored, but never past 30
+ *   days, when the opportunity's own text goes too (Day 90).
  * - Rejected deliveries (replies, reposts… a filter turned down): 14 days.
  *   They only exist so a post isn't delivered twice, which can't happen once
  *   it's past the delivery window and out of the cache.
@@ -45,6 +47,7 @@ import { applyRetention } from "@/services/compliance/xCompliance";
  */
 export const RETENTION = {
   cachedPostDays: 14,
+  cachedPostMaxDays: THIRD_PARTY_RETENTION_DAYS.opportunities,
   rejectedCandidateDays: 14,
   finishedJobDays: 30,
   /** Rows per table per pass */
@@ -53,7 +56,7 @@ export const RETENTION = {
 
 export async function runCleanup(now = new Date()) {
   const [cachedPosts, rejectedCandidates, jobs, locks, peerStats, automationRecords, trendSnapshots] = await Promise.all([
-    deleteExpiredCachedPosts(RETENTION.cachedPostDays, RETENTION.batch),
+    deleteExpiredCachedPosts(RETENTION.cachedPostDays, RETENTION.cachedPostMaxDays, RETENTION.batch),
     deleteOldRejectedCandidates(RETENTION.rejectedCandidateDays, RETENTION.batch),
     deleteOldJobs(RETENTION.finishedJobDays, RETENTION.batch),
     clearExpiredFetchLocks(),

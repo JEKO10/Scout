@@ -1,9 +1,10 @@
 import "server-only";
 
-import { count, desc, inArray, lt, sql } from "drizzle-orm";
+import { count, desc, eq, inArray, lt, sql } from "drizzle-orm";
 
 import db from "@/db";
 import { type BetaRequest, betaRequestsTable, publicRateLimitsTable } from "@/db/schema";
+import { normalizeEmail } from "@/lib/beta/access";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -51,6 +52,11 @@ export async function deleteOldBetaRequests(days: number, now: Date, batch: numb
     )
     .returning({ id: betaRequestsTable.id });
   return rows.length;
+}
+
+/** Day 90: the request sent with this address, when its owner deletes their account (the caller checks the address is verified) */
+export async function deleteBetaRequestOf(verifiedEmail: string): Promise<void> {
+  await db.delete(betaRequestsTable).where(eq(betaRequestsTable.email, normalizeEmail(verifiedEmail)));
 }
 
 /** One more hit in this key's window, atomically; returns the window's total */

@@ -310,7 +310,8 @@ test("9: cleanup deletes only expired, unreferenced data", async () => {
     { profileId: p.id, status: "pending", createdAt: beforeEpoch(40) },
   ]);
 
-  await deleteExpiredCachedPosts(days, 1000);
+  // Day 90: the longest window starts 30 days further back, so nothing here is past it (tests/day90.test.ts is about that)
+  await deleteExpiredCachedPosts(days, days + 30, 1000);
   await deleteOldRejectedCandidates(days, 1000);
   await deleteOldJobs(days, 1000);
 

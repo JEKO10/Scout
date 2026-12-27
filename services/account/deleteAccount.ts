@@ -10,6 +10,7 @@ import {
   stopProcessing,
   updateDeletion,
 } from "@/db/queries/accountDeletions";
+import { deleteBetaRequestOf } from "@/db/queries/betaRequests";
 import { getSubscriptionsForProfile } from "@/db/queries/billing";
 import { cancelActivePublications, countPublishing } from "@/db/queries/publications";
 import type { AccountDeletion, Profile } from "@/db/schema";
@@ -25,7 +26,8 @@ import { revokeAndDeleteXConnection } from "@/services/x/oauthConnection";
 // 2. the deletion record (outlives the profile, blocks re-creating it);
 // 3. stop everything automatic (scans, automations, preparation, schedules);
 // 4. revoke Scout's X access at X (strict: X must confirm), disconnect Slack;
-// 5. delete the profile, and with it everything it owns (foreign keys cascade);
+// 5. delete the profile, and with it everything it owns (foreign keys cascade),
+//    their beta grants and their request for beta access;
 // 6. delete the sign-in at Neon Auth (needs the user's session, so it runs
 //    in the same request).
 // It reports "completed" only when every step succeeded.
@@ -37,6 +39,8 @@ export type DeleteAccountResult =
 export type DeleteAccountDeps = {
   /** Deletes the Neon Auth user of the current session; true only when Neon Auth confirms */
   deleteLogin: () => Promise<boolean>;
+  /** Day 90: the sign-in's address, only when Neon Auth verified it: the beta request sent with it goes too */
+  verifiedEmail?: string | null;
 };
 
 const ACTIVE_SUBSCRIPTION = ["active", "trialing", "past_due", "paused"];
@@ -112,6 +116,17 @@ export async function deleteAccount(
     } catch (error) {
       console.error("Account deletion: deleting data failed", safeErrorMessage(error));
       return stop("Deleting your data didn't finish. Scout will retry automatically; nothing will be processed for your account meanwhile.");
+    }
+  }
+
+  // Day 90: the beta request sent with the sign-in's own address. Step 5 deleted the one their invitation
+  // names; this also covers an address changed since, and runs again on a retry
+  if (deps.verifiedEmail) {
+    try {
+      await deleteBetaRequestOf(deps.verifiedEmail);
+    } catch (error) {
+      console.error("Account deletion: deleting the beta request failed", safeErrorMessage(error));
+      return stop("Your Scout data is deleted, but your request for beta access isn't yet. Try again in a few minutes.");
     }
   }
 

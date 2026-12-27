@@ -17,20 +17,26 @@ import {
 /**
  * Cached X posts older than `days`, unless an opportunity still points at
  * them or some user has them waiting to be scored. Older than the 7-day
- * delivery window, they can't be delivered to anyone again.
+ * delivery window, they can't be delivered to anyone again. Day 90: past
+ * `maxDays` (when the opportunity's own text goes too) nothing keeps them.
  */
-export async function deleteExpiredCachedPosts(days: number, batch: number): Promise<number> {
+export async function deleteExpiredCachedPosts(days: number, maxDays: number, batch: number): Promise<number> {
   const result = await db.execute(sql`
     delete from ${xPostsTable} where "platformPostId" in (
       select x."platformPostId" from ${xPostsTable} x
       where x."postedAt" < now() - make_interval(days => ${days})
-        and not exists (
-          select 1 from ${opportunitiesTable} o where o."platformPostId" = x."platformPostId"
-        )
-        and not exists (
-          select 1 from ${scoutCandidatesTable} c
-          where c."platformPostId" = x."platformPostId"
-            and c."scoredAt" is null and c."rejectedReason" is null
+        and (
+          x."postedAt" < now() - make_interval(days => ${maxDays})
+          or (
+            not exists (
+              select 1 from ${opportunitiesTable} o where o."platformPostId" = x."platformPostId"
+            )
+            and not exists (
+              select 1 from ${scoutCandidatesTable} c
+              where c."platformPostId" = x."platformPostId"
+                and c."scoredAt" is null and c."rejectedReason" is null
+            )
+          )
         )
       limit ${batch}
     )

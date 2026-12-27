@@ -125,3 +125,16 @@ No new product features, no flags turned on, same hard rules. These make the own
   - Find N+1 queries and missing indexes on the hottest paths (Home, Opportunities, scheduler tick, scans) using the query layer and EXPLAIN on scout_test with seeded data.
   - Additive index migrations only, each with a rollback, validated with migrate-test and rollback-check, added to the runbook table.
   - Check client bundle weight of the core pages from the build output; remove obvious waste. Report before/after numbers that were actually measured.
+
+## Track E: Build-in-public content (added 2026-12-27 by the owner)
+
+Docs only, no code changes. Source material: docs/reports/, git log on `autopilot`, docs/flags.md, the demo data from Day 83. Honesty rule: never claim users, revenue, testimonials or results that don't exist. Scout has not launched; say so plainly where it matters. Write in English (the audience is on X); short, plain, no hype words.
+
+- [ ] **Day 87: Episode pack, Day 66–86**
+  - `docs/content/episodes.md`: one entry per work unit (or grouped where a single day is too thin), each with: a hook line (first 2 seconds), a 30–40 second script in 3 beats, on-screen text, which demo screen or terminal to show (from scripts/qa/seed-demo.ts screens), and an X caption under 280 characters.
+  - Include 2–3 "honest lesson" episodes: building 22 modules before users, the autopilot setup and what it caught (logged draft text, webhook race), why Lead Scout is off.
+- [ ] **Day 88: X post bank and launch thread**
+  - `docs/content/x-posts.md`: 20 standalone posts about the problem Scout solves and how it works, each tied to a real, shipped capability that is on for testers (docs/flags.md).
+  - A 6–8 post thread for the private beta opening, with a placeholder for the signup link, and a short reply template for people who ask to join.
+- [ ] **Day 89: Founder FAQ**
+  - `docs/content/faq.md`: plain answers to the questions prospects will ask in DMs and replies: what it does in one sentence, price (founding offer placeholder), does it post for me (no), X rules and account safety, what data it keeps and for how long, what AI provider sees, what is not available yet. Every answer must match the current code, docs/flags.md and the legal pages.

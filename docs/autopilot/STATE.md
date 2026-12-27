@@ -1,5 +1,5 @@
-STATUS: BLOCKED
-CURRENT: none (Day 66c and 66d need G1; P1 needs web access or the owner)
+STATUS: CONTINUE
+CURRENT: Day 87
 LAST_CYCLE: 2026-12-27, Day 86 done (8b49cf8 on autopilot; report docs/reports/day-86.md)
 
 ## Waiting on owner
@@ -12,11 +12,13 @@ Every open question, with a recommended answer and what happens without one, is 
 5. **B1 and B2:** the budget for real calls (G3; since Day 83 the browser review doesn't need it) and the first 2–3 testers (G4). What to send them is in docs/beta/; first try how a tester signs in the first time (BP4). Unblocks: the beta.
 
 ## Owner notes
+- 2026-12-27: Owner added Track E (Day 87–89): build-in-public content, docs only, no code. Continue with Day 87.
 - 2026-12-26: Owner added Track D (Day 83–86): QA and demo data kit, beta tester kit, accessibility and performance passes. No new features, no flags on. Continue with Day 83. (Handled: Day 83–86 done.)
 - 2026-12-26: Owner added Track C (Day 79–82) to the roadmap: pre-beta hardening and owner prep, no new features. Continue with Day 79. (Handled: Day 79–82 done.)
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
+- Uncommitted changes to docs/roadmap.md and docs/autopilot/STATE.md at the start of the next cycle are the owner's (Track E, 2026-12-27). Commit them with the guard first ("Owner: add Track E to roadmap"), then start Day 87.
 - Day 86: the Neon Auth UI library (about 0.9 MB) loads at once only under app/auth and app/account, whose layouts add `<Providers>`; the header gets it later through components/account/AccountMenu.tsx. Never import it, or anything that pulls in zod, into the root layout or a public client component (tests/day86.test.ts checks). A scan's scores are saved in one statement (saveCandidateScores), so any new model text saved there must go through `storable` in rankCandidates.ts. Page sizes: .next/diagnostics/route-bundle-stats.json after a build. Left: Home repeats 5 of its 45 statements, and the Opportunities feed has no limit (D13).
 - Day 85: a message that appears after a click goes inside `<LiveRegion>` (components/ui/LiveRegion.tsx), which is always rendered; never `{x && <p role="status">}`. Coloured text uses --green-text, --red-text, --blue-text or --muted-ink; --green, --red and --blue are for dots, bars and borders. tests/day85.test.ts checks both, plus field labels in the core components (add a new core component to CORE there). When a clicked control goes away, move focus to something harmless, never to a button that starts a paid AI call. Left: Home cards replaced whole get focus only with INBOX_SPEED_ENABLED on, and pages outside the core flow still use late status messages. The guard can't commit paths with brackets (app/studio/[id] and similar).
 - Day 84: docs/beta/ is what testers read. In guide.md everything in bold is a screen label and must exist in the code, and the numbers are the Starter plan's (tests/day84.test.ts): if you rename a button, change the guide too. docs/beta/README.md lists which text depends on which switch. Still left: two app texts suggest 10 to 20 accounts while Starter scans 8 (lib/onboarding/firstRun.ts, components/watchlist/WatchlistList.tsx). SCOUT_TEST_MODE's "one scan at a time" holds only automatic scans back. The onboarding pages have no Feedback button.

@@ -142,5 +142,5 @@ Docs only, no code changes. Source material: docs/reports/, git log on `autopilo
 - [x] **Day 88: X post bank and launch thread** (done 2026-12-27; owner: post by hand; the thread waits for G1, G2, G4 and BP4)
   - `docs/content/x-posts.md`: 20 standalone posts about the problem Scout solves and how it works, each tied to a real, shipped capability that is on for testers (docs/flags.md).
   - A 6–8 post thread for the private beta opening, with a placeholder for the signup link, and a short reply template for people who ask to join.
-- [ ] **Day 89: Founder FAQ**
+- [x] **Day 89: Founder FAQ** (done 2026-12-27; owner: A15–A18, and read X's current rules before using answer 11)
   - `docs/content/faq.md`: plain answers to the questions prospects will ask in DMs and replies: what it does in one sentence, price (founding offer placeholder), does it post for me (no), X rules and account safety, what data it keeps and for how long, what AI provider sees, what is not available yet. Every answer must match the current code, docs/flags.md and the legal pages.

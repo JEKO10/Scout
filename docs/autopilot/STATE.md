@@ -1,25 +1,26 @@
-STATUS: CONTINUE
-CURRENT: none (next: Day 89)
-LAST_CYCLE: 2026-12-27, Day 88 done (3f673db on autopilot; report docs/reports/day-88.md)
+STATUS: BLOCKED
+CURRENT: none (every remaining item needs the owner)
+LAST_CYCLE: 2026-12-27, Day 89 done (0c0f25e on autopilot; report docs/reports/day-89.md)
 
 ## Waiting on owner
 Every open question, with a recommended answer and what happens without one, is in **docs/owner-decisions.md** (IDs like A1, AP1). Accept them all in one line under "Owner notes". Top 5:
 
 1. **AP1, today:** does Vercel's Preview of the `autopilot` branch have production's DATABASE_URL? If so, remove it from Preview. Unblocks: a safe backup push.
-2. **AP2 and AP4:** finish the history part of the secret scan, and update the vulnerable packages (your note of 2026-12-27; owner-only). Unblocks: the merge.
-3. **G1:** legal details (A8–A11), a look at the consoles (AP6, and AP10 for X compliance, a release blocker) and a Neon Auth dev branch (AP8). Unblocks: Day 66c, Day 66d, the browser review and the deploy.
-4. **AP5:** the small redirect patch in the sign-in page, by hand. Unblocks: the merge, and talking about sign-in security in videos.
+2. **A15–A18 and B8, one line:** accept the recommendations. A16–A18 are deletion gaps found on Day 89 (other people's post text can stay in the database with no end date). Unblocks: autopilot, which has nothing else to do without you.
+3. **AP2, AP4 and AP5:** finish the history part of the secret scan, update the vulnerable packages, and apply the small redirect patch in the sign-in page by hand (all owner-only). Unblocks: the merge.
+4. **G1:** legal details (A8–A11), a look at the consoles (AP6, and AP10 for X compliance, a release blocker) and a Neon Auth dev branch (AP8). Unblocks: Day 66c, Day 66d, the browser review and the deploy.
 5. **B1 and B2:** the budget for real calls (G3; since Day 83 the browser review doesn't need it) and the first 2–3 testers (G4). What to send them is in docs/beta/; first try how a tester signs in the first time (BP4). Unblocks: the beta.
 
 ## Owner notes
 - 2026-12-27: Day 82: prihvatam sve preporuke iz docs/owner-decisions.md (A1–A7, A12–A14, B3, B5–B7, C3–C5, C7, C8, D1–D13 as recommended). This approves those decisions and the small code changes named there, never a gate. Per the Day 82 note: add each accepted answer that needs code as a roadmap item, then do it (A1 headline, A5 cost-model points 3–5, B3 proposals 1 and 4, C4 draft text only; A12–A14 belong to Day 66c, which still needs G1 data A8–A11). D11 (guard brackets) and D12 (.env.example) are owner-only: leave them. (Handled: A1, A5, B3 and the C4 draft done on Day 87b; A12–A14 wait for Day 66c. New question: B8.)
 - 2026-12-27: AP2 done: secret scan of the current commit found only deliberate fake values in tests (checked line by line); the history part is being re-run. AP4 done: npm audit shows better-auth (high, phone-number claim; fix needs the better-auth override in package.json raised past 1.7.15), domutils (high, DoS in email HTML rendering) and semver (moderate, build-time). Dependency changes are owner-only, in an interactive session: autopilot must not touch package.json or package-lock.json.
-- 2026-12-27: Owner added Track E (Day 87–89): build-in-public content, docs only, no code. Continue with Day 87. (Day 87, 87b and 88 done; 89 is next.)
+- 2026-12-27: Owner added Track E (Day 87–89): build-in-public content, docs only, no code. Continue with Day 87. (Handled: Day 87, 87b, 88 and 89 done.)
 - 2026-12-26: Owner added Track D (Day 83–86): QA and demo data kit, beta tester kit, accessibility and performance passes. No new features, no flags on. Continue with Day 83. (Handled: Day 83–86 done.)
 - 2026-12-26: Owner added Track C (Day 79–82) to the roadmap: pre-beta hardening and owner prep, no new features. Continue with Day 79. (Handled: Day 79–82 done.)
 - 2026-12-24: Preflight blocker fixed by the owner. Headless runs now use the Bash tool (scripts/autopilot.ps1 sets CLAUDE_CODE_USE_POWERSHELL_TOOL=0), and .claude/settings.json mirrors every rule for PowerShell. Continue with Day 66b. (Handled: Day 66b split into 66b1–66b3; all done.)
 
 ## Notes for next cycle
+- Day 89: docs/content/faq.md is the third content document; its last table says which answers to check when a switch, price or legal page changes. If the owner accepts A15–A18: add a roadmap item first, then do A16–A18 in code (A16: both exemptions in deleteExpiredCachedPosts; A17: x_posts.referencedPostIds may help find quotes, and imported posts have no author ID; A18: beta_requests has no link to an account except the email) and update answers 15, 16, 20 and 22. A15 is text for Day 66c. The next free IDs are A19, AP11, B9.
 - Day 88: docs/content/x-posts.md names under each post the screen, file and switch it rests on; no test holds it to the code (Track E is docs only), so check it when a label, the Starter plan or a switch changes. Facts Day 89 can reuse: opinions and expertise in Scout Brain can't be removed one by one, and a removed topic is matched by exact name; Slack alerts exist if someone connects Slack; "doesn't post replies for you" is always true, "doesn't post" only while X_PUBLISHING_ENABLED is off; "Best time" needs 30 original posts with view counts. After Day 89 every remaining item needs the owner: set BLOCKED.
 - Day 87b: the headline is "The X conversations worth joining, with replies in your voice one tap away."; quote it exactly (tests day48 and day75). No headline says "morning" or "already written"; only the FAQ does. Estimates (CONTENT_USD and others) and the scoring cap are held to docs/cost-model.md by tests/day87b.test.ts: change both together. A lower scoring cap or X price changes what a nearly spent month can do (planScan, SMALLEST_X_READ_USD). C4's text is only a draft in docs/legal/; never put it on the pages before G7. Don't shorten the OpenAI timeout before the owner answers B8. Never pipe a test run into `head`: it kills the run before cleanup and leaves rows in scout_test; use `grep`, which reads to the end.
 - Day 87: docs/content/episodes.md opens with rules that hold for all public content: nothing is launched or deployed, "Day N" is not a calendar day, no public word about undeployed security fixes (redirects, headers, limits per person, vulnerable packages), learning notes hold no text but drafts are stored, demo replies aren't Scout's AI output. Day 88 and 89 should follow them. The owner may edit STATE.md during a cycle: read it again before writing to it.

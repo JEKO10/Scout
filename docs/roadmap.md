@@ -139,7 +139,7 @@ Docs only, no code changes. Source material: docs/reports/, git log on `autopilo
   - B3: `docs/reports/day-66b2.md`, proposals 1 and 4 (one retry instead of two for user calls; an alert on SDK timeouts).
   - C4: draft text only, for Terms and Privacy Policy without "invitation only", as a document; the pages don't change.
   - Not here: A12–A14 (Day 66c, needs G1), D4 (only once testers make plans), D11 and D12 (owner), anything in `package.json` (owner).
-- [ ] **Day 88: X post bank and launch thread**
+- [x] **Day 88: X post bank and launch thread** (done 2026-12-27; owner: post by hand; the thread waits for G1, G2, G4 and BP4)
   - `docs/content/x-posts.md`: 20 standalone posts about the problem Scout solves and how it works, each tied to a real, shipped capability that is on for testers (docs/flags.md).
   - A 6–8 post thread for the private beta opening, with a placeholder for the signup link, and a short reply template for people who ask to join.
 - [ ] **Day 89: Founder FAQ**

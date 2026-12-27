@@ -153,5 +153,5 @@ Docs only, no code changes. Source material: docs/reports/, git log on `autopilo
   - A16: the shared copy of a post (`x_posts`) goes after 30 days at the latest, also when an opportunity points at it or it still waits to be scored (`deleteExpiredCachedPosts`), with a test, no migration.
   - A17: `removeXContent` also removes a post's text where someone else quoted it, and finds posts imported from a CSV file when removing by author. First check whether the quoted post can be found reliably in what is stored.
   - A18: deleting an account also deletes the beta access request with the same email.
-- [ ] **Day 91: OpenAI timeout** (B8)
+- [x] **Day 91: OpenAI timeout** (B8; done 2026-12-27: 80 s per attempt, 140 s for a Brain build; owner: Vercel's maximum request duration, and confirm the numbers after B1)
   - 80 seconds per attempt instead of the SDK's 10 minutes, longer for building the Scout Brain, with tests. The number is confirmed after the first real calls (B1, G3).

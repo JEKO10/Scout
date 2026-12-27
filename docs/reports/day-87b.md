@@ -2,7 +2,7 @@
 
 **Status:** gotovo
 **Commit:** 14237ed na grani autopilot
-**Reviewer:** PASS (u prvoj rundi, sa pet manjih primedbi). Četiri su ispravljene, a peta je zapisana kao ograničenje. Te ispravke reviewer nije ponovo gledao; prošle su sve provere ispod.
+**Reviewer:** PASS (u prvoj rundi, sa pet manjih primedbi). Tri su ispravljene, a dve su samo zapisane: potrošnja pretrage pri kraju meseca i povratak testera posle 90 dana. Te ispravke reviewer nije ponovo gledao; prošle su sve provere ispod.
 
 Produkcija nije dirana. Nije bilo pravih poziva ka OpenAI-ju ni X-u.
 

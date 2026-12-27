@@ -133,7 +133,7 @@ Docs only, no code changes. Source material: docs/reports/, git log on `autopilo
 - [x] **Day 87: Episode pack, Day 66–86** (done 2026-12-27; 26 episodes; owner: read the checks at the top of the document before recording; demo screens need AP8)
   - `docs/content/episodes.md`: one entry per work unit (or grouped where a single day is too thin), each with: a hook line (first 2 seconds), a 30–40 second script in 3 beats, on-screen text, which demo screen or terminal to show (from scripts/qa/seed-demo.ts screens), and an X caption under 280 characters.
   - Include 2–3 "honest lesson" episodes: building 22 modules before users, the autopilot setup and what it caught (logged draft text, webhook race), why Lead Scout is off.
-- [ ] **Day 87b: Accepted decisions in code** (added by autopilot from the owner's note of 2026-12-27; before Day 88 and 89, because the headline is quoted there)
+- [x] **Day 87b: Accepted decisions in code** (added by autopilot from the owner's note of 2026-12-27; done 2026-12-27; owner: B8, how long to wait for OpenAI, and a browser look at the headline, also at 375px)
   - A1: the new `HERO.title` from `docs/owner-decisions.md`, with its tests (day48, day75) and the texts that quote the old one (`docs/content/episodes.md`, episode 16).
   - A5: `docs/cost-model.md` section 6, points 3–5 (scoring output cap 5,000, corrected estimates, `BRAIN_INPUT_TOKENS`).
   - B3: `docs/reports/day-66b2.md`, proposals 1 and 4 (one retry instead of two for user calls; an alert on SDK timeouts).

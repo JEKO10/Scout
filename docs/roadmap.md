@@ -27,6 +27,8 @@ Status: `[ ]` todo · `[~]` partial · `[x]` done · `[-]` dropped (with reason)
   - [x] **Day 66b3:** Local autosave for drafts and text editing; drafts never in analytics or logs. Home card long-word wrapping verified (or noted as needing owner browser check)
 - [ ] **Day 66c: Legal pages final text** · needs G1
   - Fill placeholders from owner answers; keep "needs lawyer review" note where the owner asked for it
+  - A15 (accepted 2026-12-27): "AI processing" in the Privacy Policy must say that the weekly plan (`/strategy`) sends OpenAI account numbers too: follower count, views and engagement rate, the accounts watched in Scout and, with X connected, profile and link clicks, which X shows only to the account's owner
+  - After Day 90, "Retention and deletion" can say more: the shared cache of posts goes after 30 days at the latest (the two exceptions no longer keep it longer), and deleting an account deletes the beta access request with the same verified email
 - [ ] **Day 66d: Real Neon Auth verification on the dev branch** · needs G1
   - User creation, email confirmation, sign-in, auth deletion on account delete, using the file path the owner provides (never print its contents)
 
@@ -144,3 +146,12 @@ Docs only, no code changes. Source material: docs/reports/, git log on `autopilo
   - A 6–8 post thread for the private beta opening, with a placeholder for the signup link, and a short reply template for people who ask to join.
 - [x] **Day 89: Founder FAQ** (done 2026-12-27; owner: A15–A18, and read X's current rules before using answer 11)
   - `docs/content/faq.md`: plain answers to the questions prospects will ask in DMs and replies: what it does in one sentence, price (founding offer placeholder), does it post for me (no), X rules and account safety, what data it keeps and for how long, what AI provider sees, what is not available yet. Every answer must match the current code, docs/flags.md and the legal pages.
+
+## Accepted decisions in code (added by autopilot from the owner's note of 2026-12-27 23:17)
+
+- [x] **Day 90: Deletion gaps** (A16–A18; done 2026-12-27; migration 57 waits for production, before the code; owner: A19, and empty quotation marks on the CRM lead page)
+  - A16: the shared copy of a post (`x_posts`) goes after 30 days at the latest, also when an opportunity points at it or it still waits to be scored (`deleteExpiredCachedPosts`), with a test, no migration.
+  - A17: `removeXContent` also removes a post's text where someone else quoted it, and finds posts imported from a CSV file when removing by author. First check whether the quoted post can be found reliably in what is stored.
+  - A18: deleting an account also deletes the beta access request with the same email.
+- [ ] **Day 91: OpenAI timeout** (B8)
+  - 80 seconds per attempt instead of the SDK's 10 minutes, longer for building the Scout Brain, with tests. The number is confirmed after the first real calls (B1, G3).
